@@ -1,0 +1,25 @@
+# Measurement scratch: Chrome debug profiles, screenshots, probe harness, cookie jars.
+# ~933MB and machine-specific; never part of the site.
+.tools/
+
+# Publication staging and its server log.
+.publish/
+
+# Built launcher output.
+release/
+launcher/bin/
+launcher/obj/
+
+# Local dev logs and screenshots.
+*.log
+t47-*.png
+
+# Packaged snapshot of the site.
+apex-nights.zip
+
+# Editor/tool lock directories.
+.qoder-office-docx-locks/
+
+node_modules/
+.DS_Store
+Thumbs.db

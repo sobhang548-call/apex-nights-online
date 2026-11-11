@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APEX NIGHTS — Owner Dashboard</title>
+  <meta name="description" content="Private owner dashboard for the APEX NIGHTS account portal: who is playing, live game controls, players and site visitors." />
+  <link rel="stylesheet" href="styles.css" />
+  <script>
+    // Runs before the body exists so a light-mode reload never paints a dark
+    // frame first. Choosing explicitly stops the dashboard from following the
+    // operating system; with no choice stored it still does.
+    try {
+      const saved = localStorage.getItem('apex.portal.theme');
+      const mode = saved || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      if (mode === 'light') document.documentElement.dataset.theme = 'light';
+    } catch { /* private mode: stay on the dark default */ }
+  </script>
+</head>
+<body class="admin-page">
+  <!-- ============ Owner sign-in ============ -->
+  <div id="adminSignIn" class="admin-signin hidden">
+    <div class="gate-card">
+      <div class="brand-kicker">PRIVATE AREA</div>
+      <div class="gate-tabs" role="tablist" aria-label="Owner sign-in">
+        <button type="button" id="tabOwnerSignIn" class="gate-tab is-on" role="tab" aria-selected="true">OWNER SIGN-IN</button>
+      </div>
+      <form id="ownerForm" class="gate-form" novalidate>
+        <label class="gate-field">
+          <span class="gate-label">Owner name</span>
+          <input id="ownerUser" class="gate-input" type="text" name="username" maxlength="24"
+                 autocomplete="username" spellcheck="false" autocapitalize="none" />
+        </label>
+        <label class="gate-field">
+          <span class="gate-label">Password</span>
+          <input id="ownerPass" class="gate-input" type="password" name="password" maxlength="64" autocomplete="current-password" />
+        </label>
+        <button id="ownerSubmit" class="btn btn-primary gate-submit" type="submit">
+          <span class="btn-tag">ENTER</span><span id="ownerSubmitLabel">OPEN DASHBOARD</span><span class="btn-arrow">›</span>
+        </button>
+        <div class="gate-msg" id="ownerMsg" role="status" aria-live="polite"></div>
+      </form>
+      <p class="admin-panel-note" id="ownerNote">The owner seat is the single account created with the OWNER tab on the main page, and the tab disappears once it is taken. Use that same name and password here. This page is only ever served at its full https address ending in /admin.html — the game page is what you see if the address is missing the scheme or the .html.</p>
+    </div>
+    <div class="gate-foot" style="margin-top:16px">
+      <a class="gate-link" href="./index.html">Back to the game</a>
+    </div>
+  </div>
+
+  <!-- ============ Dashboard ============ -->
+  <div id="adminShell" class="admin-shell hidden">
+    <div class="admin-head">
+      <div>
+        <div class="admin-kicker">APEX NIGHTS · PORTAL ADMIN</div>
+        <h1 class="admin-title">WHO CAME <span>TONIGHT</span></h1>
+      </div>
+      <div class="admin-head-actions">
+        <span class="admin-who" id="adminWho">—</span>
+        <button type="button" id="adminTheme" class="admin-refresh">LIGHT</button>
+        <button type="button" id="adminRefresh" class="admin-refresh">REFRESH</button>
+        <a id="adminTestDrive" class="admin-refresh" href="./index.html?testdrive=1">TEST DRIVE</a>
+        <button type="button" id="adminSignOut" class="admin-refresh">SIGN OUT</button>
+        <a class="admin-back" href="./index.html">GAME</a>
+      </div>
+    </div>
+
+    <nav class="admin-nav" aria-label="Dashboard sections">
+      <a href="#secTonight">TONIGHT</a>
+      <a href="#secLive">LIVE</a>
+      <a href="#secDrivers">DRIVERS</a>
+      <a href="#secVisitors">VISITORS</a>
+    </nav>
+
+    <div class="admin-group" id="secTonight">
+      <h2 class="admin-group-title">THE NIGHT SO FAR</h2>
+
+      <div class="admin-grid" id="adminStats"></div>
+
+      <section class="admin-panel">
+      <div class="admin-panel-head chart-head">
+        <h3>DRIVERS PER DAY</h3>
+        <div class="chart-days">
+          <button type="button" id="chart7" class="gate-tab" data-days="7">7</button>
+          <button type="button" id="chart14" class="gate-tab is-on" data-days="14">14</button>
+          <button type="button" id="chart30" class="gate-tab" data-days="30">30</button>
+        </div>
+      </div>
+      <p class="chart-note" id="chartNote">Daily columns follow this browser's own timezone.</p>
+      <div class="chart-wrap">
+        <svg id="chartSvg" class="chart" viewBox="0 0 720 208" role="img" aria-label="Drivers per day chart"></svg>
+      </div>
+      <div class="chart-legend" id="chartLegend"></div>
+      <div class="admin-empty hidden" id="chartEmpty">Nothing recorded in this window yet.</div>
+      </section>
+    </div>
+
+    <div class="admin-group" id="secLive">
+      <h2 class="admin-group-title">RIGHT NOW</h2>
+      <div class="admin-duo">
+
+      <section class="admin-panel">
+      <div class="admin-panel-head">
+        <h3>ONLINE NOW</h3>
+        <span class="admin-panel-note" id="onlineNote">—</span>
+      </div>
+      <div class="admin-scroll">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>DRIVER</th><th>SEEN</th><th>DEVICE</th>
+              <th class="num">RACES</th><th class="num">BEST RUN</th>
+            </tr>
+          </thead>
+          <tbody id="onlineBody"></tbody>
+        </table>
+      </div>
+      <div class="admin-empty hidden" id="onlineEmpty">Nobody is in the city right now.</div>
+      </section>
+
+      <section class="admin-panel">
+      <div class="admin-panel-head">
+        <h3>GAME CONTROLS</h3>
+        <span class="admin-panel-note">Reaches a driver when their session loads. Nothing here touches a player's own quality preset.</span>
+      </div>
+      <div class="admin-controls">
+        <label class="ctl ctl-toggle">
+          <span class="ctl-name">MAINTENANCE</span>
+          <input type="checkbox" id="ctlMaintenance" />
+          <em class="ctl-hint">Closes the game for drivers. The dashboard and your test drive stay open.</em>
+        </label>
+        <label class="ctl ctl-toggle">
+          <span class="ctl-name">NEW ACCOUNTS</span>
+          <input type="checkbox" id="ctlSignups" checked />
+          <em class="ctl-hint">Off removes CREATE ACCOUNT from the sign-in screen.</em>
+        </label>
+        <label class="ctl">
+          <span class="ctl-name">RACE REWARD ×</span>
+          <input type="number" id="ctlReward" min="0" max="5" step="0.1" inputmode="decimal" />
+        </label>
+        <label class="ctl">
+          <span class="ctl-name">TRAFFIC ×</span>
+          <input type="number" id="ctlTraffic" min="0" max="2" step="0.1" inputmode="decimal" />
+        </label>
+        <label class="ctl">
+          <span class="ctl-name">WEATHER</span>
+          <select id="ctlWeather">
+            <option value="clear">CLEAR</option>
+            <option value="rain">RAIN</option>
+            <option value="snow">SNOW</option>
+          </select>
+        </label>
+        <button type="button" id="ctlApply" class="admin-refresh ctl-apply">APPLY</button>
+      </div>
+      <div class="admin-panel-note" id="ctlNote" role="status" aria-live="polite">Loading the live values…</div>
+      </section>
+      </div>
+    </div>
+
+    <div class="admin-group" id="secDrivers">
+      <h2 class="admin-group-title">THE ROSTER</h2>
+
+      <section class="admin-panel">
+      <div class="admin-panel-head">
+        <h3>REGISTERED PLAYERS</h3>
+        <div class="admin-panel-note">
+          <button type="button" id="sortSeen" class="gate-tab is-on" data-sort="last_seen">RECENTLY SEEN</button>
+          <button type="button" id="sortNew" class="gate-tab" data-sort="newest">NEWEST</button>
+          <span id="playersNote">—</span>
+        </div>
+      </div>
+      <div class="admin-scroll">
+        <table class="admin-table admin-roster">
+          <thead>
+            <tr>
+              <th>DRIVER</th><th>STATE</th><th>LAST SEEN</th>
+              <th class="num">VISITS</th><th class="num">RACES</th><th class="num">BEST RUN</th><th>ACTIONS</th>
+            </tr>
+          </thead>
+          <tbody id="playersBody"></tbody>
+        </table>
+      </div>
+      <div class="admin-empty hidden" id="playersEmpty">No accounts yet.</div>
+      <p class="admin-status hidden" id="playersAction" role="status" aria-live="polite">
+        <span id="playersActionText"></span>
+        <button type="button" id="playersUndo" class="admin-act hidden">UNDO</button>
+      </p>
+    </section>
+
+    <section class="admin-panel hidden" id="playerDetail">
+      <div class="admin-panel-head">
+        <h3 id="detailTitle">DRIVER</h3>
+        <div class="admin-panel-note">
+          <span id="detailNote">—</span>
+          <button type="button" id="detailClose" class="gate-tab">CLOSE</button>
+        </div>
+      </div>
+      <div class="admin-detail-acts" id="detailActs"></div>
+      <div class="admin-grid" id="detailStats"></div>
+      <div class="admin-scroll">
+        <table class="admin-table">
+          <thead>
+            <tr><th>RACE</th><th>WHEN</th><th class="num">RUN</th><th class="num">PLACE</th></tr>
+          </thead>
+          <tbody id="detailRacesBody"></tbody>
+        </table>
+      </div>
+      <div class="admin-empty hidden" id="detailRacesEmpty">No races recorded through the portal yet.</div>
+      <div class="admin-scroll">
+        <table class="admin-table">
+          <thead>
+            <tr><th>SESSION</th><th>VALID UNTIL</th><th>STATE</th></tr>
+          </thead>
+          <tbody id="detailSessionsBody"></tbody>
+        </table>
+      </div>
+    </section>
+    </div>
+
+    <div class="admin-group" id="secVisitors">
+      <h2 class="admin-group-title">THE DOORWAY</h2>
+
+      <section class="admin-panel">
+      <div class="admin-panel-head">
+        <h3>SITE VISITORS</h3>
+        <span class="admin-panel-note" id="visitorsNote">Browsers that opened the portal without an account on them</span>
+      </div>
+      <div class="admin-scroll">
+        <table class="admin-table">
+          <thead>
+            <tr><th>VISITOR</th><th>FIRST SEEN</th><th>LAST SEEN</th><th class="num">VISITS</th><th>DEVICE</th></tr>
+          </thead>
+          <tbody id="visitorsBody"></tbody>
+        </table>
+      </div>
+      <div class="admin-empty hidden" id="visitorsEmpty">No visitors recorded yet.</div>
+      <p class="admin-panel-note admin-foot-note">
+        Visit counters are kept per browser cookie and per account, so a driver who returns tomorrow is the same row, not a new one.
+        Times are shown in your browser's own timezone.
+      </p>
+      </section>
+    </div>
+  </div>
+
+  <script type="module" src="./src/admin.js"></script>
+</body>
+</html>

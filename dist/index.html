@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APEX NIGHTS — Open World Street Racing</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+  <!-- Both of these are already fetched eagerly by the static graph, so this adds no bytes —
+       it only starts them one discovery hop earlier, in parallel with src/main.js. -->
+  <link rel="modulepreload" href="./vendor/three.core.min.js" />
+  <link rel="modulepreload" href="./vendor/three.module.min.js" />
+  <!-- Same argument: these are pulled one hop behind src/main.js by the static graph,
+       so preloading only moves 420 kB of already-required code up to HTML-parse time. -->
+  <link rel="modulepreload" href="./src/world/city.js" />
+  <link rel="modulepreload" href="./src/game/race.js" />
+  <link rel="modulepreload" href="./src/car/model.js" />
+</head>
+<body>
+  <svg class="pd-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-dpad" viewBox="0 0 24 24">
+      <path d="M10 2.5h4V9h6.5v4H14v6.5h-4V13H3.5V9H10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="i-stick" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8" />
+      <circle cx="12" cy="12" r="3.6" fill="currentColor" />
+    </symbol>
+  </svg>
+  <div id="app">
+    <canvas id="scene"></canvas>
+    <div id="grade"></div>
+    <div id="speedlines"></div>
+    <div id="vignette"></div>
+
+    <!-- ============ HUD ============ -->
+    <div id="hud" class="hidden">
+      <div id="hudTopLeft">
+        <div class="hud-card money-card">
+          <div class="card-label">BANK</div>
+          <div class="money-row"><span class="cur">$</span><span id="moneyValue">0</span></div>
+        </div>
+        <div class="hud-card damage-card" id="damageCard">
+          <div class="card-label">CONDITION</div>
+          <div class="damage-row">
+            <div class="damage-track"><div id="damageFill"></div></div>
+            <span id="damageValue">100%</span>
+          </div>
+        </div>
+        <div class="hud-card objective-card" id="objectiveCard">
+          <div class="card-label"><span class="pulse-dot"></span>OBJECTIVE</div>
+          <div id="objectiveName">Reach the APEX Garage</div>
+          <div id="objectiveMeta"><span id="objectiveDist">--</span> m</div>
+        </div>
+        <div class="hud-card nav-card hidden" id="navHud">
+          <svg id="navArrow" viewBox="0 0 40 40"><path d="M20 3 L34 33 L20 26 L6 33 Z"/></svg>
+          <div class="nav-body">
+            <div class="nav-inst" id="navInst">STRAIGHT AHEAD</div>
+            <div class="nav-dest" id="navDest">APEX GARAGE</div>
+            <div class="nav-remain" id="navRemain">-- REMAINING</div>
+          </div>
+          <button class="nav-clear" id="navClear" title="Clear route">×</button>
+        </div>
+      </div>
+
+      <div id="hudTopRight">
+        <div class="hud-card player-card hidden" id="playerTag">
+          <div class="card-label">DRIVER</div>
+          <div class="player-row">
+            <span id="playerName">—</span>
+            <span id="playerRole" class="player-role hidden"></span>
+            <button id="playerSignOut" class="player-out" type="button" title="Sign out of the portal">SIGN OUT</button>
+          </div>
+        </div>
+        <div class="hud-card clock-card">
+          <div class="clock-row">
+            <div>
+              <div class="card-label">TIME</div>
+              <div id="clockValue">18:30</div>
+            </div>
+            <div class="clock-tags">
+              <div class="clock-phase" id="clockPhase">DUSK</div>
+              <div class="clock-weather hidden" id="weatherPill">RAIN</div>
+            </div>
+          </div>
+          <div class="clock-track">
+            <div id="clockFill"></div>
+            <div id="clockMark" class="clock-mark"></div>
+          </div>
+          <div class="clock-ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+        </div>
+        <div class="hud-hint"><span class="kb-only"><kbd>Q</kbd><kbd>E</kbd> GEARS <span class="sep"></span> <kbd>1</kbd>-<kbd>5</kbd> CAM <span class="sep"></span> <kbd>M</kbd> MAP <span class="sep"></span> <kbd>ESC</kbd> PAUSE</span><span class="pad-only"><span class="pd pd-lb"></span><span class="pd pd-rb"></span> GEARS <span class="sep"></span> <span class="pd pd-g"><svg viewBox="0 0 24 24"><use href="#i-dpad" /></svg></span> CAM <span class="sep"></span> <span class="pd pd-dup"></span> MAP <span class="sep"></span> <span class="pd pd-menu"></span> PAUSE</span></div>
+      </div>
+
+      <div id="raceHud">
+        <div class="race-top">
+          <div class="race-pos"><span id="racePos">1</span><span class="pos-suffix">/</span><span id="raceTotal">5</span><span class="pos-label">POS</span></div>
+          <div class="race-mid">
+            <div class="race-name" id="raceName">HARBOR SPRINT</div>
+            <div class="race-sub"><span id="raceLap">LAP 1/1</span><span class="dot"></span><span id="raceTime">00:00.00</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="minimapWrap">
+        <canvas id="minimap" width="320" height="320"></canvas>
+        <div class="minimap-ring"></div>
+        <div class="minimap-north">N</div>
+      </div>
+
+      <div id="gaugeWrap">
+        <div class="fuel-wrap" id="fuelWrap">
+          <div class="fuel-label">FUEL</div>
+          <div class="fuel-track"><div id="fuelFill"></div></div>
+        </div>
+        <div class="nitro-wrap">
+          <div class="nitro-label">NOS</div>
+          <div class="nitro-track"><div id="nitroFill"></div></div>
+        </div>
+        <svg id="gauge" viewBox="0 0 260 260">
+          <defs>
+            <linearGradient id="gaugeGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#25e0ff" />
+              <stop offset="60%" stop-color="#ffc247" />
+              <stop offset="100%" stop-color="#ff3b4e" />
+            </linearGradient>
+            <filter id="gaugeGlow"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          </defs>
+          <path id="gaugeTrack" d="M 52 200 A 96 96 0 1 1 208 200" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="7" stroke-linecap="round"/>
+          <path id="gaugeArc" d="M 52 200 A 96 96 0 1 1 208 200" fill="none" stroke="url(#gaugeGrad)" stroke-width="7" stroke-linecap="round" filter="url(#gaugeGlow)"/>
+          <g id="gaugeTicks"></g>
+          <g id="needleGroup"><line id="gaugeNeedle" x1="130" y1="150" x2="130" y2="58" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/><circle cx="130" cy="150" r="4" fill="#fff"/></g>
+        </svg>
+        <div class="gauge-center">
+          <div id="speedValue">0</div>
+          <div class="speed-unit">KM/H</div>
+        </div>
+        <div class="gear-box"><span class="gear-label">GEAR</span><span id="gearValue">N</span></div>
+        <div class="rpm-bar"><div id="rpmFill"></div></div>
+        <div id="shiftHint">SHIFT UP</div>
+      </div>
+
+      <div id="prompt" class="hidden">
+        <span class="key kb-only">F</span><span class="pd pd-y pad-only"></span><span id="promptText">Enter Garage</span>
+      </div>
+
+      <div id="challengeHud" class="hidden">
+        <div class="challenge-title" id="challengeTitle">DRIFT ZONE</div>
+        <div class="challenge-score"><span id="challengeScore">0</span><span id="challengeTarget">/ 5000</span></div>
+        <div class="challenge-track"><div id="challengeFill"></div></div>
+        <div class="challenge-hint" id="challengeHint">Release throttle and drift to score</div>
+      </div>
+
+      <div id="driftHud" class="hidden">
+        <div class="drift-kicker">DRIFT CHAIN</div>
+        <div class="drift-value"><span id="driftPoints">0</span><span id="driftMult">x1</span></div>
+        <div class="drift-sub" id="driftSub">KEEP IT SLIDING</div>
+      </div>
+
+      <div id="toasts"></div>
+    </div>
+
+    <!-- ============ Split-screen HUD ============ -->
+    <div id="splitHud" class="hidden"></div>
+    <div id="splitPrompt" class="split-prompt hidden">
+      <span id="splitPromptText">Start race</span>
+    </div>
+
+    <!-- ============ Post-race split vote ============ -->
+    <div id="raceVote" class="hidden">
+      <div class="vote-card-panel">
+        <div class="vote-head">
+          <div>
+            <div class="kicker">SPLIT-SCREEN VOTE</div>
+            <h3>PICK THE NEXT RACE</h3>
+          </div>
+          <button class="close-btn" id="voteClose">×</button>
+        </div>
+        <p class="vote-note">Voting opens after the race. Each driver ballots for an event they already won in career — pad Y / △ opens this panel, D-PAD picks, A / ✕ locks it in. The next race starts when every driver has voted.</p>
+        <div class="vote-summary" id="voteSummary"></div>
+        <div class="vote-grid" id="voteGrid"></div>
+        <div class="vote-foot">
+          <div class="hintline" id="voteStatus">0 / 2 VOTES IN</div>
+          <div class="vote-foot-actions">
+            <button class="btn btn-ghost btn-sm" id="voteCancelBtn">CANCEL</button>
+            <button class="btn btn-primary btn-sm" id="voteCount" disabled>ALL VOTED · START RACE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ Cinematic overlays ============ -->
+    <div id="letterbox"><div class="bar top"></div><div class="bar bottom"></div></div>
+
+    <div id="introOverlay">
+      <div class="intro-card">
+        <div class="intro-kicker" id="introKicker">SPRINT · HARBOR DISTRICT</div>
+        <h1 id="introEventName">HARBOR SPRINT</h1>
+        <div class="intro-meta">
+          <div><span class="im-label">DISTANCE</span><span id="introLen">1.4 KM</span></div>
+          <div><span class="im-label">RIVALS</span><span id="introRivals">4</span></div>
+          <div><span class="im-label">REWARD</span><span id="introReward">$8,000</span></div>
+        </div>
+        <div class="intro-line"></div>
+        <div class="intro-tip" id="introTip">Winning unlocks new events across the city.</div>
+      </div>
+    </div>
+
+    <div id="countdown"><span id="countdownNum">3</span><div id="goText">GO</div></div>
+
+    <!-- ============ Account gate ============ -->
+    <div id="authGate" class="screen">
+      <div class="gate-inner">
+        <div class="brand">
+          <div class="brand-kicker">OPEN WORLD STREET RACING</div>
+          <h1 class="brand-title">APEX<span>NIGHTS</span></h1>
+          <div class="brand-sub">PICK A NAME. TAKE THE START LINE.</div>
+        </div>
+
+        <div class="gate-card">
+          <div class="gate-tabs" role="tablist" aria-label="Account">
+            <button type="button" id="tabSignIn" class="gate-tab is-on" data-mode="signin" role="tab" aria-selected="true">SIGN IN</button>
+            <button type="button" id="tabJoin" class="gate-tab" data-mode="join" role="tab" aria-selected="false">CREATE ACCOUNT</button>
+            <button type="button" id="tabOwner" class="gate-tab gate-tab-owner" data-mode="owner" role="tab" aria-selected="false" hidden>OWNER</button>
+          </div>
+
+          <form id="gateForm" class="gate-form" novalidate>
+            <label class="gate-field">
+              <span class="gate-label">Driver name</span>
+              <input id="gateUser" class="gate-input" type="text" name="username" maxlength="24"
+                     autocomplete="username" spellcheck="false" autocapitalize="none" placeholder="night_rider" />
+            </label>
+            <label class="gate-field hidden" id="gateRealField">
+              <span class="gate-label">Real name</span>
+              <input id="gateReal" class="gate-input" type="text" name="realName" maxlength="60"
+                     autocomplete="name" spellcheck="false" placeholder="for your racing pass (optional)" />
+            </label>
+            <label class="gate-field">
+              <span class="gate-label">Password</span>
+              <input id="gatePass" class="gate-input" type="password" name="password" maxlength="64"
+                     autocomplete="current-password" placeholder="at least 8 characters" />
+            </label>
+            <button id="gateSubmit" class="btn btn-primary gate-submit" type="submit">
+              <span class="btn-tag">ENTER</span><span id="gateSubmitLabel">SIGN IN</span><span class="btn-arrow">›</span>
+            </button>
+            <div class="gate-msg" id="gateMsg" role="status" aria-live="polite"></div>
+            <button id="gateRetry" class="btn btn-tiny gate-retry hidden" type="button">TRY AGAIN</button>
+          </form>
+        </div>
+
+        <div class="gate-foot">
+          <span id="gateCount">Connecting…</span>
+          <a class="gate-link" href="./admin.html">Owner dashboard</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ Loading ============ -->
+    <div id="loading" class="screen hidden">
+      <div class="load-logo">APEX <span>NIGHTS</span></div>
+      <div class="load-bar"><div id="loadingBar"></div></div>
+      <div class="load-status" id="loadingText">Starting engine…</div>
+      <div class="load-tip" id="loadingTip">Tip: press SPACE to handbrake and drift through corners.</div>
+    </div>
+
+    <!-- ============ Main menu ============ -->
+    <div id="menuScreen" class="screen">
+      <div class="menu-shade"></div>
+      <div class="menu-driver hidden" id="menuDriver">
+        <span class="menu-driver-tag">SIGNED IN</span>
+        <span class="menu-driver-name" id="menuDriverName">—</span>
+        <button class="btn btn-tiny" id="btnMenuSignOut" type="button"
+                title="Sign this browser out of the APEX NIGHTS portal">SIGN OUT</button>
+      </div>
+      <div class="menu-inner">
+        <div class="brand">
+          <div class="brand-kicker">OPEN WORLD STREET RACING</div>
+          <h1 class="brand-title">APEX<span>NIGHTS</span></h1>
+          <div class="brand-sub">THE CITY IS YOUR TRACK</div>
+        </div>
+        <div class="menu-actions">
+          <button id="btnStart" class="btn btn-primary"><span class="btn-tag">CAREER</span><span id="btnStartLabel">START ENGINE</span><span class="btn-arrow">›</span></button>
+          <button id="btnLocal" class="btn btn-ghost"><span class="btn-tag">LOCAL</span>SPLIT-SCREEN · UP TO 4</button>
+          <button id="btnResetProgress" class="btn btn-tiny">RESET PROGRESS</button>
+        </div>
+        <div class="menu-saveinfo" id="menuSaveInfo">No career yet — a starter BAVARIS is waiting in the garage.</div>
+        <div class="menu-footer">
+          <div class="foot-item"><span class="kb-only"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> DRIVE</span><span class="pad-only"><span class="pd pd-rt"></span><span class="pd pd-lt"></span><span class="pd pd-g"><svg viewBox="0 0 24 24"><use href="#i-stick" /></svg></span> DRIVE</span></div>
+          <div class="foot-item"><span class="kb-only"><kbd>Q</kbd><kbd>E</kbd> GEARS</span><span class="pad-only"><span class="pd pd-lb"></span><span class="pd pd-rb"></span> GEARS</span></div>
+          <div class="foot-item"><span class="kb-only"><kbd>SHIFT</kbd> NOS</span><span class="pad-only"><span class="pd pd-btn pd-x"></span> NOS</span></div>
+          <div class="foot-item"><span class="kb-only"><kbd>SPACE</kbd> HANDBRAKE</span><span class="pad-only"><span class="pd pd-btn pd-a"></span> HANDBRAKE</span></div>
+          <div class="foot-item"><span class="kb-only"><kbd>C</kbd> / <kbd>1</kbd>-<kbd>5</kbd> CAMERA</span><span class="pad-only"><span class="pd pd-btn pd-b"></span> / <span class="pd pd-g"><svg viewBox="0 0 24 24"><use href="#i-dpad" /></svg></span> CAMERA</span></div>
+          <div class="foot-item"><span class="kb-only"><kbd>F</kbd> INTERACT</span><span class="pad-only"><span class="pd pd-btn pd-y"></span> INTERACT</span></div>
+          <div class="foot-item"><span class="kb-only"><kbd>R</kbd> RESET CAR</span><span class="pad-only"><span class="pd pd-view"></span> RESET CAR</span></div>
+        </div>
+      </div>
+      <div class="menu-version">BUILD 2.3 · DAMAGE &amp; MULTIPLAYER GRAND PRIX</div>
+    </div>
+
+    <!-- ============ Controls guide ============ -->
+    <div id="guideScreen" class="screen hidden">
+      <div class="modal wide">
+        <div class="modal-head">
+          <div><div class="kicker">DRIVER MANUAL</div><h2>HOW TO PLAY</h2></div>
+          <button class="close-btn" data-close="guideScreen">×</button>
+        </div>
+        <div class="guide-grid">
+          <div class="guide-col">
+            <h3>DRIVING</h3>
+            <div class="guide-row kb-only"><kbd>W</kbd><kbd>S</kbd><span>Throttle / Brake &amp; reverse</span></div>
+            <div class="guide-row pad-only"><span class="pd pd-rt"></span><span class="pd pd-lt"></span><span>Throttle / Brake &amp; reverse</span></div>
+            <div class="guide-row kb-only"><kbd>A</kbd><kbd>D</kbd><span>Steer</span></div>
+            <div class="guide-row pad-only"><span class="pd pd-g"><svg viewBox="0 0 24 24"><use href="#i-stick" /></svg></span><span>Steer</span></div>
+            <div class="guide-row kb-only"><kbd>Q</kbd><kbd>E</kbd><span>Manual gearbox — down / up</span></div>
+            <div class="guide-row pad-only"><span class="pd pd-lb"></span><span class="pd pd-rb"></span><span>Manual gearbox — down / up</span></div>
+            <div class="guide-row kb-only"><kbd>SPACE</kbd><span>Handbrake — initiate drifts</span></div>
+            <div class="guide-row pad-only"><span class="pd pd-btn pd-a"></span><span>Handbrake — initiate drifts</span></div>
+            <div class="guide-row kb-only"><kbd>SHIFT</kbd><span>Nitrous boost</span></div>
+            <div class="guide-row pad-only"><span class="pd pd-btn pd-x"></span><span>Nitrous boost</span></div>
+            <div class="guide-row kb-only"><kbd>C</kbd><span>Change camera (chase / hood)</span></div>
+            <div class="guide-row pad-only"><span class="pd pd-btn pd-b"></span><span>Change camera (chase / hood)</span></div>
+            <div class="guide-row kb-only"><kbd>R</kbd><span>Reset car to road</span></div>
+            <div class="guide-row pad-only"><span class="pd pd-view"></span><span>Reset car to road</span></div>
+            <div class="guide-row kb-only"><kbd>F</kbd><span>Interact (garage, races, store)</span></div>
+            <div class="guide-row pad-only"><span class="pd pd-btn pd-y"></span><span>Interact (garage, races, store)</span></div>
+            <div class="guide-row kb-only"><kbd>M</kbd><span>City map &amp; navigation</span></div>
+            <div class="guide-row pad-only"><span class="pd pd-dup"></span><span>City map &amp; navigation</span></div>
+            <div class="guide-row kb-only"><kbd>ESC</kbd><span>Pause / save</span></div>
+            <div class="guide-row pad-only"><span class="pd pd-menu"></span><span>Pause / save</span></div>
+            <div class="kb-only">
+            <h3 class="guide-sub">CONTROLLER</h3>
+            <div class="guide-row"><kbd>RT</kbd><kbd>LT</kbd><span>Throttle / brake (Xbox &amp; DualSense)</span></div>
+            <div class="guide-row"><kbd>STICK</kbd><span>Analog steering · right stick looks around</span></div>
+            <div class="guide-row"><kbd>RB</kbd><kbd>LB</kbd><span>Gear up / down · <kbd>X</kbd> nitrous</span></div>
+            <div class="guide-row"><kbd>A</kbd><kbd>Y</kbd><span>Handbrake / interact · <kbd>B</kbd> camera</span></div>
+            <div class="guide-row"><kbd>START</kbd><kbd>VIEW</kbd><span>Pause / reset car · D-pad up for map</span></div>
+            </div>
+          </div>
+          <div class="guide-col">
+            <h3>CAREER</h3>
+            <p class="guide-p">You start with a BAVARIS SP 320 and a few thousand dollars. Drive to the glowing <strong>APEX GARAGE</strong> to install upgrades, paint your car and swap rides.</p>
+            <p class="guide-p">Race markers are scattered across the city. Finish <strong>1st</strong> to bank the big payout and unlock new challenges. Speed traps and drift zones pay cash in free roam.</p>
+            <p class="guide-p">The city runs on your real clock — whatever time it is outside is the time on the street. Neon comes alive after sunset, so use your headlights.</p>
+            <p class="guide-p">Hitting walls, traffic and street furniture <strong>damages</strong> your car. Damage costs power and grip; stop at the <strong>APEX GARAGE</strong> to repair it. Waiting at a red light and letting it turn green pays a small bonus.</p>
+            <p class="guide-p"><strong>Split-screen:</strong> drivers join by pressing <strong>A</strong> on an Xbox pad, <strong>✕</strong> on a DualSense or <strong>ENTER</strong> on the keyboard, customise their cars, then hit <strong>READY</strong>. Once the whole crew is ready you drop straight into the city. Drive to any race you have already won in career and press <strong>F</strong> (keyboard) or <strong>Y / △</strong> (pad) to put every driver on the grid — no bots. After the finish, <strong>Y / △</strong> opens the next-race vote.</p>
+            <div class="guide-legend">
+              <div><span class="leg-dot amber"></span>Available race</div>
+              <div><span class="leg-dot green"></span>Won</div>
+              <div><span class="leg-dot grey"></span>Locked</div>
+              <div><span class="leg-dot cyan"></span>Free-roam challenge</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ Multiplayer ============ -->
+    <div id="multiScreen" class="lobby-overlay hidden">
+      <div class="lobby-panel">
+        <div class="modal-head">
+          <div><div class="kicker">SPLIT-SCREEN LOBBY</div><h2 id="multiTitle">JOIN · CUSTOMISE · READY</h2></div>
+          <button class="close-btn" data-close="multiScreen">×</button>
+        </div>
+        <div id="multiLocal">
+          <p class="guide-p">Your cars are on the street — drive, swap the body and repaint while you wait. Join with <strong>A</strong> on an Xbox pad, <strong>✕</strong> on a DualSense or <strong>ENTER</strong> on the keyboard, then hit <strong>READY</strong> with <strong>X</strong> / <strong>□</strong> or <strong>ENTER</strong>. When every driver is ready the whole crew drops into the city.</p>
+          <div class="lobby-grid" id="lobbySlots"></div>
+          <div class="hintline" id="multiPads">0 CONTROLLERS CONNECTED</div>
+          <div class="lobby-foot">
+            <button class="btn btn-ghost btn-sm" data-close="multiScreen">CANCEL</button>
+            <button class="btn btn-primary btn-sm" id="lobbyStart" disabled>WAITING FOR DRIVERS</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ Split-screen race results ============ -->
+    <div id="splitResults" class="screen hidden">
+      <div class="results-card split-results-card">
+        <div class="results-kicker" id="splitResultKicker">MULTIPLAYER RACE COMPLETE</div>
+        <h2 id="splitResultName">HARBOR SPRINT</h2>
+        <div class="split-result-rows" id="splitResultRows"></div>
+        <div class="results-actions">
+          <button class="btn btn-ghost" id="btnSplitRematch">REMATCH</button>
+          <button class="btn btn-ghost" id="btnSplitVote">VOTE NEXT RACE</button>
+          <button class="btn btn-primary" id="btnSplitFree">FREE ROAM</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ Garage ============ -->
+    <div id="garageScreen" class="screen garage-screen hidden">
+      <div class="shop-topbar">
+        <div class="shop-title"><span class="kicker">APEX GARAGE</span><h2 id="garageCarTitle">BAVARIS SP 320</h2></div>
+        <div class="shop-money"><span class="cur">$</span><span id="garageMoney">0</span></div>
+        <button class="close-btn" data-close="garageScreen">×</button>
+      </div>
+      <div class="shop-body">
+        <div class="shop-left">
+          <div class="tabbar" id="garageTabs">
+            <button class="tab active" data-tab="tune">TUNE</button>
+            <button class="tab" data-tab="style">STYLE</button>
+            <button class="tab" data-tab="fleet">FLEET</button>
+          </div>
+          <div class="shop-panel" id="garageContent"></div>
+        </div>
+        <div class="shop-preview">
+          <canvas id="garageCanvas"></canvas>
+          <div class="preview-hint">DRAG TO ROTATE</div>
+          <div class="preview-oem" id="garagePreviewTag">SP 320</div>
+        </div>
+        <div class="shop-right">
+          <div class="spec-head">PERFORMANCE</div>
+          <div class="stats" id="garageStats"></div>
+          <div class="spec-head" style="margin-top:18px">TOTAL INVESTED</div>
+          <div class="invested" id="garageInvested">$0</div>
+          <div class="spec-head" style="margin-top:18px">VEHICLE CONDITION</div>
+          <div class="garage-damage"><div class="damage-track"><div id="garageDamageFill"></div></div><span id="garageDamageText">100%</span></div>
+          <button class="btn btn-ghost btn-sm" id="garageRepair">REPAIR · $0</button>
+          <div class="garage-actions">
+            <button class="btn btn-primary btn-sm" id="garageDone">BACK TO CITY</button>
+            <div class="hintline">Changes are saved automatically.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ Dealership ============ -->
+    <div id="dealerScreen" class="screen garage-screen hidden">
+      <div class="shop-topbar">
+        <div class="shop-title"><span class="kicker">APEX MOTORS · DEALERSHIP</span><h2 id="dealerCarTitle">SELECT A CAR</h2></div>
+        <div class="shop-money"><span class="cur">$</span><span id="dealerMoney">0</span></div>
+        <button class="close-btn" data-close="dealerScreen">×</button>
+      </div>
+      <div class="shop-body">
+        <div class="shop-left">
+          <div class="tabbar"><button class="tab active">SHOWROOM</button></div>
+          <div class="shop-panel" id="dealerList"></div>
+        </div>
+        <div class="shop-preview">
+          <canvas id="dealerCanvas"></canvas>
+          <div class="preview-hint">DRAG TO ROTATE</div>
+          <div class="preview-oem" id="dealerPreviewTag">SHOWROOM</div>
+        </div>
+        <div class="shop-right">
+          <div class="spec-head">PERFORMANCE</div>
+          <div class="stats" id="dealerStats"></div>
+          <div class="dealer-price">
+            <div class="spec-head">PRICE</div>
+            <div class="price-row"><span class="cur">$</span><span id="dealerPrice">0</span></div>
+          </div>
+          <div class="garage-actions">
+            <button class="btn btn-primary btn-sm" id="dealerBuy">PURCHASE</button>
+            <button class="btn btn-ghost btn-sm hidden" id="dealerSelect">DRIVE THIS CAR</button>
+            <div class="hintline" id="dealerHint">Cars are delivered to your garage instantly.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ Pause ============ -->
+    <div id="pauseScreen" class="screen hidden">
+      <div class="modal">
+        <div class="modal-head">
+          <div><div class="kicker">PAUSED</div><h2>APEX NIGHTS</h2></div>
+          <button class="close-btn" data-close="pauseScreen">×</button>
+        </div>
+        <div class="pause-grid">
+          <button class="btn btn-primary" id="btnResume">RESUME</button>
+          <button class="btn btn-ghost" id="btnSaveQuit">SAVE &amp; MAIN MENU</button>
+          <button class="btn btn-ghost btn-sm hidden" id="btnPortalSignOut"
+                  title="Sign this browser out of the APEX NIGHTS portal">SIGN OUT</button>
+          <div class="settings">
+            <div class="setting-row"><span>GRAPHICS</span>
+              <div class="seg" id="qualitySeg">
+                <button data-q="low">LOW</button><button data-q="medium">MEDIUM</button><button data-q="high">HIGH</button><button data-q="ultra" class="active">4K</button>
+              </div>
+            </div>
+            <div class="setting-row"><span>MASTER VOLUME</span>
+              <input type="range" id="volumeRange" min="0" max="100" value="70" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ Results ============ -->
+    <div id="resultsScreen" class="screen hidden">
+      <div class="results-card">
+        <div class="results-kicker" id="resultKicker">EVENT COMPLETE</div>
+        <div class="result-place"><span id="resultPlace">1</span><span class="ord" id="resultOrd">ST</span></div>
+        <h2 id="resultName">HARBOR SPRINT</h2>
+        <div class="result-rows">
+          <div class="result-row"><span>TIME</span><b id="resultTime">00:00.00</b></div>
+          <div class="result-row"><span>PAYOUT</span><b id="resultPayout">$0</b></div>
+          <div class="result-row"><span>BEST</span><b id="resultBest">--:--</b></div>
+        </div>
+        <div class="unlock-banner hidden" id="resultUnlock"><span class="unlock-icon">!</span><div><div class="unlock-kicker">NEW CHALLENGE UNLOCKED</div><div class="unlock-name" id="resultUnlockName">DOWNTOWN DASH</div></div></div>
+        <div class="results-actions">
+          <button class="btn btn-ghost" id="btnResultRetry">RETRY</button>
+          <button class="btn btn-primary" id="btnResultContinue">CONTINUE</button>
+        </div>
+        <div class="results-hint"><span class="kb-only"><kbd>ENTER</kbd> LEAVE THE RACE</span><span class="pad-only"><span class="pd pd-a"></span> LEAVE THE RACE</span></div>
+      </div>
+    </div>
+
+    <!-- ============ Map ============ -->
+    <div id="mapScreen" class="screen hidden">
+      <div class="map-head">
+        <div><div class="kicker">CITY NAVIGATION</div><h2>APEX CITY</h2></div>
+        <div class="map-legend">
+          <span><i class="leg-dot amber"></i>RACE</span>
+          <span><i class="leg-dot green"></i>WON</span>
+          <span><i class="leg-dot grey"></i>LOCKED</span>
+          <span><i class="leg-dot cyan"></i>CHALLENGE</span>
+          <span><i class="leg-dot white"></i>YOU</span>
+        </div>
+        <button class="close-btn" data-close="mapScreen">×</button>
+      </div>
+      <div class="map-nav">
+        <div class="map-nav-hint" id="mapNavHint">CLICK THE MAP TO SET A DESTINATION</div>
+        <button class="btn btn-ghost btn-tiny hidden" id="mapNavClear">CLEAR ROUTE</button>
+      </div>
+      <div class="map-body"><canvas id="bigmap" width="1400" height="1400"></canvas></div>
+      <div class="map-hint"><span class="kb-only">Click a marker or anywhere on the map to navigate · <kbd>M</kbd> or <kbd>ESC</kbd> to close</span><span class="pad-only">Click a marker or anywhere on the map to navigate · <span class="pd pd-dup"></span> or <span class="pd pd-menu"></span> to close</span></div>
+    </div>
+
+    <!-- ============ Intro hint ============ -->
+    <div id="hintBox" class="hidden"></div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
