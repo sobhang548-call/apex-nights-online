@@ -1,13 +1,14 @@
+// Topmost overlay last: settings sits above both the pause card and the menu.
 const SCREENS = [
-  'guideScreen', 'resultsScreen', 'splitResults', 'garageScreen', 'dealerScreen',
-  'mapScreen', 'pauseScreen', 'menuScreen',
+  'resultsScreen', 'splitResults', 'garageScreen', 'dealerScreen',
+  'mapScreen', 'menuScreen', 'splitParkour', 'onlineScreen', 'pauseScreen', 'settingsScreen', 'leaderboardScreen',
 ];
 
 function visibleScreens() {
   const out = [];
   for (const id of SCREENS) {
     const el = document.getElementById(id);
-    if (el && !el.classList.contains('hidden')) out.push(el);
+    if (el && !el.classList.contains('hidden') && !el.inert) out.push(el);
   }
   return out;
 }
@@ -16,8 +17,8 @@ function focusables(el) {
   // offsetParent is null for anything inside a position:fixed ancestor, which
   // every .screen is — so a pad player used to get an empty list and could not
   // confirm out of the results card. Client rects are the real visibility test.
-  const list = Array.from(el.querySelectorAll('button, .btn, .card, [data-close]'))
-    .filter((n) => !n.disabled && n.getClientRects().length > 0);
+  const list = Array.from(el.querySelectorAll('button, select, input, .btn, .card, [data-close]'))
+    .filter((n) => !n.disabled && !n.closest('[inert]') && n.getClientRects().length > 0);
   const closeAtEnd = (n) => (n.hasAttribute('data-close') ? 1 : 0);
   return list.sort((a, b) => closeAtEnd(a) - closeAtEnd(b));
 }
@@ -70,10 +71,21 @@ export class MenuNav {
 
     if (input.pressed('ArrowDown') || input.pressed('KeyS')) this.step(items, 1);
     if (input.pressed('ArrowUp') || input.pressed('KeyW')) this.step(items, -1);
-    if (input.pressed('ArrowLeft') || input.pressed('KeyA')) this.step(items, -1);
-    if (input.pressed('ArrowRight') || input.pressed('KeyD')) this.step(items, 1);
+    const it = items[this.index];
+    const left = input.pressed('ArrowLeft') || input.pressed('KeyA');
+    const right = input.pressed('ArrowRight') || input.pressed('KeyD');
+    if (it && (left || right) && it.tagName === 'INPUT' && it.type === 'range') {
+      const step = Number(it.step) || 1;
+      it.value = String(Math.max(Number(it.min), Math.min(Number(it.max), Number(it.value) + (right ? step : -step))));
+      it.dispatchEvent(new Event('input', { bubbles: true }));
+    } else if (it && (left || right) && it.tagName === 'SELECT') {
+      it.selectedIndex = Math.max(0, Math.min(it.options.length - 1, it.selectedIndex + (right ? 1 : -1)));
+      it.dispatchEvent(new Event('change', { bubbles: true }));
+    } else {
+      if (left) this.step(items, -1);
+      if (right) this.step(items, 1);
+    }
     if (input.padConfirm) {
-      const it = items[this.index];
       if (it) it.click();
     }
     if (input.padBack) {

@@ -2,7 +2,8 @@
 // Only the salt, the derived digest and the iteration count are stored. Plain
 // passwords are never persisted and never logged.
 
-export const PBKDF2_ITERATIONS = 600000;
+// Workers WebCrypto rejects PBKDF2 iteration counts above 100000.
+export const PBKDF2_ITERATIONS = 100000;
 export const PBKDF2_HASH = 'SHA-256';
 const KEY_BITS = 256;
 const SALT_BYTES = 16;

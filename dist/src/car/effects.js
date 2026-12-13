@@ -419,7 +419,7 @@ export class Effects {
         x + rx * len + (Math.random() - 0.5) * 0.03,
         y + (Math.random() - 0.5) * 0.03,
         z + rz * len + (Math.random() - 0.5) * 0.03,
-        cvx + rx * jet, (Math.random() - 0.5) * 0.16, cvz + rz * jet,
+        cvx + rx * jet, (Math.random() - 0.5) * 0.04, cvz + rz * jet,
         0.17 - 0.05 * t, -0.4, 0.09 + Math.random() * 0.05,
         col, 0.94, 0,
       );
@@ -469,8 +469,8 @@ export class Effects {
     for (let i = 0; i < 3; i++) {
       this.sparks.spawn(
         x, y, z,
-        -dirX * (2 + Math.random() * 3) + (Math.random() - 0.5), (Math.random() - 0.5) * 0.6,
-        -dirZ * (2 + Math.random() * 3) + (Math.random() - 0.5),
+        -dirX * (2 + Math.random() * 3) + (Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.16,
+        -dirZ * (2 + Math.random() * 3) + (Math.random() - 0.5) * 0.12,
         0.14 + Math.random() * 0.12, -0.4, 0.12 + Math.random() * 0.1,
         col, 0.85, 0,
       );

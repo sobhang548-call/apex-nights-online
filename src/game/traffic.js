@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAR_BY_ID } from '../data.js';
-import { buildCarModel, disposeCarModel, contactShadowTexture } from '../car/model.js';
+import { buildCarModel, disposeCarModel, contactShadowTexture, fleetTireAssets } from '../car/model.js';
 import { clamp, mulberry32, wrapAngle } from '../util.js';
 
 const LANE = 4.4;
@@ -12,6 +12,13 @@ const LANE = 4.4;
 const LANE_B = 8.8;
 // Distance from the nearest driver at which a traffic car stops being drawn.
 const CULL_R = 340;
+// How often a car outside that distance is stepped. They used to share one
+// deadline, so the whole street woke up on the same frame: measured 4 steps in
+// a median frame against 60 on every tenth one, which is a 2-8 ms hitch every
+// 166 ms while the player is driving. Each driver now keeps its own phase, so
+// the same total work arrives spread over the interval instead of in a batch.
+const FAR_T = 0.16;
+let farPhase = 0;
 const TRAFFIC_DEFS = [
   'sp320', 'sp320', 'sp320', 'sp320',
   'sp340', 'sp340', 's13', 's13',
@@ -106,14 +113,12 @@ export function obbNormal(ax, az, ayaw, ahl, ahw, bx, bz, byaw, bhl, bhw) {
   const bc = Math.cos(byaw);
   const dx = bx - ax;
   const dz = bz - az;
-  const axisX = [as, ac, bs, bc];
-  const axisZ = [ac, -as, bc, -bs];
   let best = Infinity;
   let bnx = 0;
   let bnz = 0;
   for (let i = 0; i < 4; i++) {
-    const nx = axisX[i];
-    const nz = axisZ[i];
+    const nx = i === 0 ? as : i === 1 ? ac : i === 2 ? bs : bc;
+    const nz = i === 0 ? ac : i === 1 ? -as : i === 2 ? bc : -bs;
     const dist = Math.abs(dx * nx + dz * nz);
     const ra = ahl * Math.abs(as * nx + ac * nz) + ahw * Math.abs(ac * nx - as * nz);
     const rb = bhl * Math.abs(bs * nx + bc * nz) + bhw * Math.abs(bc * nx - bs * nz);
@@ -165,33 +170,207 @@ function contactShadow(root, L, W) {
   root.add(blob);
 }
 
-export function buildBusModel(def, cosmetic) {
+// What the fleet draws instead of a per-body shadow quad: the same footprint,
+// described so one instanced plane can be sized to it per vehicle.
+function contactShadowSpec(L, W) {
+  return { w: W * 1.45, l: L * 1.3, y: 0.045, opacity: 0.55 };
+}
+
+// Two parts repeat more than anything else on the street: a tyre on every wheel
+// and a contact shadow under every body. One downtown view measured 140 tyre
+// submits and 35 shadow submits — 37% of everything drawn — and each was its own
+// draw only because each car owned a private mesh. Both are one geometry with a
+// different matrix, which is what an instanced mesh exists for, so the fleet
+// writes a matrix per wheel per frame and hands the repetition to the GPU: one
+// draw per tyre size, one per shadow opacity.
+const FLEET_TIRE_SPEC = { color: 0x08090a, roughness: 0.95 };
+
+class FleetInstances {
+  constructor(scene, cars) {
+    this.scene = scene;
+    this.tires = new Map();
+    this.blobs = new Map();
+    this.cap = Math.max(64, cars * 4);
+    this.blobGeo = new THREE.PlaneGeometry(1, 1);
+    this.blobGeo.rotateX(-Math.PI / 2);
+    this._m = new THREE.Matrix4();
+    this._s = new THREE.Matrix4();
+    this._t = new THREE.Matrix4();
+    this._g = new THREE.Matrix4();
+    this.queue = [];
+  }
+
+  // _cull runs per car, but the separation pass moves a few bodies afterwards, so
+  // the matrices are read once the frame has settled rather than as cars report in.
+  mark(car) {
+    this.queue.push(car);
+  }
+
+  _mkInstanced(geo, mat, renderOrder) {
+    const inst = new THREE.InstancedMesh(geo, mat, this.cap);
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // One mesh now stands for every wheel on the street, so its own bounds would
+    // be the whole city: culling it would drop the near cars with it.
+    inst.frustumCulled = false;
+    inst.castShadow = false;
+    inst.receiveShadow = false;
+    inst.renderOrder = renderOrder;
+    inst.count = 0;
+    this.scene.add(inst);
+    return { inst, n: 0, cap: this.cap };
+  }
+
+  _tireGroup(assets) {
+    let g = this.tires.get(assets.geo.uuid);
+    if (!g) {
+      g = this._mkInstanced(assets.geo, assets.mat, 0);
+      this.tires.set(assets.geo.uuid, g);
+    }
+    return g;
+  }
+
+  _blobGroup(opacity) {
+    let g = this.blobs.get(opacity);
+    if (!g) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: contactShadowTexture(), transparent: true, opacity,
+        depthWrite: false, color: 0x000000,
+      });
+      g = this._mkInstanced(this.blobGeo, mat, 1);
+      this.blobs.set(opacity, g);
+    }
+    return g;
+  }
+
+  // The street can grow past the capacity it was sized for (a quality preset
+  // change raises the target), and a dropped tyre is a floating car, so the
+  // buffer doubles rather than overflowing.
+  _grow(g) {
+    const cap = g.cap * 2;
+    const next = new THREE.InstancedMesh(g.inst.geometry, g.inst.material, cap);
+    next.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    next.frustumCulled = false;
+    next.castShadow = false;
+    next.receiveShadow = false;
+    next.renderOrder = g.inst.renderOrder;
+    for (let i = 0; i < g.n; i++) {
+      next.setMatrixAt(i, this._g.fromArray(g.inst.instanceMatrix.array, i * 16));
+    }
+    this.scene.remove(g.inst);
+    g.inst.dispose();
+    g.inst = next;
+    g.cap = cap;
+  }
+
+  begin() {
+    this.queue.length = 0;
+    for (const g of this.tires.values()) g.n = 0;
+    for (const g of this.blobs.values()) g.n = 0;
+  }
+
+  add(car) {
+    // The renderer has not composed this frame's matrices yet, and a wheel drawn
+    // from last frame's transform sits a quarter metre off a moving car.
+    car.root.updateMatrixWorld(true);
+    for (const w of car.visual.wheels) {
+      if (!w.tire || !w.steer.visible) continue;
+      const g = this._tireGroup(w.tire);
+      if (g.n >= g.cap) this._grow(g);
+      g.inst.setMatrixAt(g.n++, w.spin.matrixWorld);
+    }
+    const spec = car.visual.blobSpec;
+    if (!spec) return;
+    const g = this._blobGroup(spec.opacity);
+    if (g.n >= g.cap) this._grow(g);
+    this._m.makeTranslation(0, spec.y, 0);
+    this._s.makeScale(spec.w, 1, spec.l);
+    g.inst.setMatrixAt(g.n++, this._m.multiply(this._s).premultiply(car.visual.root.matrixWorld));
+  }
+
+  end() {
+    for (const car of this.queue) this.add(car);
+    for (const g of this.tires.values()) {
+      g.inst.count = g.n;
+      g.inst.instanceMatrix.needsUpdate = true;
+    }
+    for (const g of this.blobs.values()) {
+      g.inst.count = g.n;
+      g.inst.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  dispose() {
+    // Tyre geometry and material are shared across every traffic system that is
+    // ever built, so they outlive this one; the shadow quad belongs to it.
+    for (const g of this.tires.values()) { this.scene.remove(g.inst); g.inst.dispose(); }
+    for (const g of this.blobs.values()) {
+      this.scene.remove(g.inst);
+      g.inst.dispose();
+      g.inst.material.dispose();
+    }
+    this.tires.clear();
+    this.blobs.clear();
+    this.blobGeo.dispose();
+  }
+}
+
+function busTrimMaterials() {
+  return {
+    trim: new THREE.MeshStandardMaterial({ color: 0x15181b, roughness: 0.7, metalness: 0.3 }),
+    glass: new THREE.MeshPhysicalMaterial({
+      color: 0x0a1118, metalness: 0.15, roughness: 0.1, transparent: true, opacity: 0.74,
+    }),
+    head: new THREE.MeshStandardMaterial({
+      color: 0xdfeaff, emissive: 0xd6ecff, emissiveIntensity: 0.5, roughness: 0.2,
+    }),
+    tail: new THREE.MeshStandardMaterial({
+      color: 0x2a0406, emissive: 0xff1a22, emissiveIntensity: 1.1, roughness: 0.3,
+    }),
+    sign: new THREE.MeshStandardMaterial({
+      color: 0x241a05, emissive: 0xffae2e, emissiveIntensity: 0.9, roughness: 0.5,
+    }),
+    tire: new THREE.MeshStandardMaterial({ color: 0x08090a, roughness: 0.95 }),
+    rim: new THREE.MeshStandardMaterial({ color: 0x9aa2ab, metalness: 0.9, roughness: 0.34 }),
+    livery: new THREE.MeshStandardMaterial({ color: 0xe9edf1, metalness: 0.2, roughness: 0.5 }),
+    rubber: new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.9, metalness: 0.1 }),
+  };
+}
+
+function busPaintMaterial(paintColor) {
+  return new THREE.MeshStandardMaterial({
+    color: new THREE.Color(paintColor), metalness: 0.35, roughness: 0.42,
+  });
+}
+
+function busMaterials(paintColor) {
+  return { paint: busPaintMaterial(paintColor), ...busTrimMaterials() };
+}
+
+// A bus that never moves also never brakes, so the standing depot fleet shares
+// one set of everything except its paint. The batch pass folds on material
+// identity, and a private set per body is what kept those parts — livery strips,
+// mirror arms, tail and route-display quads — as separate submits. Rolling
+// traffic keeps its own set: it drives tail.emissiveIntensity per vehicle, which
+// a shared instance would broadcast to the whole fleet.
+let STATIC_BUS_TRIM = null;
+const STATIC_BUS_PAINT = new Map();
+function staticBusMaterials(paintColor) {
+  const key = String(paintColor);
+  let paint = STATIC_BUS_PAINT.get(key);
+  if (!paint) { paint = busPaintMaterial(paintColor); STATIC_BUS_PAINT.set(key, paint); }
+  if (!STATIC_BUS_TRIM) STATIC_BUS_TRIM = busTrimMaterials();
+  return { paint, ...STATIC_BUS_TRIM };
+}
+
+export function buildBusModel(def, cosmetic, opts) {
   const s = def.shape;
   const L = s.length, W = s.width, wb = s.wheelbase, wr = s.wheelR;
   const half = L / 2;
 
-  const paint = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(cosmetic.paint || def.color), metalness: 0.35, roughness: 0.42,
-  });
-  const trim = new THREE.MeshStandardMaterial({ color: 0x15181b, roughness: 0.7, metalness: 0.3 });
-  const glass = new THREE.MeshPhysicalMaterial({
-    color: 0x0a1118, metalness: 0.15, roughness: 0.1, transparent: true, opacity: 0.74,
-  });
-  const head = new THREE.MeshStandardMaterial({
-    color: 0xdfeaff, emissive: 0xd6ecff, emissiveIntensity: 0.5, roughness: 0.2,
-  });
-  const tail = new THREE.MeshStandardMaterial({
-    color: 0x2a0406, emissive: 0xff1a22, emissiveIntensity: 1.1, roughness: 0.3,
-  });
-  const sign = new THREE.MeshStandardMaterial({
-    color: 0x241a05, emissive: 0xffae2e, emissiveIntensity: 0.9, roughness: 0.5,
-  });
-  const tire = new THREE.MeshStandardMaterial({ color: 0x08090a, roughness: 0.95 });
-  const rim = new THREE.MeshStandardMaterial({ color: 0x9aa2ab, metalness: 0.9, roughness: 0.34 });
-  const livery = new THREE.MeshStandardMaterial({ color: 0xe9edf1, metalness: 0.2, roughness: 0.5 });
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.9, metalness: 0.1 });
+  const paintColor = cosmetic.paint || def.color;
+  const materials = opts && opts.static ? staticBusMaterials(paintColor) : busMaterials(paintColor);
+  const { paint, trim, glass, head, tail, sign, tire, rim, livery, rubber } = materials;
 
-  const materials = { paint, trim, glass, head, tail, sign, tire, rim, livery, rubber };
   const parts = [];
   const add = (k, g) => parts.push([k, g]);
 
@@ -267,7 +446,9 @@ export function buildBusModel(def, cosmetic) {
   mergeParts(parts, materials, model);
 
   const wheels = [];
-  const tireGeo = new THREE.TorusGeometry(wr - 0.07, 0.115, 8, 18);
+  const fleet = !!(opts && opts.fleet);
+  const tireAssets = fleet ? fleetTireAssets(wr - 0.07, 0.115, 18, FLEET_TIRE_SPEC) : null;
+  const tireGeo = tireAssets ? tireAssets.geo : new THREE.TorusGeometry(wr - 0.07, 0.115, 8, 18);
   const rimGeo = new THREE.CylinderGeometry(wr * 0.5, wr * 0.5, 0.18, 12).rotateX(Math.PI / 2);
   for (const front of [true, false]) {
     for (const side of [-1, 1]) {
@@ -275,20 +456,29 @@ export function buildBusModel(def, cosmetic) {
       steer.position.set(front ? wb / 2 : -wb / 2, wr, side * (W / 2 - 0.16));
       const spin = new THREE.Group();
       steer.add(spin);
-      spin.add(new THREE.Mesh(tireGeo, tire));
-      spin.add(new THREE.Mesh(rimGeo, rim));
+      if (!tireAssets) spin.add(new THREE.Mesh(tireGeo, tire));
+      const rimMesh = new THREE.Mesh(rimGeo, rim);
+      spin.add(rimMesh);
       model.add(steer);
-      wheels.push({ steer, spin, front, side, radius: wr, x: front ? wb / 2 : -wb / 2, z: side * (W / 2 - 0.16) });
+      wheels.push({
+        steer, spin, front, side, radius: wr,
+        x: front ? wb / 2 : -wb / 2, z: side * (W / 2 - 0.16),
+        rim: rimMesh, tire: tireAssets,
+      });
     }
   }
 
   const root = new THREE.Group();
   root.add(model);
-  contactShadow(root, L, W);
-  return { root, model, body: null, wheels, materials, dims: { length: L, width: W } };
+  const blobSpec = contactShadowSpec(L, W);
+  if (!fleet) contactShadow(root, L, W);
+  return {
+    root, model, body: null, wheels, materials,
+    blobSpec: fleet ? blobSpec : null, dims: { length: L, width: W },
+  };
 }
 
-function buildMotoModel(def, cosmetic) {
+function buildMotoModel(def, cosmetic, opts) {
   const s = def.shape;
   const wb = s.wheelbase, wr = s.wheelR;
   const paint = new THREE.MeshStandardMaterial({
@@ -393,7 +583,9 @@ function buildMotoModel(def, cosmetic) {
   mergeParts(parts, materials, model);
 
   const wheels = [];
-  const tireGeo = new THREE.TorusGeometry(wr - 0.06, 0.085, 8, 16);
+  const fleet = !!(opts && opts.fleet);
+  const tireAssets = fleet ? fleetTireAssets(wr - 0.06, 0.085, 16, FLEET_TIRE_SPEC) : null;
+  const tireGeo = tireAssets ? tireAssets.geo : new THREE.TorusGeometry(wr - 0.06, 0.085, 8, 16);
   const rimGeo = new THREE.CylinderGeometry(wr * 0.45, wr * 0.45, 0.1, 12).rotateX(Math.PI / 2);
   const discGeo = new THREE.CylinderGeometry(wr * 0.52, wr * 0.52, 0.02, 16).rotateX(Math.PI / 2);
   for (const front of [true, false]) {
@@ -401,24 +593,32 @@ function buildMotoModel(def, cosmetic) {
     steer.position.set(front ? wb / 2 : -wb / 2, wr, 0);
     const spin = new THREE.Group();
     steer.add(spin);
-    spin.add(new THREE.Mesh(tireGeo, tire));
-    spin.add(new THREE.Mesh(rimGeo, chrome));
+    if (!tireAssets) spin.add(new THREE.Mesh(tireGeo, tire));
+    const rimMesh = new THREE.Mesh(rimGeo, chrome);
+    spin.add(rimMesh);
     const disc = new THREE.Mesh(discGeo, rimMat);
     disc.position.z = 0.07;
     spin.add(disc);
     model.add(steer);
-    wheels.push({ steer, spin, front, side: 0, radius: wr, x: front ? wb / 2 : -wb / 2, z: 0 });
+    wheels.push({
+      steer, spin, front, side: 0, radius: wr, x: front ? wb / 2 : -wb / 2, z: 0,
+      rim: rimMesh, tire: tireAssets,
+    });
   }
 
   const root = new THREE.Group();
   root.add(model);
-  contactShadow(root, s.length, s.width);
-  return { root, model, body: null, wheels, materials, dims: { length: s.length, width: s.width } };
+  const blobSpec = contactShadowSpec(s.length, s.width);
+  if (!fleet) contactShadow(root, s.length, s.width);
+  return {
+    root, model, body: null, wheels, materials,
+    blobSpec: fleet ? blobSpec : null, dims: { length: s.length, width: s.width },
+  };
 }
 
 // Panel vans are a one-box shape, so they get their own builder rather than the
 // coupe-style extruded silhouette used for the drivable cars.
-function buildVanModel(def, cosmetic) {
+function buildVanModel(def, cosmetic, opts) {
   const s = def.shape;
   const L = s.length, W = s.width, wb = s.wheelbase, wr = s.wheelR;
   const half = L / 2;
@@ -484,7 +684,9 @@ function buildVanModel(def, cosmetic) {
   mergeParts(parts, materials, model);
 
   const wheels = [];
-  const tireGeo = new THREE.TorusGeometry(wr - 0.06, 0.105, 8, 18);
+  const fleet = !!(opts && opts.fleet);
+  const tireAssets = fleet ? fleetTireAssets(wr - 0.06, 0.105, 18, FLEET_TIRE_SPEC) : null;
+  const tireGeo = tireAssets ? tireAssets.geo : new THREE.TorusGeometry(wr - 0.06, 0.105, 8, 18);
   const rimGeo = new THREE.CylinderGeometry(wr * 0.48, wr * 0.48, 0.14, 12).rotateX(Math.PI / 2);
   for (const front of [true, false]) {
     for (const side of [-1, 1]) {
@@ -492,17 +694,26 @@ function buildVanModel(def, cosmetic) {
       steer.position.set(front ? wb / 2 : -wb / 2, wr, side * (W / 2 - 0.14));
       const spin = new THREE.Group();
       steer.add(spin);
-      spin.add(new THREE.Mesh(tireGeo, tire));
-      spin.add(new THREE.Mesh(rimGeo, rim));
+      if (!tireAssets) spin.add(new THREE.Mesh(tireGeo, tire));
+      const rimMesh = new THREE.Mesh(rimGeo, rim);
+      spin.add(rimMesh);
       model.add(steer);
-      wheels.push({ steer, spin, front, side, radius: wr, x: front ? wb / 2 : -wb / 2, z: side * (W / 2 - 0.14) });
+      wheels.push({
+        steer, spin, front, side, radius: wr,
+        x: front ? wb / 2 : -wb / 2, z: side * (W / 2 - 0.14),
+        rim: rimMesh, tire: tireAssets,
+      });
     }
   }
 
   const root = new THREE.Group();
   root.add(model);
-  contactShadow(root, L, W);
-  return { root, model, body: null, wheels, materials, dims: { length: L, width: W } };
+  const blobSpec = contactShadowSpec(L, W);
+  if (!fleet) contactShadow(root, L, W);
+  return {
+    root, model, body: null, wheels, materials,
+    blobSpec: fleet ? blobSpec : null, dims: { length: L, width: W },
+  };
 }
 
 class TrafficCar {
@@ -510,10 +721,10 @@ class TrafficCar {
     this.traffic = traffic;
     this.def = def;
     const kind = def.kind || 'car';
-    this.visual = kind === 'bus' ? buildBusModel(def, cosmetic)
-      : kind === 'van' ? buildVanModel(def, cosmetic)
-      : kind === 'moto' ? buildMotoModel(def, cosmetic)
-        : buildCarModel(def, cosmetic, { simple: true });
+    this.visual = kind === 'bus' ? buildBusModel(def, cosmetic, { fleet: true })
+      : kind === 'van' ? buildVanModel(def, cosmetic, { fleet: true })
+      : kind === 'moto' ? buildMotoModel(def, cosmetic, { fleet: true })
+        : buildCarModel(def, cosmetic, { simple: true, fleet: true });
     this.root = new THREE.Group();
     this.root.add(this.visual.root);
     this.root.position.set(x, 0, z);
@@ -542,6 +753,7 @@ class TrafficCar {
     this.mass = kindMass(kind, def);
     this.halfLength = def.shape.length / 2;
     this.halfWidth = def.shape.width / 2;
+    this.halfReach = Math.hypot(this.halfLength, this.halfWidth);
     this.inertia = (this.mass * (this.halfLength * this.halfLength + this.halfWidth * this.halfWidth)) / 3;
     this.knock = { vx: 0, vz: 0 };
     this.knockSpin = 0;
@@ -570,6 +782,9 @@ class TrafficCar {
     this.target = { x, z };
     this._probe = { x, z };
     this.stuck = 0;
+    this._nodeIdx = -1;
+    this._nodeBest = 0;
+    this._nodeHold = 0;
     this.collisionCooldown = 0;
     this._braking = false;
     this._sigKey = '';
@@ -579,12 +794,27 @@ class TrafficCar {
     // pass it. Both reset the moment the lane in front clears.
     this._held = 0;
     this._push = 0;
+    this._giving = 0;
+    // A crossroads the nav graph offers at this storey but the city has built a
+    // wall across: see _nodeAheadBlocked. Armed by the stuck recovery and spent
+    // by the route search so the same dead end is not planned back again.
+    this._avoidT = 0;
+    this._avoidX = 0;
+    this._avoidZ = 0;
+    this._avoidEdge = (a, b) => {
+      const ax = a.x - this._avoidX, az = a.z - this._avoidZ;
+      const bx = b.x - this._avoidX, bz = b.z - this._avoidZ;
+      return ax * ax + az * az < 1600 || bx * bx + bz * bz < 1600;
+    };
     // How far through a heading change this driver has gone without passing a
     // node, and the yaw and index it is measuring from. See the orbit check in
     // update().
     this._yawSeen = yaw;
     this._idxSeen = 1;
     this._orbit = 0;
+    // The phase inside the far-stepping interval, dealt out round-robin so a
+    // freshly spawned street never lines its drivers up on the same frame.
+    this._farT = (farPhase = (farPhase + 1) % 10) * (FAR_T / 10);
     // Which of the two lanes in its direction this driver keeps. Drawn once per
     // vehicle and held for its life, so the field spreads across the road rather
     // than every car driving in the same rut behind the one in front.
@@ -613,7 +843,11 @@ class TrafficCar {
     const graph = this.traffic.graph;
     const start = graph.nearest(this.pos.x, this.pos.z, this.pos.y > 8 ? 1 : 0);
     const goal = this.traffic._farNode(start, this.pos.x, this.pos.z);
-    const path = graph.shortest(start, goal, this.traffic.race ? this.traffic._edgeBlocked : undefined) || [start, goal];
+    const raceBlock = this.traffic.race ? this.traffic._edgeBlocked : null;
+    const ownBlock = this._avoidT > 0 ? this._avoidEdge : null;
+    const blockEdge = raceBlock && ownBlock ? (a, b) => raceBlock(a, b) || ownBlock(a, b)
+      : (raceBlock || ownBlock || undefined);
+    const path = graph.shortest(start, goal, blockEdge) || [start, goal];
     this._setRoute(path.map((n) => ({ x: n.x, z: n.z })));
     if (this.route.length < 2) this.route.push({ x: goal.x, z: goal.z });
   }
@@ -643,6 +877,8 @@ class TrafficCar {
     this.idx = 1;
     this._idxSeen = 1;
     this._orbit = 0;
+    this._nodeIdx = -1;
+    this._nodeHold = 0;
   }
 
   // The aim point is read the instant it is answered and never kept, so one
@@ -665,7 +901,9 @@ class TrafficCar {
     const len = Math.hypot(dx, dz) || 1;
     // right-hand lane of the road we are travelling on, eased towards the
     // centre line while the driver is edding past a car that is not moving.
-    const lane = this.laneOff - this._push * 4.6;
+    const narrow = (Math.abs(x - 80) < 12 && Math.abs(z) < 920)
+      || (x > 1000 && !!this.traffic.world?.bridgeAt(x, z));
+    const lane = (narrow ? Math.min(4, this.laneOff) : this.laneOff) - this._push * 4.6;
     return this._aim(x + (dz / len) * lane, z - (dx / len) * lane);
   }
 
@@ -726,7 +964,8 @@ class TrafficCar {
         // has already left.
         const tx = ox - ix, tz = oz - iz;
         const tl = Math.hypot(tx, tz) || 1;
-        return this._aim(px + (tz / tl) * this.laneOff, pz - (tx / tl) * this.laneOff);
+        const lane = Math.abs(px - 80) < 24 && Math.abs(pz) < 920 ? Math.min(4, this.laneOff) : this.laneOff;
+        return this._aim(px + (tz / tl) * lane, pz - (tx / tl) * lane);
       }
     }
     const k = back / seg;
@@ -735,6 +974,7 @@ class TrafficCar {
 
   update(dt, player, cars) {
     this.collisionCooldown = Math.max(0, this.collisionCooldown - dt);
+    this._avoidT = Math.max(0, this._avoidT - dt);
     // A downed bike lies on the road until the rider picks it up.
     if (this.fallen) {
       this.speed = 0;
@@ -765,6 +1005,29 @@ class TrafficCar {
     } else if (distNode < passR) {
       this.retarget();
     }
+
+    // How long since this driver last closed 1.2 m on the node it is aimed at.
+    // The stuck fuse below used to run on speed alone, which forgave the worst
+    // case the city produces: a driver pressed nose-first against the side of a
+    // bridge deck, an airport wall or a building creeps forward at two km/h for
+    // the rest of the session — never slow enough to count as stopped, never
+    // anywhere — and the queue that builds up behind it is the traffic jam the
+    // player sees sitting in one place.
+    const aim = this.route[this.idx];
+    const distAim = Math.hypot(aim.x - this.pos.x, aim.z - this.pos.z);
+    if (this.idx !== this._nodeIdx) {
+      this._nodeIdx = this.idx;
+      this._nodeBest = distAim;
+      this._nodeHold = 0;
+    } else if (distAim < this._nodeBest - 1.2) {
+      this._nodeBest = distAim;
+      this._nodeHold = 0;
+    } else {
+      this._nodeHold += dt;
+    }
+    // Only a driver that still has the node in front of it can be blamed for
+    // not reaching it; one that is inside the pass radius is turning, not stuck.
+    const stalled = this._nodeHold > 2.2 && distAim > passR + 2;
 
     const target = this._pursuitTarget();
     this.target = target;
@@ -870,46 +1133,88 @@ class TrafficCar {
     const prz = player.pos.z - this.pos.z;
     const pAhead = prx * fx + prz * fz;
     const pSide = prx * rx + prz * rz;
-    if (pAhead > 0 && pAhead < 18 && Math.abs(pSide) < 3.4) {
+    if (Math.abs(this.pos.y - (player.y || 0)) < 3.5 && pAhead > 0 && pAhead < 18 && Math.abs(pSide) < 3.4) {
       targetSpeed = Math.min(targetSpeed, Math.max(0, pAhead - 7) * 1.4);
     }
 
     // keep distance from other traffic
+    this._oncoming = false;
+    let crossing = false;
     for (const other of cars) {
       if (other === this) continue;
       const dx = other.pos.x - this.pos.x;
       const dz = other.pos.z - this.pos.z;
+      // One multiply-based reject ahead of everything else: this loop is the
+      // only O(N²) in the street AI, and almost none of the pairs in it are
+      // anywhere near each other. The old order paid two projections and a
+      // height compare for all of them.
+      const nose = this.halfLength + other.halfLength;
+      const headway = nose + 3.0;
+      const reach = headway + 11;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      if (Math.abs(other.pos.y - this.pos.y) > 3.5) continue;
       const ahead = dx * fx + dz * fz;
       const side = dx * rx + dz * rz;
-      if (ahead > 0 && ahead < 13 && Math.abs(side) < 2.6) {
+      // The body-aware gap. A fixed six metres between the centres of two
+      // vehicles was the last deep overlap the audit found, and it is the only
+      // kind that a give-way rule cannot answer: coach behind coach, same
+      // heading, each one convinced it is holding its distance while six metres
+      // is shorter than the two bodies. The corridor reaches as far as that gap
+      // plus the braking sightline, so a long vehicle starts easing while it
+      // still has room. The lateral band stays narrow on purpose — widen it by
+      // the body widths and a driver brakes for the coach in the next lane.
+      if (ahead > 0 && ahead < reach && Math.abs(side) < 2.6) {
         const limit = Math.max(0, other.speed - 0.5);
-        if (limit < targetSpeed) targetSpeed = Math.min(targetSpeed, limit, Math.max(0, ahead - 6) * 1.2);
-        if (ahead < 9 && other.speed < 1) this._blocked = true;
+        if (limit < targetSpeed) targetSpeed = Math.min(targetSpeed, limit, Math.max(0, ahead - headway) * 1.2);
+        if (ahead < headway + 3 && other.speed < 1) this._blocked = true;
       }
-      // keep-distance only ever looked down the lane, so two drivers meeting
-      // broadside in a junction — or a coach sitting half inside a car — had no
-      // rule between them at all. Each braked to the other and neither moved:
-      // that is the queue that used to form at the mouth of the bridge. Slide
-      // the pair apart along the axis they are touching on, which is what a
-      // driver does when the two bodies start to grind.
-      if (Math.abs(ahead) < 5.5 && Math.abs(side) < 3.2 && Math.abs(side) > 0.02) {
-        const shove = (3.2 - Math.abs(side)) * 2.4 * dt;
-        const s = side > 0 ? -1 : 1;
-        this.pos.x += rx * s * shove;
-        this.pos.z += rz * s * shove;
+      // A driver in the opposite lane, close enough to matter. Traffic that is
+      // edding out to pass a stationary car has to know this: pulling towards
+      // the centre line in front of an oncoming coach is how two bodies ended up
+      // inside each other, stopped, at one spot for the rest of the session.
+      if (ahead > -22 && ahead < 16 && Math.abs(side) < 6
+        && Math.sin(other.yaw) * fx + Math.cos(other.yaw) * fz < -0.6) {
+        this._oncoming = true;
       }
       // A stationary car dead ahead is not a red light: after a couple of
       // seconds the driver starts edding out towards the centre line to pass it,
       // and comes back in once the lane clears.
-      if (ahead > 0 && ahead < 11 && Math.abs(side) < 2.6 && other.speed < 1) {
+      if (ahead > 0 && ahead < headway + 5 && Math.abs(side) < 2.6 && other.speed < 1) {
         this._held += dt;
         if (this._held > 2.5) this._push = Math.min(1, this._push + dt * 0.5);
       }
+      // The corridor above is a lane, and a lane is a rectangle: it answers
+      // nothing about a car that is crossing it. That shape is the whole of the
+      // reported jam — drivers sitting nose-into-side on a crossing, neither one
+      // of them ahead of the other, so neither one of them braked, and both of
+      // them stayed there with their bodies touching for twenty seconds.
+      // Priority to the right decides it: the driver who has the other on his
+      // right gives way, and exactly one of the two moves.
+      const cross = Math.abs(Math.sin(other.yaw - this.yaw));
+      if (cross > 0.62 && side > 0.4 && ahead > -1.5 && ahead < 9 + other.halfReach
+        && side < 3.4 + other.halfReach) {
+        crossing = true;
+        if (this._giving < 2.5) {
+          const limit = Math.max(0, (ahead - 2.5) * 1.8);
+          if (limit < targetSpeed) targetSpeed = Math.min(targetSpeed, limit);
+          if (ahead < 6.5) this._blocked = true;
+        }
+      }
     }
+    // Give way, but not forever. Two cars each waiting for the other to be
+    // polite is the same jam with a better excuse, so after two and a half
+    // seconds stopped in favour of someone the driver takes the gap and, still
+    // held there, re-plans out of the crossing rather than around it.
+    this._giving = crossing && this.speed < 1 ? this._giving + dt : 0;
+    if (this._giving > 2.5) this.stuck = Math.max(this.stuck, 4.6);
     if (!this._blocked) {
       this._held = Math.max(0, this._held - dt * 2);
       this._push = Math.max(0, this._push - dt * 0.4);
     }
+    // Overtaking waits for the road to clear, it does not argue with it. Edding
+    // out towards the centre line is how two drivers end up inside each other
+    // head on, so a driver with someone coming does not start the move.
+    if (this._oncoming) this._push = 0;
 
     // A driver held on the line has a foot on the pedal even though nothing is
     // decelerating, so the tail lights stay lit for the whole red phase.
@@ -965,9 +1270,12 @@ class TrafficCar {
         this.pos.x += Math.sin(this.yaw) * (travel / sub);
         this.pos.z += Math.cos(this.yaw) * (travel / sub);
       }
-      this.pos.x = clamp(this.pos.x, -1260, 1100);
+      const span = world?.bridgeAt(this.pos.x, this.pos.z);
+      this.pos.x = clamp(this.pos.x, -1260, span ? span.maxX - 3 : 1100);
       this.pos.z = clamp(this.pos.z, -1260, 1260);
       if (!world) continue;
+      const h = world.groundHeightAt(this.pos.x, this.pos.z, this.pos.y);
+      this.pos.y += clamp(h - this.pos.y, -34 * dt / sub, 34 * dt / sub);
       if (this._collideWorld(1.15)) {
         scraped = true;
         break;
@@ -984,8 +1292,6 @@ class TrafficCar {
       // deck at sea level. groundHeightAt answers with the surface this car can
       // still reach from its own height, which walks it up a ramp one step per
       // frame and keeps it under the deck when it is on the street below.
-      const h = world.groundHeightAt(this.pos.x, this.pos.z, this.pos.y);
-      this.pos.y += clamp(h - this.pos.y, -34 * dt, 34 * dt);
       if (this.pos.y < 0) this.pos.y = 0;
       const ahead = world.groundHeightAt(
         this.pos.x + fx * 5, this.pos.z + fz * 5, this.pos.y);
@@ -999,12 +1305,24 @@ class TrafficCar {
     // session: it now only buys them a longer fuse, and the recovery pushes out
     // into the clear half of the road as well as re-planning. A bus working the
     // terminal is on a timetable, not wedged.
-    if (this.speed < 0.35 && !this._lightWait && !this.service) this.stuck += dt;
-    else if (!this.service) this.stuck = 0;
+    if ((this.speed < 0.35 || stalled) && !this._lightWait && !this.service) this.stuck += dt;
+    else if (!this.service && !stalled) this.stuck = 0;
     if (!this.service && this.stuck > (this._blocked ? 9 : 4.5)) {
       this.stuck = 0;
       this._held = 0;
       this._push = 1;
+      // A driver that is being held by the street itself, and not by another
+      // car, must not be handed the same plan back: the nav graph is laid out
+      // from the street plan and knows nothing about what the city built on top
+      // of it, so a corner can exist on the deck above and be a bridge slab at
+      // the height of the wheel. That is the coach standing at two km/h against
+      // the side of the span for the whole session, holding the lane behind it.
+      if (this._nodeAheadBlocked()) {
+        const node = this.route[this.idx];
+        this._avoidX = node.x;
+        this._avoidZ = node.z;
+        this._avoidT = 40;
+      }
       this.retarget();
     }
 
@@ -1084,15 +1402,46 @@ class TrafficCar {
   // hand over. Reading the return value alone meant the correction was thrown
   // away every frame and every car in the city drove straight through buildings,
   // terminals and airport fences. The contact has to be read off the position.
+  // Can this driver reach the corner it is aimed at at all? Four probes down
+  // the straight line from the body to the node answer that, and they are only
+  // run by the stuck recovery — never per frame — because the nav graph plans
+  // from the street layout and the city puts decks, fences and towers on top of
+  // it. A node that only exists on the span above reads as a crossroads here
+  // and as a wall from the seat of a street-level car.
+  _nodeAheadBlocked() {
+    const world = this.traffic.world;
+    const node = this.route[this.idx];
+    if (!world || !node) return false;
+    const y = (this.pos.y || 0) + 0.6;
+    const r = Math.max(1.2, this.halfWidth);
+    const p = this._probe;
+    for (let k = 1; k <= 4; k++) {
+      const t = k / 4;
+      const sx = this.pos.x + (node.x - this.pos.x) * t;
+      const sz = this.pos.z + (node.z - this.pos.z) * t;
+      p.x = sx; p.z = sz;
+      world.collideCircle(p, r, null, y, this._gatePass(), this.kind === 'bus' ? 3.5 : 1.5);
+      if (Math.abs(p.x - sx) > 0.35 || Math.abs(p.z - sz) > 0.35) return true;
+    }
+    return false;
+  }
+
   _collideWorld(radius) {
     const probe = this._probe;
-    probe.x = this.pos.x;
-    probe.z = this.pos.z;
-    this.traffic.world.collideCircle(probe, radius, null, this.pos.y, this._gatePass());
-    const moved = Math.abs(probe.x - this.pos.x) > 1e-4 || Math.abs(probe.z - this.pos.z) > 1e-4;
-    if (moved) {
-      this.pos.x = probe.x;
-      this.pos.z = probe.z;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const extent = Math.max(0, this.halfLength - radius);
+    let moved = false;
+    for (let i = 0; i < 3; i++) {
+      const off = i === 0 ? extent : i === 1 ? -extent : 0;
+      const x = this.pos.x + fx * off, z = this.pos.z + fz * off;
+      probe.x = x; probe.z = z;
+      this.traffic.world.collideCircle(probe, radius, null, this.pos.y + 0.6,
+        this._gatePass(), this.kind === 'bus' ? 3.5 : this.kind === 'van' ? 2.45 : 1.5);
+      const dx = probe.x - x, dz = probe.z - z;
+      if (Math.abs(dx) > 1e-4 || Math.abs(dz) > 1e-4) {
+        moved = true;
+        this.pos.x += dx; this.pos.z += dz;
+      }
     }
     return moved;
   }
@@ -1107,7 +1456,8 @@ class TrafficCar {
       k.vz *= drag;
       if (Math.abs(k.vx) < 0.03) k.vx = 0;
       if (Math.abs(k.vz) < 0.03) k.vz = 0;
-      this.pos.x = clamp(this.pos.x, -1260, 1100);
+      const span = this.traffic.world?.bridgeAt(this.pos.x, this.pos.z);
+      this.pos.x = clamp(this.pos.x, -1260, span ? span.maxX - 3 : 1100);
       this.pos.z = clamp(this.pos.z, -1260, 1260);
       if (this.traffic.world && this._collideWorld(1.15)) {
         k.vx *= 0.2;
@@ -1188,6 +1538,9 @@ export class Traffic {
     // and the density pass are measured against the closest one.
     this._focus = [];
     this._lodR = CULL_R;
+    // Tyres and contact shadows for the whole street: one instanced draw per tyre
+    // size and one per shadow opacity, instead of a mesh per wheel per car.
+    this._fleet = new FleetInstances(scene, (opts.count ?? 16) * 2 + 16);
     // Standing buses in the terminal's berths plus the two independent cadences.
     // The first of each is seeded a few minutes in so the pattern is visible
     // without a quarter of an hour of idling at the gate.
@@ -1204,6 +1557,7 @@ export class Traffic {
     this._boardT = 1;
     this._spawnCars();
     this._spawnParked();
+    this.world?.setDepartureBoard?.(this._boardRows(), this.busTimetable.inIn);
   }
 
   // Re-target the live population when the quality preset changes. Cars above
@@ -1704,15 +2058,18 @@ export class Traffic {
     this._densityDt = dt;
     this._routeBudget = 3;
     this._ensureDensity();
+    this._fleet.begin();
     for (const car of this.cars) {
       // Vehicles past the fog line are not drawn, so they can also be stepped
       // at a fraction of the rate instead of every frame.
       const far = this._focusD2(car.pos) > this._lodR * this._lodR;
       if (far) {
-        car._farT = (car._farT || 0) + dt;
-        if (car._farT < 0.16) continue;
-        car.update(car._farT, player, this.cars);
-        car._farT = 0;
+        car._farT += dt;
+        if (car._farT < FAR_T) continue;
+        const step = car._farT;
+        // Carry the overshoot instead of zeroing, so the phase survives.
+        car._farT = step - FAR_T;
+        car.update(step, player, this.cars);
       } else {
         car.update(dt, player, this.cars);
       }
@@ -1726,6 +2083,96 @@ export class Traffic {
       car._integrateKnock(dt);
       this._shoveTraffic(car);
       this._cull(car);
+    }
+    this._separateCars();
+    this._fleet.end();
+  }
+
+  // Bodies-vs-bodies for the street itself — but only for a real knot. Normal
+  // traffic runs close without touching, and the drivers that do meet nose to
+  // tail are already slid apart by the lane rule in the keep-distance loop; an
+  // earlier version of this pass pushed every pair it could find, and the
+  // measurement showed what that buys: the standing queue went from 3.8 s to
+  // 100 s and the worst interpenetration went UP, because dragging a car
+  // backwards out of a queue just drops it into the next one.
+  //
+  // So this handles the two cases the lane rule cannot. Stopped bodies that are
+  // inside each other — which is what a knock from a player leaves behind — are
+  // slid fully apart and have their stuck fuses pushed to the edge so the
+  // recovery that re-routes them fires now instead of after another nine seconds
+  // of holding the junction. Bodies that are still rolling but more than a
+  // vehicle-width deep are the other one: a driver re-planning across a junction
+  // can walk straight into a crossing car, and nothing else ever separates a pair
+  // where at least one is moving. Those are eased apart over a few frames so the
+  // correction reads as a swerve rather than a teleport.
+  _separateCars() {
+    const cars = this.cars;
+    const n = cars.length;
+    if (n < 2) return;
+    // Sweep and prune on x. Every pair used to be tested — 1540 of them for 56
+    // drivers — and a timed pass with nothing in the inner loop but the distance
+    // compare still cost 0.35 ms per frame, while the body solver itself added
+    // 0.0006 ms. The enumeration was the whole cost, so sorted order and a break
+    // as soon as the gap is wider than the biggest car in the fleet.
+    let order = this._sepOrder;
+    if (!order || order.length < n) order = this._sepOrder = new Array(n);
+    let widest = 0;
+    for (let i = 0; i < n; i++) {
+      const c = cars[i];
+      order[i] = c;
+      const reach = c.halfReach > c.halfLength + 1.1 ? c.halfReach : c.halfLength + 1.1;
+      if (reach > widest) widest = reach;
+    }
+    for (let i = 1; i < n; i++) {
+      const c = order[i];
+      const cx = c.pos.x;
+      let j = i - 1;
+      while (j >= 0 && order[j].pos.x > cx) { order[j + 1] = order[j]; j--; }
+      order[j + 1] = c;
+    }
+    const bound = widest * 2;
+    for (let i = 0; i < n - 1; i++) {
+      const a = order[i];
+      const ax = a.pos.x;
+      for (let k = i + 1; k < n; k++) {
+        const b = order[k];
+        if (b.pos.x - ax > bound) break;
+        if (Math.abs(a.pos.y - b.pos.y) > 3.5) continue;
+        const dx = b.pos.x - a.pos.x;
+        const dz = b.pos.z - a.pos.z;
+        const slowPair = a.speed < 1.2 && b.speed < 1.2;
+        // The body's own reach, not its length: a coach and a hatchback sitting
+        // nose-to-side are further apart centre-to-centre than the two half-lengths
+        // add up to, and the length bound threw those pairs away — which is the
+        // majority of the overlaps left in the audit. A rolling pair only matters
+        // when it is already a vehicle-width deep, and that needs the boxes to
+        // overlap along the lengths, so the tighter bound keeps the expensive test
+        // off the pairs that cannot possibly be in trouble.
+        const span = slowPair ? a.halfReach + b.halfReach
+          : a.halfLength + b.halfLength + 2.2;
+        if (dx * dx + dz * dz > span * span) continue;
+        const hit = obbNormal(
+          a.pos.x, a.pos.z, a.yaw, a.halfLength, a.halfWidth,
+          b.pos.x, b.pos.z, b.yaw, b.halfLength, b.halfWidth,
+        );
+        if (!hit || hit.pen < (slowPair ? 0.2 : 1.0)) continue;
+        // Separated along the contact normal rather than the line joining the
+        // centres: side to side, bodies come apart sideways, and dragging one
+        // backwards down the road just moved the blockage along with it.
+        const nx = hit.nx;
+        const nz = hit.nz;
+        const inv = hit.pen * (slowPair ? 1 : 0.45) / (a.mass + b.mass);
+        a.pos.x -= nx * inv * b.mass;
+        a.pos.z -= nz * inv * b.mass;
+        b.pos.x += nx * inv * a.mass;
+        b.pos.z += nz * inv * a.mass;
+        a.root.position.set(a.pos.x, a.pos.y, a.pos.z);
+        b.root.position.set(b.pos.x, b.pos.y, b.pos.z);
+        if (slowPair) {
+          a.stuck = Math.max(a.stuck, 8.4);
+          b.stuck = Math.max(b.stuck, 8.4);
+        }
+      }
     }
   }
 
@@ -1753,7 +2200,7 @@ export class Traffic {
       const d = list[i];
       const dx = car.pos.x - d.pos.x;
       const dz = car.pos.z - d.pos.z;
-      if (dx * dx + dz * dz > reach2) continue;
+      if (dx * dx + dz * dz > reach2 || Math.abs(car.pos.y - (d.y || 0)) > 3.5) continue;
       this._collidePlayer(car, d);
     }
   }
@@ -1775,9 +2222,21 @@ export class Traffic {
   _cull(car) {
     const d2 = this._focusD2(car.pos);
     const r = this._lodR;
-    car.root.visible = d2 < r * r;
+    const drawn = d2 < r * r;
+    car.root.visible = drawn;
     const wheelsVisible = d2 < 150 * 150;
-    for (const w of car.visual.wheels) w.steer.visible = wheelsVisible;
+    // The rim is a small cylinder tucked inside the tyre; past ~60 m it is a few
+    // occluded pixels, so dropping it there costs nothing visible and saves a
+    // draw per wheel on every car in the middle distance.
+    const rimVisible = d2 < 60 * 60;
+    for (const w of car.visual.wheels) {
+      w.steer.visible = wheelsVisible;
+      if (w.rim) w.rim.visible = rimVisible;
+    }
+    // A fleet car keeps no tyre mesh and no shadow quad of its own: the cars that
+    // are drawn hand their wheel matrices to the fleet, which repeats them on the
+    // GPU instead of the renderer issuing a draw per wheel.
+    if (drawn) this._fleet.mark(car);
   }
 
   // Rigid contact between the player's car and a traffic body. Both boxes are
@@ -1892,6 +2351,7 @@ export class Traffic {
   dispose() {
     for (const c of this.cars) c.dispose();
     for (const c of this.parked) c.dispose();
+    this._fleet?.dispose();
     this.cars.length = 0;
     this.parked.length = 0;
   }

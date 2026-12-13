@@ -87,6 +87,7 @@ export class GarageUI {
     this.screen.classList.add('hidden');
     this.preview?.setVisible(false);
     this.game.state = 'play';
+    this.game.audio.setSuspended?.(false);
     if (this.dirty) {
       this.game.applySaveToPlayer();
       this.dirty = false;
@@ -117,7 +118,7 @@ export class GarageUI {
     const st = this._state();
     this.titleEl.textContent = `${def.brand} ${def.name}`;
     this.moneyEl.textContent = formatMoney(this.game.save.money);
-    this.tagEl.textContent = `${def.cls} · ${def.drive}`;
+    this.tagEl.textContent = `${def.cls} · ${def.drive} · ${def.automatic ? 'AUTO' : 'MANUAL'}`;
     this.investedEl.textContent = `$${formatMoney(st.invested || 0)}`;
     renderStats(this.statsEl, def, st.upgrades);
     this._refreshDamage(st);
@@ -312,7 +313,7 @@ export class GarageUI {
           <div class="fleet-swatch" style="background:${st.cosmetics.paint}"></div>
           <div>
             <div class="fleet-name">${car.brand} ${car.name}</div>
-            <div class="fleet-sub">${car.cls} · ${power} HP · ${car.drive}</div>
+            <div class="fleet-sub">${car.cls} · ${power} HP · ${car.drive} · ${car.automatic ? 'AUTO' : 'MANUAL'}</div>
           </div>
           ${active ? '<span class="fleet-badge">DRIVING</span>' : ''}
         </div>`;

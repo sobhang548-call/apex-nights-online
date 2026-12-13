@@ -8,6 +8,9 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+})[char]);
 
 export class Hud {
   constructor() {
@@ -22,6 +25,7 @@ export class Hud {
     this.objectiveDist = $('objectiveDist');
     this.speedValue = $('speedValue');
     this.gearValue = $('gearValue');
+    this.gearLabel = $('gearLabel');
     this.rpmFill = $('rpmFill');
     this.rpmBar = this.rpmFill ? this.rpmFill.parentElement : null;
     this.shiftHint = $('shiftHint');
@@ -76,6 +80,10 @@ export class Hud {
     this.resultTime = $('resultTime');
     this.resultPayout = $('resultPayout');
     this.resultBest = $('resultBest');
+    this.resultLapRow = $('resultLapRow');
+    this.resultLap = $('resultLap');
+    this.resultField = $('resultField');
+    this.resultFieldRows = $('resultFieldRows');
     this.resultUnlock = $('resultUnlock');
     this.resultUnlockName = $('resultUnlockName');
     this.btnRetry = $('btnResultRetry');
@@ -240,6 +248,10 @@ export class Hud {
       this.speedValue.textContent = String(shown);
     }
     const gear = vehicle.displayGear;
+    if (this.gearLabel) {
+      this.gearLabel.textContent = vehicle.manual ? 'GEAR' : 'AUTO';
+      this.gearLabel.parentElement?.classList.toggle('auto', !vehicle.manual);
+    }
     if (gear !== this._lastGear) {
       this.gearValue.textContent = gear;
       this._lastGear = gear;
@@ -334,11 +346,29 @@ export class Hud {
   }
 
   updateRace({ position, total, lap, laps, time, name }) {
-    this.racePos.textContent = String(position);
-    this.raceTotal.textContent = String(total);
-    if (name) this.raceName.textContent = name;
-    this.raceLap.textContent = `LAP ${lap}/${laps}`;
-    this.raceTime.textContent = formatTime(time);
+    const pos = String(position);
+    if (pos !== this._racePos) {
+      this._racePos = pos;
+      this.racePos.textContent = pos;
+    }
+    const count = String(total);
+    if (count !== this._raceTotal) {
+      this._raceTotal = count;
+      this.raceTotal.textContent = count;
+    }
+    if (name && name !== this._raceName) {
+      this._raceName = name;
+      this.raceName.textContent = name;
+    }
+    const lapText = `LAP ${lap}/${laps}`;
+    if (lapText !== this._raceLap) {
+      this._raceLap = lapText;
+      this.raceLap.textContent = lapText;
+    }
+    if (this._lastRaceTime == null || time < this._lastRaceTime || time - this._lastRaceTime >= 0.05) {
+      this._lastRaceTime = time;
+      this.raceTime.textContent = formatTime(time);
+    }
   }
 
   // ── letterbox / intro / countdown ─────────────────────────
@@ -425,11 +455,24 @@ export class Hud {
     const { position, name, time, payout, best, unlockName, isRecord } = data;
     this.resultPlace.textContent = String(position);
     this.resultOrd.textContent = ordinal(position).toLowerCase();
-    this.resultKicker.textContent = position === 1 ? 'EVENT COMPLETE · VICTORY' : 'EVENT COMPLETE';
+    this.resultKicker.textContent = data.kicker || (position === 1 ? 'EVENT COMPLETE · VICTORY' : 'EVENT COMPLETE');
     this.resultName.textContent = name;
-    this.resultTime.textContent = formatTime(time);
+    this.resultTime.textContent = data.dnf ? 'DNF' : formatTime(time);
     this.resultPayout.textContent = `$${formatMoney(payout)}`;
-    this.resultBest.textContent = best ? formatTime(best) : '--:--.--';
+    this.resultBest.textContent = data.dnf ? String(data.reason || 'DNF').toUpperCase() : best ? formatTime(best) : '--:--.--';
+    const hasLaps = Number.isFinite(data.lap) && Number.isFinite(data.laps);
+    this.resultLapRow?.classList.toggle('hidden', !hasLaps);
+    if (hasLaps) this.resultLap.textContent = `${data.lap} / ${data.laps}`;
+    const field = Array.isArray(data.fieldResults)
+      ? data.fieldResults.filter((row) => row?.result).sort((a, b) => a.result.position - b.result.position)
+      : [];
+    this.resultField?.classList.toggle('hidden', field.length === 0);
+    if (this.resultFieldRows) {
+      this.resultFieldRows.innerHTML = field.map((row) => `<div class="result-field-row">
+        <b>P${row.result.position}</b><span>${escapeHtml(row.username || `PLAYER ${row.number || '?'}`)}</span>
+        <time>${row.result.dnf ? 'DNF' : formatTime(row.result.timeMs / 1000)}</time><small>${row.result.dnf ? escapeHtml(String(row.result.reason || 'DNF').toUpperCase()) : `BEST ${formatTime(row.result.bestLapMs / 1000)}`}</small>
+      </div>`).join('');
+    }
     if (unlockName) {
       this.resultUnlock.classList.remove('hidden');
       this.resultUnlockName.textContent = unlockName;

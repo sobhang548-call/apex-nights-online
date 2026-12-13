@@ -1,0 +1,25 @@
+const TIERS = ['low', 'medium', 'high', 'ultra'];
+const AUTO_SIZES = { low: 768, medium: 1280, high: 2048, ultra: 4096 };
+const LOW_SIZES = { low: 512, medium: 768, high: 1280, ultra: 1280 };
+const SPANS = { low: 46, medium: 62, high: 96, ultra: 112 };
+const LEAN_ULTRA_SIZES = { low: 1024, auto: 1792, high: 2048 };
+const RELIEF_SCALE = [1, 0.875, 0.75, 0.625, 0.5];
+
+export function shadowMapConfig(quality = 'medium', detail = 'auto', lean = false, relief = 0) {
+  const tier = TIERS.includes(quality) ? quality : 'medium';
+  const mode = detail === 'low' || detail === 'high' ? detail : 'auto';
+  const index = TIERS.indexOf(tier);
+  const lowIndex = index < 2 ? 0 : 1;
+  const targetIndex = mode === 'low' ? lowIndex
+    : mode === 'high' ? Math.min(TIERS.length - 1, index + 1) : index;
+  const targetTier = TIERS[targetIndex];
+  let size = mode === 'low' ? LOW_SIZES[tier] : AUTO_SIZES[targetTier];
+  let span = SPANS[targetTier];
+  if (lean && tier === 'ultra') {
+    size = LEAN_ULTRA_SIZES[mode];
+    span = mode === 'low' ? SPANS.low : 58;
+  }
+  const reliefIndex = Number.isFinite(relief) ? Math.max(0, Math.min(4, Math.round(relief))) : 0;
+  size = Math.max(512, Math.floor(size * RELIEF_SCALE[reliefIndex] / 64) * 64);
+  return { size, span };
+}

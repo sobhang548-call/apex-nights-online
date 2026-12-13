@@ -1,29 +1,43 @@
-// The portal's only network surface: same-origin calls to the app Function, one
-// shape for success and one product-language message for failure. Raw provider or
+// The portal's only network surface: same-origin calls to the Worker, one shape
+// for success and one product-language message for failure. Raw provider or
 // server detail never reaches the screen.
-
-const APP = '/functions/v1/app';
 
 // The published address of this site. The account service only exists on the
 // hosted deployment, so a copy opened from disk or a plain local server has no
-// Function behind it — and the one useful thing left to say is where the real
+// Worker behind it — and the one useful thing left to say is where the real
 // site lives.
-export const SITE_URL = 'https://apex-nights-t5mf9ingg79.qoder.website/';
-const HOSTED = /(^|\.)qoder\.website$/i.test(window.location.hostname);
+export const SITE_URL = 'https://apex-nights-racing.apex-nights.workers.dev/';
+const LOCAL_HOSTS = ['', 'localhost', '127.0.0.1', '[::1]'];
+const HOSTED = /(^|\.)workers\.dev$/i.test(window.location.hostname)
+  || LOCAL_HOSTS.slice(1).includes(window.location.hostname);
 
 export const MESSAGES = {
+  helper_unavailable: 'The AI helper is not answering. Please try again later.',
+  helper_initializing: 'The AI helper is starting. Reopen help in a moment.',
+  helper_prompt: 'Describe your problem in 1 to 1,200 characters.',
+  helper_running: 'Your previous question is still being answered. Reopen help to check.',
+  helper_busy: 'The AI helper is busy. Try again shortly.',
+  helper_rate_limited: 'The AI helper has reached its usage limit. Try later.',
+  helper_duplicate: 'This question has already been sent. Reopen help to check.',
+  helper_conflict: 'The AI helper needs attention from the site owner.',
   invalid_credentials: 'Wrong driver name or password.',
   username_taken: 'That name is already on the grid.',
-  invalid_username: 'Names use 3-24 letters, numbers, - or _.',
-  invalid_realname: 'That real name is not usable — use up to 60 characters.',
+  invalid_username: 'Driver names are 3 to 24 letters or numbers.',
+  invalid_realname: 'Your real name is required — use 2 to 60 characters.',
   invalid_password: 'Passwords need at least 8 characters.',
   invalid_input: 'Check the name and password.',
+  turnstile_required: 'Complete the security check, then try again.',
+  turnstile_failed: 'The security check expired or failed. Complete a new one and try again.',
+  turnstile_unavailable: 'The security service is not answering. Please try again shortly.',
   invalid_event: 'That event is not recognised.',
   invalid_lap: 'That lap time is not usable.',
+  invalid_race: 'That race is not on the online leaderboard.',
+  invalid_checkpoint: 'That race checkpoint could not be verified. Try the race again.',
   rate_limited: 'Too many tries. Wait a minute, then go again.',
   owner_claimed: 'The owner seat is already taken.',
   signups_closed: 'New accounts are closed right now. Sign in with an existing one.',
   account_suspended: 'This account is on hold. Ask the site owner to reopen it.',
+  existing_account: 'This browser already has an account. Creating one here replaces it.',
   game_closed: 'The grid is closed for maintenance.',
   owner_protected: 'The owner account cannot be changed from the dashboard.',
   invalid_state: 'That account state is not recognised.',
@@ -56,15 +70,18 @@ export function messageFor(code) {
 // whether a failure should end a session or just be reported.
 // The method comes from the body: a call that changes something must pass at least
 // {} or it arrives as a GET, and every write route on the portal answers POST only.
-export async function request(path, body) {
+// `keepalive` is for the one report made while the page is going away: a plain fetch
+// is cancelled by the unload, so the tail of a session would never be recorded.
+export async function request(path, body, options) {
   const init = { method: body ? 'POST' : 'GET', credentials: 'same-origin' };
+  if (options && options.keepalive) init.keepalive = true;
   if (body) {
     init.headers = { 'content-type': 'application/json' };
     init.body = JSON.stringify(body);
   }
   let response;
   try {
-    response = await fetch(`${APP}${path}`, init);
+    response = await fetch(path, init);
   } catch {
     return { ok: false, code: 'network', message: MESSAGES.network };
   }
@@ -72,14 +89,21 @@ export async function request(path, body) {
   try {
     data = await response.json();
   } catch {
-    // A page instead of JSON means the address behind the call is not the app
-    // Function: the service is down, or this copy of the site has no service at all.
+    // A page instead of JSON means the address behind the call is not the Worker:
+    // the service is down, or this copy of the site has no service at all.
     const code = HOSTED ? 'service_unavailable' : 'dead_copy';
     return { ok: false, code, message: MESSAGES[code] };
   }
   if (!response.ok) {
-    const code = (data && typeof data.error === 'string' && data.error) || 'server';
-    return { ok: false, code, message: messageFor(code) };
+    // The platform gateway answers with { code, message } rather than the Worker's
+    // { error }, so reading only `error` turned a backend outage into
+    // "an unexpected result" and hid the real cause.
+    const raw = (data && typeof data.error === 'string' && data.error)
+      || (data && typeof data.code === 'string' && data.code) || '';
+    const code = raw.startsWith('sites_gateway_') ? 'service_unavailable' : (raw || 'server');
+    // The parsed body travels along because one code is a question rather than a
+    // refusal: `existing_account` carries the names the browser already holds.
+    return { ok: false, code, message: messageFor(code), data };
   }
   if (!data || typeof data !== 'object') return { ok: false, code: 'server', message: MESSAGES.server };
   return { ok: true, data };

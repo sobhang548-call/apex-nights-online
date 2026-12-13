@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROAD_LINES, RING, AVENUES } from '../data.js';
+import { ROAD_LINES, RING, AVENUES, COAST_BRIDGES } from '../data.js';
 import { inAirfieldSite } from '../world/city.js';
 import { wrapAngle } from '../util.js';
 
@@ -115,6 +115,19 @@ export class RoadGraph {
 
     for (const av of AVENUES) this._addBoulevard(av.pts);
     this._addSpine();
+    for (const z of COAST_BRIDGES) {
+      let prev = this._weldNode(RING, z);
+      for (const x of [1029, 1068, 1107, 1222, 1337, 1360]) {
+        const node = this._node(x, z);
+        this._link(prev, node);
+        prev = node;
+      }
+      const north = this._node(1360, z - 16);
+      const east = this._node(1374, z);
+      const south = this._node(1360, z + 16);
+      this._link(prev, north); this._link(north, east);
+      this._link(east, south); this._link(south, prev);
+    }
   }
 
   // The central viaduct carries the spine road over downtown with barriers the

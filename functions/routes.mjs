@@ -9,7 +9,7 @@ import {
 } from './http.mjs';
 import {
   boundedInt, canonicalUsername, describeDevice, validateEvent, validateFinishPos, validateLapMs,
-  validatePassword, validatePlayerAction, validateRaceId, validateRealName, isUuid,
+  validateNewUsername, validatePassword, validatePlayerAction, validateRaceId, validateRealName, isUuid,
 } from './validate.mjs';
 import { hashPassword, verifyPassword, verifyPasswordAgainstDummy } from './passwords.mjs';
 import {
@@ -17,11 +17,15 @@ import {
   validateSession, visitorKey,
 } from './sessions.mjs';
 import { consume } from './limiter.mjs';
-import { readSettings, writeSettings } from './controls.mjs';
 import {
-  ONLINE_WINDOW_MS, activitySeries, applyPlayerEvent, claimOwner, DAY_MS, findPlayer, listOnline, listPlayers,
-  listRaces, listVisitors, loadPlayer, overview, ownerPlayerId, playerState, recordHit, recordRace, recordVisit,
-  setPlayerState,
+  cloud, helperPrincipal, helperStatus, helperStreamResponse, openConversation, reconcile, sendTurn,
+} from './assistant.mjs';
+import { readSettings, writeSettings } from './controls.mjs';
+import { readCareerSave, SAVE_LIMIT_BYTES, writeCareerSave } from './saves.mjs';
+import {
+  ONLINE_WINDOW_MS, activitySeries, applyPlayerEvent, browserAccounts, claimOwner, DAY_MS, deleteAccount,
+  findPlayer, linkBrowser, listOnline, listPlayers, listRaces, listVisitors, loadPlayer, overview, ownerPlayerId,
+  playerState, purgeSuspended, recordHit, recordRace, recordVisit, setPlayerState,
 } from './track.mjs';
 
 const SESSION_TTL_SECONDS = Math.floor(SESSION_TTL_MS / 1000);
@@ -90,18 +94,29 @@ function publicUser(row, isAdmin) {
     last_seen_at: row.last_seen_at,
     visits: row.visits,
     races: row.races,
-    best_lap_ms: row.best_lap_ms,
     last_device: row.last_device,
+    play_ms: Number.isSafeInteger(row.play_ms) ? row.play_ms : 0,
   };
 }
 
 async function createAccount(db, request, now) {
   const body = await readJson(request);
-  const username = canonicalUsername(body?.username);
+  const username = validateNewUsername(canonicalUsername(body?.username));
   const password = validatePassword(body?.password);
   const realName = validateRealName(body?.realName);
   const limit = await consume(db, 'register', username, now);
   if (!limit.allowed) return { error: errorJson('rate_limited', 429, retryAfter(limit)) };
+
+  // One account per browser. The visitor cookie's digest is the browser, and every
+  // account it has signed into is on record, so a second account needs the driver to
+  // confirm the existing ones are deleted. The flag is only ever honoured against a
+  // fresh read of that history: it cannot name an account and nothing is deleted
+  // before the new row exists, so a lost request leaves the old accounts untouched.
+  const visit = await visitorKey(request, now);
+  const previous = visit.issued === null ? await browserAccounts(db, visit.key) : [];
+  if (previous.length > 0 && body?.replaceAccount !== true) {
+    return { error: json({ error: 'existing_account', accounts: previous.map((row) => row.username) }, 409) };
+  }
 
   const existing = rows(await db.from('players').select('id').eq('username', username).limit(1));
   if (existing.length > 0) return { error: errorJson('username_taken', 409) };
@@ -122,6 +137,7 @@ async function createAccount(db, request, now) {
     visits: 0,
     races: 0,
     best_lap_ms: 0,
+    play_ms: 0,
     last_device: deviceLabel(request, body),
   }, { onConflict: 'username' }).select('id,username'));
 
@@ -133,7 +149,19 @@ async function createAccount(db, request, now) {
   }
 
   const { token } = await createSession(db, id, now);
-  return { user: { id, username }, token, isAdmin: false };
+  // The account exists, so this browser's old accounts can go: the owner seat is
+  // never one of them, and a failed removal leaves history rather than a hole.
+  const owner = await ownerPlayerId(db);
+  for (const row of previous) {
+    if (row.id === owner) continue;
+    await deleteAccount(db, row.id);
+  }
+  if (visit.issued === null) {
+    // Bind the browser to its one account straight away, so a second create attempt
+    // in the same page session is blocked without waiting for the next arrival.
+    await linkBrowser(db, visit.key, id);
+  }
+  return { user: { id, username }, token, isAdmin: false, replaced: previous.length };
 }
 
 async function login(db, request, now) {
@@ -174,11 +202,13 @@ async function route(db, request, origin, now) {
   if (path === '/api/health' && request.method === 'GET') return json({ ok: true });
 
   if (path === '/api/status' && request.method === 'GET') {
-    const claim = await ownerPlayerId(db);
-    const signed = await validateSession(db, request);
     // The gate reads these before it decides whether to boot the renderer:
     // `access` to know the site is open, `tuning` to know how the city is set up.
-    const [settings, counted] = await Promise.all([
+    // All four reads are independent, so they go out as one wave instead of four
+    // serial round trips on the single request every visitor makes before playing.
+    const [claim, signed, settings, counted] = await Promise.all([
+      ownerPlayerId(db),
+      validateSession(db, request),
       readSettings(db),
       db.from('players').select('id', { count: 'exact' }).limit(1),
     ]);
@@ -255,6 +285,34 @@ async function route(db, request, origin, now) {
     return json({ ok: true, signedIn: !!playerId, visits: record.device.visits }, 200, headers);
   }
 
+  // The create-account form asks this before it submits, so the driver sees what a
+  // new account would cost. Nothing but the names of accounts this same browser has
+  // already used comes back, and the caller cannot name a browser it does not hold.
+  if (path === '/api/account/browser' && request.method === 'GET') {
+    const visit = await visitorKey(request, now);
+    // A browser with no visitor cookie has no history to read, and its freshly
+    // minted digest matches no device row: answer empty rather than scanning.
+    const found = visit.issued === null ? await browserAccounts(db, visit.key) : [];
+    return json({ ok: true, accounts: found.map((row) => row.username) });
+  }
+
+  if (path === '/api/save') {
+    const session = await requireSession(db, request);
+    if (request.method === 'GET') return json({ ok: true, save: await readCareerSave(db, session.playerId) });
+    if (request.method === 'POST') {
+      const body = await readJson(request, SAVE_LIMIT_BYTES);
+      if (!body || Object.keys(body).some((key) => !['revision', 'save'].includes(key))
+        || !(body.revision === null || (Number.isSafeInteger(body.revision) && body.revision >= 1))) {
+        throw new AppError('invalid_input', 400);
+      }
+      const written = await writeCareerSave(db, session.playerId, body.revision, body.save);
+      if (written) return json({ ok: true, save: written }, body.revision === null ? 201 : 200);
+      const current = await readCareerSave(db, session.playerId);
+      return json({ error: 'save_conflict', save: current }, 409);
+    }
+    throw new AppError('method_not_allowed', 405);
+  }
+
   if (path === '/api/me' && request.method === 'GET') {
     const session = await requireSession(db, request);
     const owner = await ownerPlayerId(db);
@@ -294,6 +352,51 @@ async function route(db, request, origin, now) {
     });
   }
 
+  // The gate helper: one conversation per browser or driver, answered by one Cloud
+  // Agent. What the screen may name is only its own text and a request id; the Session
+  // id, the Agent, the model and the credential stay on this side, and the one
+  // non-JSON answer is the bounded projection of that single conversation.
+  if (path === '/api/helper' || path.startsWith('/api/helper/')) {
+    const visit = await visitorKey(request, now);
+    const signed = await validateSession(db, request);
+    const principal = await helperPrincipal(signed, visit);
+    const headers = visit.issued ? { 'set-cookie': visit.issued } : {};
+
+    if (request.method === 'GET') {
+      if (path === '/api/helper') return json({ ok: true, ...(await helperStatus(db, cloud(), principal)) }, 200, headers);
+      if (path === '/api/helper/history') return json({ ok: true, ...(await reconcile(db, cloud(), principal)) }, 200, headers);
+      if (path === '/api/helper/events') return helperStreamResponse(db, cloud(), principal, request.signal, headers);
+      throw new AppError('not_found', 404);
+    }
+
+    if (request.method === 'POST') {
+      const limit = await consume(db, 'helper', principal.digest, now);
+      if (!limit.allowed) return errorJson('rate_limited', 429, retryAfter(limit));
+      const body = await readJson(request);
+      if (!isUuid(body?.requestId)) throw new AppError('invalid_input', 400);
+      if (!['/api/helper/start', '/api/helper/message'].includes(path)) throw new AppError('not_found', 404);
+      if (path === '/api/helper/message' && (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 1200)) {
+        throw new AppError('helper_prompt', 400);
+      }
+      const budget = await consume(db, 'helperSite', 'all', now);
+      if (!budget.allowed) return errorJson('helper_rate_limited', 429, retryAfter(budget));
+      if (path === '/api/helper/start') {
+        await openConversation(db, cloud(), principal);
+        return json({ ok: true, ...(await helperStatus(db, cloud(), principal)) }, 200, headers);
+      }
+      if (path === '/api/helper/message') {
+        await openConversation(db, cloud(), principal);
+        // 202 because the message is accepted, not answered: the reply arrives on the
+        // stream or through history, and a reload must never send the prompt again.
+        const settled = await sendTurn(db, cloud(), principal, body.requestId, body?.text);
+        return json({ ok: true, ...settled }, 202, headers);
+      }
+      throw new AppError('not_found', 404);
+    }
+
+    throw new AppError('method_not_allowed', 405);
+  }
+
   if (path.startsWith('/api/admin/')) {
     await requireAdmin(db, request);
     const owner = await ownerPlayerId(db);
@@ -302,20 +405,32 @@ async function route(db, request, origin, now) {
       const limit = boundedInt(url.searchParams.get('limit'), LIST_DEFAULT, LIST_MAX);
       const offset = boundedInt(url.searchParams.get('offset'), 0, OFFSET_MAX);
 
-      if (path === '/api/admin/overview') return json(await overview(db, now));
+      if (path === '/api/admin/overview') {
+        // The dashboard is where the owner notices a hold, so it is also where an
+        // expired one is retired: once per quarter-hour per instance, never on a poll
+        // that finds nothing. `suspendedPurged` only appears on the sweep that worked.
+        const purged = await purgeSuspended(db, now, owner);
+        const stats = await overview(db, now, owner);
+        return json(purged && (purged.deleted || purged.stamped) ? { ...stats, suspendedPurged: purged } : stats);
+      }
       if (path === '/api/admin/players') {
         const sort = url.searchParams.get('sort') === 'newest' ? 'newest' : 'last_seen';
-        const page = await listPlayers(db, sort, limit, offset);
-        return json({ ...page, items: page.items.map((row) => ({ ...row, admin: row.id === owner })) });
+        const page = await listPlayers(db, sort, limit, offset, owner, now);
+        // The roster read still carries best_lap_ms because the lap-time write compares
+        // against it; the page no longer shows a best run, so it stays off the wire.
+        return json({
+          ...page,
+          items: page.items.map(({ best_lap_ms, ...row }) => ({ ...row, admin: row.id === owner })),
+        });
       }
-      if (path === '/api/admin/visitors') return json(await listVisitors(db, limit, offset));
+      if (path === '/api/admin/visitors') return json(await listVisitors(db, limit, offset, owner));
       if (path === '/api/admin/activity') {
         // Only these three windows exist, so a hand-edited query string cannot ask
         // for an unbounded scan.
         const wanted = Number(url.searchParams.get('days'));
         const days = [7, 14, 30].includes(wanted) ? wanted : 14;
         const since = new Date(now - days * DAY_MS).toISOString();
-        return json({ days, ...(await activitySeries(db, now, since)) });
+        return json({ days, ...(await activitySeries(db, now, since, owner)) });
       }
       if (path === '/api/admin/live') {
         const [items, settings] = await Promise.all([listOnline(db, now), readSettings(db)]);
@@ -329,7 +444,6 @@ async function route(db, request, origin, now) {
             state: playerState(row),
             last_seen_at: row.last_seen_at,
             races: row.races,
-            best_lap_ms: row.best_lap_ms,
             last_device: row.last_device,
           })),
         });
@@ -368,7 +482,7 @@ async function route(db, request, origin, now) {
           return json({ ok: true, action, ...sweep });
         }
         if (await findPlayer(db, playerId) === null) throw new AppError('not_found', 404);
-        const applied = await setPlayerState(db, playerId, action === 'suspend' ? 'suspended' : 'active');
+        const applied = await setPlayerState(db, playerId, action === 'suspend' ? 'suspended' : 'active', now);
         if (!applied) throw new AppError('database_unavailable', 503);
         // Suspending also ends the live tabs: the state alone only bites at the next
         // sign-in, and a driver already out on the grid would keep playing.

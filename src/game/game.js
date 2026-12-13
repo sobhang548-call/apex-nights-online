@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import {
-  RACES, RACE_BY_ID, GARAGE, DEALER, CAR_BY_ID, SPEED_TRAPS, DRIFT_ZONES,
+  RACES, RACE_BY_ID, GARAGE, DEALER, CAR_BY_ID, SPEED_TRAPS, DRIFT_ZONES, purchasedCosmetics,
 } from '../data.js';
 import { clamp, formatMoney, formatTime } from '../util.js';
 import { writeSave } from '../storage.js';
 import { keyTip } from '../ui/padLabels.js';
 import { RaceManager } from './race.js';
+import { OnlineRoam, onlinePauseBlocked } from './online-roam.js';
+import { OnlineParkour } from './online-parkour.js';
+import { PARKOUR_COURSES } from './parkour.js';
+import { beginTowerEntry, cancelTowerEntry, lockTowerEntry, saveCareerPosition } from './tower-entry.js';
 
 // Petrol is bought at a pump, not given away in the garage.
 const FUEL_PRICE = 3.6;
@@ -37,6 +41,10 @@ export class Game {
     this._pkRuns = [];
     this._courseTips = {};
     this.raceManager = null;
+    this.onlineRoam = null;
+    this.onlineParkour = null;
+    this._towerReturnPose = null;
+    this._towerEntryRearm = false;
     this.traffic = this.traffic || null;
     this.weather = this.weather || null;
     this.multi = this.multi || null;
@@ -135,9 +143,9 @@ export class Game {
     return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
   }
 
-  setHour(hour) {
+  setHour(hour, persist = true) {
     this.hour = ((hour % 24) + 24) % 24;
-    this.save.timeOfDay = this.hour;
+    if (persist) this.save.timeOfDay = this.hour;
     this.sky.setHour(this.hour);
     this.hud.setClock(this.hour);
   }
@@ -168,6 +176,43 @@ export class Game {
     this.hud.setMoney(this.save.money);
     this.save.position = { x: px, z: pz, yaw: pyaw };
     this.objective = '';
+  }
+
+  equipOnlineCar(carId) {
+    const owned = this.save.owned?.[carId];
+    if (!owned || !this.player || this._onlineCareer) return false;
+    this._onlineCareer = {
+      carId: this.save.active,
+      position: { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw },
+      fuel: this.player.fuel,
+      damage: this.player.damage || 0,
+    };
+    this.player.dispose();
+    this.player = new this.VehicleClass(this.scene, CAR_BY_ID[carId], owned.upgrades || {}, purchasedCosmetics(this.save, carId), {
+      isPlayer: true, effects: this.effects, audio: this.audio, headlights: true, damageLocked: true,
+      x: this._onlineCareer.position.x, z: this._onlineCareer.position.z, yaw: this._onlineCareer.position.yaw,
+    });
+    this.player.setNight(this.sky.night);
+    return true;
+  }
+
+  restoreOnlinePlayer() {
+    if (!this._onlineCareer) return;
+    const career = this._onlineCareer;
+    const owned = this.save.owned[career.carId];
+    this.player.dispose();
+    this.player = new this.VehicleClass(this.scene, CAR_BY_ID[career.carId], owned.upgrades, owned.cosmetics, {
+      isPlayer: true, effects: this.effects, audio: this.audio, headlights: true,
+      x: career.position.x, z: career.position.z, yaw: career.position.yaw,
+      fuel: career.fuel ?? owned.fuel ?? 100, damage: career.damage ?? owned.damage ?? 0,
+    });
+    this.player.setNight(this.sky.night);
+    this.camera.snap(this.player);
+    this._onlineCareer = null;
+  }
+
+  warmOnline() {
+    return this.warmShaders(this.player);
   }
 
   begin() {
@@ -235,6 +280,11 @@ export class Game {
   }
 
   returnToMenu() {
+    if (this.onlineLobby?.active || this.raceManager?.online || this._onlineCareer) {
+      if (this.onlineLobby?.active || this.onlineLobby?._opened) this.onlineLobby.leave();
+      else this.stopOnlineSession();
+      this._onlineResults = null;
+    }
     // Quitting from the split pause screen still reports state === 'paused', so
     // the session has to be torn down by where the pause came from — otherwise
     // the lobby cars and their HUD cells follow you into the menu.
@@ -267,6 +317,13 @@ export class Game {
     this.hud.toast(title, main, sub, kind);
   }
 
+  // Every prize purse in the city goes through here, so the owner's live reward
+  // multiplier moves parkour courses, traps, drift zones and races together.
+  scaledReward(amount) {
+    const by = this.portalTuning?.rewardMultiplier;
+    return Math.max(0, Math.round(amount * (Number.isFinite(by) ? by : 1)));
+  }
+
   addMoney(amount, reason = '') {
     this.save.money += amount;
     this.hud.setMoney(this.save.money);
@@ -278,14 +335,9 @@ export class Game {
   }
 
   autosave() {
-    if (!this.player) return;
-    const at = this.save.position || (this.save.position = {});
-    at.x = this.player.pos.x;
-    at.z = this.player.pos.z;
-    at.yaw = this.player.yaw;
+    if (!this.player || this.raceManager?.online) return;
+    if (!saveCareerPosition(this)) return;
     this.save.timeOfDay = this.hour;
-    this.syncPlayerFuel();
-    this.syncPlayerDamage();
     this._saveDirty = true;
     // A cash event pays out while the car is moving — a drift chain or a speed
     // trap can fire several in a few seconds — and the write used to serialise
@@ -306,30 +358,28 @@ export class Game {
   }
 
   syncPlayerFuel() {
-    if (!this.player) return;
+    if (!this.player || this.raceManager?.online) return;
     const owned = this.save.owned[this.player.def.id];
     if (owned) owned.fuel = Math.round(this.player.fuel * 10) / 10;
   }
 
   syncPlayerDamage() {
-    if (!this.player) return;
+    if (!this.player || this.raceManager?.online) return;
     const owned = this.save.owned[this.player.def.id];
     if (owned) owned.damage = Math.round((this.player.damage || 0) * 10) / 10;
   }
 
   saveNow() {
-    if (this.player) {
-      this.save.position = { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw };
-      this.syncPlayerFuel();
-      this.syncPlayerDamage();
-    }
-    this.save.timeOfDay = this.hour;
+    saveCareerPosition(this);
+    if (!this.raceManager?.online) this.save.timeOfDay = this.hour;
     this.save.settings.volume = Math.round(this.audio.volume * 100);
-    writeSave(this.save);
+    writeSave(this.save, { touch: !this.raceManager?.online });
   }
 
   // ── main simulation ────────────────────────────────────────
-  update(dt) {
+  update(dt, { presentation = true, presentationDt = dt } = {}) {
+    const present = presentation || this.state !== 'play';
+    const visualDt = Number.isFinite(presentationDt) ? Math.max(0, presentationDt) : dt;
     this.time += dt;
     this._syncPadUi();
     if (this.world && this.world.setRaceMode) {
@@ -347,9 +397,9 @@ export class Game {
     }
     const focus = this.player ? this.player.pos : { x: 0, z: 0 };
 
-    if (this.weather) {
+    if (present && this.weather) {
       const schedule = this.state === 'play' || this.state === 'menu';
-      this.weather.update(dt, this.cameraObject, this.sky, this.world, this.audio, this.hud, schedule);
+      this.weather.update(visualDt, this.cameraObject, this.sky, this.world, this.audio, this.hud, schedule);
     }
 
     if (this.state === 'menu') {
@@ -390,9 +440,13 @@ export class Game {
 
     if (this.state === 'split' || this.state === 'splitResults') {
       this._syncClock();
+      const splitParkour = this.multi?.splitParkour;
+      const parkourActive = !!splitParkour?.active;
+      const trafficDriver = parkourActive ? splitParkour.activeVehicle : this.player;
+      const trafficExtra = parkourActive ? null : this._trafficViews();
       this.sky.update(dt, focus, this.cameraObject.position);
       this.world.update(dt, focus, this.sky);
-      if (this.traffic) this.traffic.update(dt, this.player, this.sky.night, this._trafficViews());
+      if (this.traffic && trafficDriver) this.traffic.update(dt, trafficDriver, this.sky.night, trafficExtra);
       this._handleCameraKeys();
       this._updateSplitVote(dt);
       if (this.state === 'split' && (this.input.pressed('Escape') || this._splitOptionsPressed())) {
@@ -403,16 +457,14 @@ export class Game {
       const frozen = this.voteOpen;
       if (this.multi) {
         const racing = !!(this.raceManager && this.raceManager.split && this.raceManager.active);
-        if (!frozen && !racing) {
-          // Every driver times their own parkour attempt in their own cell.
-          const drivers = this.multi.players;
-          for (let i = 0; i < drivers.length; i++) this._updateParkour(dt, drivers[i].vehicle, i);
-        }
         this.multi.update(dt);
+        if (!frozen && !racing && splitParkour?.active) splitParkour.update(dt);
       }
       if (this.raceManager && !(frozen && this.raceManager.split)) this.raceManager.update(dt);
       if (this.physics) {
-        this.physics.update(dt, this.player, this.traffic, this.multi ? this.multi.extraVehicles() : null);
+        const physicsDriver = parkourActive ? splitParkour.activeVehicle : this.player;
+        const physicsExtra = parkourActive ? null : this.multi ? this.multi.extraVehicles() : null;
+        this.physics.update(dt, physicsDriver, this.traffic, physicsExtra);
       }
       const inRace = this.raceManager && this.raceManager.split && this.raceManager.active;
       if (this.state === 'split' && !inRace) this._updateSplitCityPrompt(dt);
@@ -432,6 +484,9 @@ export class Game {
       this.sky.update(dt, focus, this.cameraObject.position);
       this.world.update(dt, focus, this.sky);
       this.camera.update(dt, this.player, null);
+      if (this.raceManager?.onlineSession) {
+        this.raceManager.update(dt, { presentation, presentationDt: visualDt });
+      }
       // The card already shows the placing; this is the "accept" that leaves the
       // event. The car is parked here, so the pad face buttons are free: Y is the
       // interact button everywhere else and A is the pad's own accept key.
@@ -467,14 +522,21 @@ export class Game {
 
     // running
     this._syncClock();
-    this.sky.update(dt, focus, this.cameraObject.position);
-    this.world.update(dt, focus, this.sky);
-    this.player.setNight(this.sky.night);
+    if (present) {
+      this.sky.update(visualDt, focus, this.cameraObject.position);
+      this.world.update(dt, focus, this.sky, visualDt);
+      this.player.setNight(this.sky.night);
+    } else {
+      this.world.updateSimulation(dt);
+    }
 
     const racing = this.raceManager && this.raceManager.active;
+    const onlineParkour = this.onlineParkour?.active;
     let ctrl;
     if (racing) {
       ctrl = this.raceManager.controls(dt);
+    } else if (onlineParkour) {
+      ctrl = this.onlineParkour.controls();
     } else {
       ctrl = {
         throttle: this.input.throttle,
@@ -484,18 +546,22 @@ export class Game {
         boost: this.input.boost,
       };
     }
-    ctrl.shiftUp = this.input.shiftUp;
-    ctrl.shiftDown = this.input.shiftDown;
+    const shiftPulse = this.input.consumeShift();
+    ctrl.shiftUp = shiftPulse.up;
+    ctrl.shiftDown = shiftPulse.down;
     if (this.debugAuto && !racing) {
       ctrl.throttle = 1;
       ctrl.brake = 0;
       ctrl.steer = this.debugSteer || 0;
     }
-    if (!racing) this.parkourLock(0, ctrl);
+    if (!racing && !onlineParkour) this.parkourLock(0, ctrl);
 
     this._handleCameraKeys();
-    if (this.input.pressed('KeyR') && !racing) this.resetCar();
-    if (this.input.pressed('KeyM') && !racing) this.openMap();
+    if (this.input.pressed('KeyR') && !racing) {
+      if (onlineParkour) this.onlineParkour.forfeit();
+      else this.resetCar();
+    }
+    if (this.input.pressed('KeyM') && !racing && !onlineParkour) this.openMap();
     if (this.input.pressed('Escape')) this.openPause();
 
     const hit = this.player.update(dt, ctrl, this.world);
@@ -507,28 +573,36 @@ export class Game {
     if (!racing) this._guardSideBridges();
 
     if (racing) {
-      this.raceManager.update(dt);
-      this.camera.update(dt, this.player, null);
-      if (this.raceManager.phase === 'racing') {
-        this.hud.setRaceVisible(true);
-        const rs = this.raceManager.hudState();
-        if (rs) this.hud.updateRace(rs);
-        this.hud.setObjective(`${this.raceManager.race.name} · ${this.raceManager.lap}/${this.raceManager.race.laps}`, this.raceManager.distanceToFinish());
-      } else {
-        this.hud.setRaceVisible(false);
+      this.raceManager.update(dt, { presentation: present, presentationDt: visualDt });
+      if (present) {
+        this.camera.update(visualDt, this.player, null);
+        if (this.raceManager.phase === 'racing') {
+          this.hud.setRaceVisible(true);
+          this.hud.setObjective(this.raceManager.online
+            ? `${this.raceManager.race.name} · ONLINE · ${this.raceManager.lap}/${this.raceManager.race.laps}`
+            : `${this.raceManager.race.name} · ${this.raceManager.lap}/${this.raceManager.race.laps}`, this.raceManager.distanceToFinish());
+        } else {
+          this.hud.setRaceVisible(false);
+        }
       }
     } else {
-      this.camera.update(dt, this.player, this.input);
-      this.hud.setRaceVisible(false);
-      this.handleInteractions(dt);
-      this.updateFreeroamChallenges(dt);
-      this.updateDriftChain(dt);
-      this._updateRedLightBonus(dt);
-      this._updateObjective();
+      if (present) this.camera.update(visualDt, this.player, this.input);
+      if (present) this.hud.setRaceVisible(false);
+      if (!onlineParkour) {
+        this.handleInteractions(dt);
+        if (!this.onlineRoam) {
+          this.updateFreeroamChallenges(dt);
+          this.updateDriftChain(dt);
+          this._updateRedLightBonus(dt);
+        }
+      }
+      if (present && !onlineParkour) this._updateObjective();
     }
 
-    this.updateFuel(dt);
-    this._watchWreck();
+    if (!this.raceManager?.online) {
+      this.updateFuel(dt);
+      this._watchWreck();
+    }
 
     if (this.nav) {
       this.nav.update(dt, this.player, !racing);
@@ -537,10 +611,10 @@ export class Game {
         // The saved destination is cleared with the arrival, otherwise the next
         // boot reads it as a live route and re-draws guidance to a place the
         // driver already stood in.
-        this.save.nav = null;
+        if (!this.raceManager?.online) this.save.nav = null;
         this.toast('DESTINATION REACHED', this.nav.label, 'Route complete', 'unlock');
       }
-      this.hud.setNav(racing ? null : this.nav.hudState());
+      if (present) this.hud.setNav(racing ? null : this.nav.hudState());
     }
 
     if (this.traffic) this.traffic.update(dt, this.player, this.sky.night);
@@ -551,19 +625,22 @@ export class Game {
       // for them. Only walls, buildings and other cars shake the camera.
       if (propImpact > 6 && !racing && this.driftChainOn) this._loseDriftChain('HIT THE STREET');
     }
-    this.effects.update(dt);
-    this.hud.update(dt, this.player);
-    this._miniAcc = (this._miniAcc || 0) + dt;
-    if (this._miniAcc >= 0.05) {
-      // In split the single-player minimap is hidden and every driver has their
-      // own chip, so redrawing it would cost layers nobody can see.
-      if (!(this.multi && this.multi.active)) {
-        this.minimap.draw(this._miniAcc, this.player, this.save, this._raceState(), this.nav, this.traffic, this.world);
+    if (this.onlineParkour?.active && !racing) this.onlineParkour.update(dt);
+    else if (this.onlineRoam && !racing) this.onlineRoam.update(dt);
+    if (present) {
+      this.effects.update(visualDt);
+      this.hud.update(visualDt, this.player);
+      this._miniAcc = (this._miniAcc || 0) + visualDt;
+      if (this._miniAcc >= 0.05) {
+        // In split the single-player minimap is hidden and every driver has their
+        // own chip, so redrawing it would cost layers nobody can see.
+        if (!(this.multi && this.multi.active)) {
+          this.minimap.draw(this._miniAcc, this.player, this.save, this._raceState(), this.nav, this.traffic, this.world);
+        }
+        this._miniAcc = 0;
       }
-      this._miniAcc = 0;
+      this.audio.update(visualDt, this.player.audioState());
     }
-
-    this.audio.update(dt, this.player.audioState());
 
     this.autosaveTimer -= dt;
     if (this.autosaveTimer <= 0) {
@@ -581,7 +658,202 @@ export class Game {
     const minute = d.getHours() * 60 + d.getMinutes();
     if (minute === this._clockMinute) return;
     this._clockMinute = minute;
-    this.setHour(d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600);
+    this.setHour(d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600, !this.raceManager?.online);
+  }
+
+  // ── online multiplayer ───────────────────────────────────
+  openTowerGate(returnPose) {
+    if (!this.onlineLobby || !beginTowerEntry(this, returnPose)) return;
+    this.audio.init();
+    this.audio.setSuspended?.(true);
+    this.audio.stopMenuMusic();
+    this.menuScreen.classList.add('hidden');
+    this.hud.hide();
+    this.hud.hidePrompt();
+    this.hud.setNav(null);
+    if (this.nav) this.nav.setBeaconVisible(false);
+    this.state = 'menu';
+    this.onlineLobby.openGate();
+  }
+
+  lockTowerEntry() {
+    return lockTowerEntry(this);
+  }
+
+  openOnlineLobby() {
+    if (!this.onlineLobby) return;
+    this.audio.init();
+    this.audio.stopMenuMusic();
+    this.menuScreen.classList.add('hidden');
+    this.hud.hide();
+    this.hud.hidePrompt();
+    this.hud.setNav(null);
+    if (this.nav) this.nav.setBeaconVisible(false);
+    this.state = 'menu';
+    this.onlineLobby.show();
+  }
+
+  cancelOnlineLobby() {
+    const restored = cancelTowerEntry(this);
+    if (!restored) this.stopOnlineSession();
+    this.state = 'play';
+    this.hud.show();
+    this.hud.hideResults();
+    this.hud.hidePrompt();
+    this.hud.setNav(null);
+    this.menuScreen.classList.add('hidden');
+    this.audio.stopMenuMusic();
+    this.audio.setSuspended?.(false);
+    this.cameraMode = this.cameraMode === 'hood' ? 'hood' : 'chase';
+    this.camera.setMode(this.cameraMode);
+    this.camera.snap(this.player);
+    this._updateObjective();
+  }
+
+  stopOnlineSession() {
+    this.onlineParkour?.dispose();
+    this.onlineParkour = null;
+    if (this.raceManager?.onlineSession) this.raceManager.endOnlineRace();
+    this.onlineRoam?.dispose();
+    this.onlineRoam = null;
+    this.raceManager?.abort();
+    if (this._onlineCareer) this.restoreOnlinePlayer();
+    this._onlineResults = null;
+    this.hud.hideResults();
+    this.hud.hideCountdown();
+    this.hud.setRaceVisible(false);
+    this.hud.setLetterbox(false);
+  }
+
+  startOnlineRoam({ resume = false } = {}) {
+    const lobby = this.onlineLobby;
+    const room = lobby?.room;
+    if (!room || room.status !== 'roam' || !lobby.transport || !this.raceManager) return false;
+    if (this.raceManager.onlineSession) this.raceManager.endOnlineRace();
+    if (!this.onlineRoam) this.onlineRoam = new OnlineRoam(this.raceManager);
+    const started = this.onlineRoam.start(room, lobby.transport, { resume });
+    if (!started) {
+      this.audio.deny();
+      this.toast('ONLINE SESSION DENIED', 'Select a career-owned car');
+      return false;
+    }
+    this._onlineResults = null;
+    this.hud.hideResults();
+    this.state = 'play';
+    return true;
+  }
+
+  startOnlineParkour(event, { transport, room, resume = false, ranking = null } = {}) {
+    if (!event || !transport || !room || !this.raceManager) return false;
+    if (this.onlineParkour?.active) {
+      return resume
+        ? this.onlineParkour.resync(event, transport, room, ranking)
+        : this.onlineParkour.apply(event, ranking);
+    }
+    this.clearParkourRuns();
+    this._resetDriftChain();
+    const session = new OnlineParkour(this.raceManager);
+    this.onlineParkour = session;
+    if (!session.start(event, transport, room, { resume, ranking })) {
+      session.dispose();
+      this.onlineParkour = null;
+      return false;
+    }
+    this._onlineResults = null;
+    this.hud.hideResults();
+    this.state = 'play';
+    return true;
+  }
+
+  endOnlineParkour({ restoreRoam = false } = {}) {
+    this.onlineParkour?.dispose();
+    this.onlineParkour = null;
+    this.hud.hideResults();
+    this.hud.hideCountdown();
+    if (restoreRoam) return this.startOnlineRoam({ resume: true });
+    return true;
+  }
+
+  showOnlineParkourResults(rows) {
+    if (!this.onlineParkour?.active || !Array.isArray(rows) || !rows.length) return;
+    const own = rows.find((row) => row.id === this.driver?.id) || rows[0];
+    const result = own.result;
+    this.hud.setRaceVisible(false);
+    this.hud.setLetterbox(false);
+    this.hud.hideCountdown();
+    this.hud.showResults({
+      position: result.position,
+      name: this.onlineParkour.course.name,
+      time: result.dnf ? 0 : result.timeMs / 1000,
+      payout: 0,
+      best: result.dnf ? 0 : result.timeMs / 1000,
+      fieldResults: rows,
+      unlockName: null,
+      isRecord: false,
+      canRetry: false,
+      dnf: !!result.dnf,
+      reason: result.reason,
+      kicker: 'ONLINE PARKOUR COMPLETE · LOWEST TIME WINS',
+    });
+    this._onlineResults = rows;
+    this.state = 'results';
+  }
+
+  startOnlineRace(options = {}) {
+    const lobby = this.onlineLobby;
+    const room = lobby?.room;
+    const player = lobby?.player;
+    if (!room || room.status !== 'racing' || !player || !this.raceManager) return false;
+    if (!this.onlineRoam) {
+      this.onlineRoam = new OnlineRoam(this.raceManager);
+      if (!this.onlineRoam.ensureCar(player.carId)) {
+        this.onlineRoam.dispose();
+        this.onlineRoam = null;
+        return false;
+      }
+    }
+    this._resetDriftChain();
+    this._onlineResults = [];
+    const started = this.raceManager.startOnline(room, lobby.transport, options);
+    if (!started) this._onlineResults = null;
+    return started;
+  }
+
+  showOnlineResults(rows) {
+    const room = this.onlineLobby?.room;
+    const session = this.raceManager?.onlineSession;
+    const resultRows = Array.isArray(rows) ? rows : [];
+    if (session) session.applyOfficialResults(resultRows);
+    const ranked = session ? session.officialResults() : resultRows
+      .filter((row) => row?.result)
+      .map((row) => ({ id: row.id, result: row.result }))
+      .sort((a, b) => a.result.position - b.result.position || a.result.timeMs - b.result.timeMs);
+    if (!ranked.length) return;
+    const source = new Map([...(room?.players || []), ...resultRows].map((row) => [row.id, row]));
+    const fieldResults = ranked.map(({ id, result }) => ({ ...source.get(id), id, result }));
+    const own = fieldResults.find((row) => row.id === this.driver?.id) || fieldResults[0];
+    if (!own?.result) return;
+    const race = RACE_BY_ID[room?.raceId];
+    if (!race) return;
+    this.hud.setRaceVisible(false);
+    this.hud.setLetterbox(false);
+    this.hud.hideCountdown();
+    this.hud.showResults({
+      position: own.result.position,
+      name: race.name,
+      time: own.result.timeMs / 1000,
+      payout: 0,
+      best: own.result.bestLapMs / 1000,
+      lap: room?.laps,
+      laps: room?.laps,
+      fieldResults,
+      unlockName: null,
+      isRecord: false,
+      canRetry: false,
+      kicker: 'ONLINE RACE COMPLETE · OFFICIAL FIELD RESULT',
+    });
+    this._onlineResults = fieldResults;
+    this.state = 'results';
   }
 
   // ── local split-screen ───────────────────────────────────
@@ -622,6 +894,7 @@ export class Game {
       : this._splitRoster;
     this._splitCount = this.multi.players.length;
     this.splitLobby?.close();
+    this.splitGarage?.closeAll();
     this.vote?.close();
     this._hideSplitPrompt();
     this.state = 'split';
@@ -635,9 +908,33 @@ export class Game {
     this._splitFlash('ALL DRIVERS READY · DRIVE TO AN UNLOCKED RACE', 3.2);
   }
 
-  // Races the crew may enter: only events already won in the career.
+  // Sequential local parkour is open to every split driver. It never reads or
+  // writes career progress; the coordinator owns the portable event contract.
+  startSplitParkour(courseId) {
+    const multi = this.multi;
+    if (!multi?.active || multi.players.length < 2 || !multi.splitParkour) return false;
+    this.vote?.close();
+    multi.hideSplitResults();
+    this.clearParkourRuns();
+    if (!multi.splitParkour.start(courseId)) return false;
+    this.splitLobby?.close();
+    this._hideSplitPrompt();
+    this.hud.hideChallenge();
+    this.hud.hideCountdown();
+    this.state = 'split';
+    this.cameraMode = 'chase';
+    this.camera.setMode('chase');
+    multi.snapCameras();
+    this.audio.ui();
+    return true;
+  }
+
+  // Races the crew may enter: the starter event is open, and later events open
+  // after their career prerequisite is won. Multiplayer does not award career
+  // progress, so it must not require the selected event to be won already.
   splitRaceUnlocked(id) {
-    return !!this.save && Array.isArray(this.save.completed) && this.save.completed.includes(id);
+    const race = RACE_BY_ID[id];
+    return !!race && (!race.requires || this.save?.completed?.includes(race.requires));
   }
 
   startSplitCityRace(raceId) {
@@ -648,6 +945,7 @@ export class Game {
       this._splitFlash(`${race.name} · LOCKED UNTIL WON IN CAREER`, 2.6);
       return false;
     }
+    this.multi?.splitParkour?.stop();
     this._hideSplitPrompt();
     this.vote?.close();
     this.multi.hideSplitResults();
@@ -687,7 +985,26 @@ export class Game {
   // and interacts puts the whole crew on that grid.
   _updateSplitCityPrompt(dt = 0) {
     this._splitFlashTime = Math.max(0, this._splitFlashTime - dt);
+    const splitParkour = this.multi?.splitParkour;
+    if (splitParkour?.active) {
+      if (splitParkour.phase === 'running') {
+        this._showSplitPrompt(`P${splitParkour.activeSlot + 1} · PARKOUR · R / SELECT RESET · X / B FORFEIT`);
+      } else {
+        this._hideSplitPrompt();
+      }
+      return;
+    }
     const players = this.multi ? this.multi.players : [];
+    // The city garage counter, one per driver. Reading it here rather than in
+    // handleInteractions() is the whole of the split path: in this state the
+    // shared prompt bar is the only UI, and each panel hangs in its own cell.
+    const garageLine = this.splitGarage ? this.splitGarage.update(dt, players) : '';
+    if (this.splitGarage && this.splitGarage.open.size) {
+      // A driver at the counter is not reading gantry text, and the buttons
+      // their panel consumes are the same ones a race start would use.
+      this._hideSplitPrompt();
+      return;
+    }
     // Every driver works their own security check-in. The leaves are shared, the
     // hold timer is not, and the line on screen names whoever is standing there —
     // the cells have no prompt of their own, so an unnamed countdown would be
@@ -711,27 +1028,31 @@ export class Game {
     // text; anything weaker — an open gate, a bus-only sign — reads under it.
     if (found && (!gate || gate.rank > 1)) {
       this._splitFlashTime = 0;
-      const won = this.splitRaceUnlocked(found.race.id);
+      const unlocked = this.splitRaceUnlocked(found.race.id);
       const key = found.p.device === 'keyboard' ? 'F' : 'Y';
-      this._showSplitPrompt(won
+      this._showSplitPrompt(unlocked
         ? `${found.p.name} · START ${found.race.name} · ${key}`
-        : `${found.race.name} · LOCKED — WIN IT IN CAREER`, !won);
+        : `${found.race.name} · LOCKED — WIN ITS PREREQUISITE IN CAREER`, !unlocked);
 
       const slot = this.multi.padSlotFor(found.p.slot);
       const press = found.p.slot === 0
         ? (this.input.pressed('KeyF') || !!(slot && slot.vote))
         : !!(slot && slot.vote);
       if (!press) return;
-      if (won) this.startSplitCityRace(found.race.id);
+      if (unlocked) this.startSplitCityRace(found.race.id);
       else {
         this.audio.deny();
-        this._splitFlash(`${found.race.name} · WIN IT IN CAREER FIRST`, 2.6);
+        this._splitFlash(`${found.race.name} · WIN ITS PREREQUISITE IN CAREER FIRST`, 2.6);
       }
       return;
     }
     if (gate) {
       this._splitFlashTime = 0;
       this._showSplitPrompt(gate.rank === 3 ? gate.text : `${gate.name} · ${gate.text}`, gate.rank === 3);
+      return;
+    }
+    if (garageLine) {
+      this._showSplitPrompt(garageLine);
       return;
     }
     if (this._splitFlashTime > 0) this._showSplitPrompt(this._splitFlashText);
@@ -741,6 +1062,12 @@ export class Game {
   _updateSplitVote(dt) {
     const v = this.vote;
     if (!v) return;
+    // Parkour has its own results and shared free-roam exit; a race ballot must
+    // never replace an unfinished or completed sequential event.
+    if (this.multi?.splitParkour?.active) {
+      if (v.isOpen) v.close();
+      return;
+    }
     // Ballots open only after a race, never while the field is driving.
     if (this.state === 'splitResults' && !v.isOpen) {
       let open = this.input.pressed('KeyV');
@@ -761,6 +1088,7 @@ export class Game {
   startVotedRace(raceId) {
     if (!this.multi || !this.raceManager || !RACE_BY_ID[raceId]) return;
     if (!this.splitRaceUnlocked(raceId)) return;
+    this.multi.splitParkour?.stop();
     this.multi.hideSplitResults();
     this.state = 'split';
     const laps = RACE_BY_ID[raceId].laps || this.raceManager._splitLaps || 1;
@@ -770,6 +1098,7 @@ export class Game {
 
   restartSplitRace() {
     if (!this.raceManager || !this.raceManager.split) return;
+    this.multi?.splitParkour?.stop();
     this.multi?.hideSplitResults();
     this.state = 'split';
     this.raceManager.restartSplit();
@@ -781,6 +1110,7 @@ export class Game {
 
   splitFreeRoam() {
     this.vote?.close();
+    this.multi?.splitParkour?.stop();
     this.multi?.hideSplitResults();
     if (this.raceManager?.split) this.raceManager.endSplit();
     this.state = 'split';
@@ -942,6 +1272,11 @@ export class Game {
 
   handleInteractions(dt = 0) {
     const p = this.player.pos;
+    const onlineRoam = !!this.onlineRoam && this.raceManager?.phase === 'idle';
+    const denyCareerAction = () => {
+      this.audio.deny();
+      this.toast('CAREER ACTION UNAVAILABLE', 'Garage, dealer and fuel progress stay unchanged online');
+    };
     let prompt = null;
     let action = null;
     this._nearRace = null;
@@ -952,36 +1287,36 @@ export class Game {
     const dGarage = Math.hypot(p.x - GARAGE.zone.x, p.z - GARAGE.zone.z);
     if (dGarage < GARAGE.zone.r + 5) {
       this._nearGarage = true;
-      this.save.visitedGarage = true;
-      prompt = 'Enter APEX GARAGE';
-      action = () => this.openGarage();
+      if (!onlineRoam) this.save.visitedGarage = true;
+      prompt = onlineRoam ? 'Garage services unavailable online' : 'Enter APEX GARAGE';
+      action = onlineRoam ? denyCareerAction : () => this.openGarage();
     }
     const dDealer = Math.hypot(p.x - DEALER.zone.x, p.z - DEALER.zone.z);
     if (dDealer < DEALER.zone.r + 5) {
       this._nearDealer = true;
-      prompt = 'Browse APEX MOTORS';
-      action = () => this.openDealer();
+      prompt = onlineRoam ? 'Dealer unavailable online' : 'Browse APEX MOTORS';
+      action = onlineRoam ? denyCareerAction : () => this.openDealer();
     }
 
     const fuelStop = this._nearFuelStop();
     if (fuelStop) {
       this._nearFuel = fuelStop;
-      prompt = `Buy fuel at ${fuelStop.name}`;
-      action = () => this.fillUp();
+      prompt = onlineRoam ? `Fuel station unavailable online · ${fuelStop.name}` : `Buy fuel at ${fuelStop.name}`;
+      action = onlineRoam ? denyCareerAction : () => this.fillUp();
     }
 
     // APEX AUTO STYLE sells wheels and lights through the garage style tab
     if (Math.hypot(p.x + 160, p.z - 496) < 24) {
-      prompt = 'Shop at APEX AUTO STYLE';
-      action = () => this.openAccessories();
+      prompt = onlineRoam ? 'Style shop unavailable online' : 'Shop at APEX AUTO STYLE';
+      action = onlineRoam ? denyCareerAction : () => this.openAccessories();
     }
 
     const garages = this.world && this.world.garageStops;
     if (garages) {
       for (const g of garages) {
         if (Math.hypot(p.x - g.x, p.z - g.z) < g.radius + 4) {
-          prompt = `Enter ${g.name}`;
-          action = () => this.openGarage();
+          prompt = onlineRoam ? `Garage unavailable online · ${g.name}` : `Enter ${g.name}`;
+          action = onlineRoam ? denyCareerAction : () => this.openGarage();
           break;
         }
       }
@@ -994,7 +1329,14 @@ export class Game {
         const won = this.save.completed.includes(race.id);
         if (prompt && d > 16) continue;
         this._nearRace = race;
-        if (unlocked) {
+        if (onlineRoam) {
+          const cleared = !race.requires || this.save.completed.includes(race.requires);
+          const host = this.onlineLobby?.player?.number === 1;
+          prompt = !cleared ? `Clear ${RACE_BY_ID[race.requires]?.name || 'the previous event'} in career first`
+            : host ? `Request online race · ${race.name} · ${race.laps} LAP${race.laps === 1 ? '' : 'S'}`
+              : `Player 1 can start ${race.name}`;
+          action = () => this.onlineLobby?.requestRace(race.id);
+        } else if (unlocked) {
           prompt = `${won ? 'Re-run' : 'Start'} ${race.name}`;
           action = () => this.startRace(race.id);
         } else {
@@ -1005,6 +1347,16 @@ export class Game {
             this.toast('LOCKED', req ? `Win ${req.name} first` : 'Win earlier events first');
           };
         }
+        break;
+      }
+    }
+
+    if (onlineRoam) {
+      for (const course of PARKOUR_COURSES) {
+        const distance = Math.hypot(p.x - course.start.x, p.z - course.start.z);
+        if (distance > 30 || (prompt && distance > 18)) continue;
+        prompt = `Start online parkour · ${course.name} · all players take turns`;
+        action = () => this.onlineLobby?.requestParkour(course.id);
         break;
       }
     }
@@ -1025,6 +1377,11 @@ export class Game {
   }
 
   _updateObjective() {
+    if (this.onlineRoam && this.raceManager?.phase === 'idle') {
+      this.objective = 'SHARED FREE ROAM · APEX TOWER';
+      this.hud.setObjective(this.objective);
+      return;
+    }
     const p = this.player.pos;
     let best = null;
     if (!this.save.visitedGarage) {
@@ -1070,7 +1427,7 @@ export class Game {
       }
       if (speed >= trap.target && !(this.save.trapBest[trap.id] >= trap.target)) {
         this.save.trapBest[trap.id] = Math.round(speed);
-        this.addMoney(trap.reward, `${trap.name} · ${Math.round(speed)} km/h`);
+        this.addMoney(this.scaledReward(trap.reward), `${trap.name} · ${Math.round(speed)} km/h`);
         this.toast('SPEED TRAP CLEARED', trap.name, `${Math.round(speed)} KM/H`, 'unlock');
         this.hud.hideChallenge();
         this.activeTrap = null;
@@ -1102,7 +1459,7 @@ export class Game {
       this.hud.challengeTarget.textContent = `/ ${formatMoney(driftZone.target)} PTS`;
       if (this.driftScore >= driftZone.target && !(this.save.driftBest[driftZone.id] >= driftZone.target)) {
         this.save.driftBest[driftZone.id] = Math.round(this.driftScore);
-        this.addMoney(driftZone.reward, `${driftZone.name} · ${Math.round(this.driftScore)} pts`);
+        this.addMoney(this.scaledReward(driftZone.reward), `${driftZone.name} · ${Math.round(this.driftScore)} pts`);
         this.toast('DRIFT ZONE CLEARED', driftZone.name, `${Math.round(this.driftScore)} PTS`, 'unlock');
         this.hud.hideChallenge();
         this.activeDrift = null;
@@ -1145,7 +1502,7 @@ export class Game {
     const last = this._lightPaid.get(key) || -1e9;
     if (this.time - last < 60) return;
     this._lightPaid.set(key, this.time);
-    this.addMoney(180, 'WAITED FOR THE GREEN LIGHT');
+    this.addMoney(this.scaledReward(180), 'WAITED FOR THE GREEN LIGHT');
   }
 
   // ── persistent top-speed record ───────────────────────────
@@ -1160,7 +1517,7 @@ export class Game {
     // single km/h shaving off the previous best.
     if (Math.floor(kmh / 10) > oldMilestone && kmh >= 100) {
       const shown = Math.round(kmh);
-      this.addMoney(400, `TOP SPEED · ${shown} KM/H`);
+      this.addMoney(this.scaledReward(400), `TOP SPEED · ${shown} KM/H`);
       this.toast('NEW TOP SPEED', `${shown} KM/H`, 'Personal best in free roam', 'unlock');
     }
   }
@@ -1175,6 +1532,8 @@ export class Game {
   }
 
   parkourBusy() {
+    if (this.onlineParkour?.active) return true;
+    if (this.multi?.splitParkour?.active) return true;
     const runs = this._pkRuns || [];
     for (let i = 0; i < runs.length; i++) if (runs[i]) return true;
     return false;
@@ -1371,7 +1730,7 @@ export class Game {
       const prev = this.save[c.bestKey] || 0;
       const record = !prev || time < prev;
       if (record) this.save[c.bestKey] = Math.round(time * 100) / 100;
-      this.addMoney(c.reward, `${c.name} · ${time.toFixed(2)} s`);
+      this.addMoney(this.scaledReward(c.reward), `${c.name} · ${time.toFixed(2)} s`);
       this.toast(c.finish, `${time.toFixed(2)} S`, record ? 'NEW COURSE RECORD' : `BEST ${prev.toFixed(2)} S`, 'unlock');
       this._clearParkour(slot);
       this._syncBarriers();
@@ -1440,7 +1799,7 @@ export class Game {
     if (pts > best) {
       this.save.driftBest.chain = pts;
       const bonus = Math.max(50, Math.round(pts / 40));
-      this.addMoney(bonus, `DRIFT RECORD · ${formatMoney(pts)} PTS`);
+      this.addMoney(this.scaledReward(bonus), `DRIFT RECORD · ${formatMoney(pts)} PTS`);
     } else {
       this.toast('DRIFT BANKED', `${formatMoney(pts)} PTS`, `BEST ${formatMoney(best)}`, '');
     }
@@ -1633,8 +1992,10 @@ export class Game {
   setNavDestination(x, z, label, exact = false) {
     if (!this.nav) return;
     if (!this.nav.setDestination(x, z, label, exact)) return;
-    this.save.nav = { x: this.nav.dest.x, z: this.nav.dest.z, label: this.nav.label };
-    writeSave(this.save);
+    if (!this.raceManager?.online) {
+      this.save.nav = { x: this.nav.dest.x, z: this.nav.dest.z, label: this.nav.label };
+      writeSave(this.save);
+    }
     this.audio.ui();
     this.toast('ROUTE SET', this.nav.label, 'Follow the cyan line', '');
     if (this.state === 'map') {
@@ -1646,8 +2007,10 @@ export class Game {
   clearNav(silent = false) {
     if (!this.nav) return;
     this.nav.clear();
-    delete this.save.nav;
-    writeSave(this.save);
+    if (!this.raceManager?.online) {
+      delete this.save.nav;
+      writeSave(this.save);
+    }
     this.hud.setNav(null);
     if (this.state === 'map') {
       this.refreshMap();
@@ -1662,6 +2025,11 @@ export class Game {
     if (this.state === 'split' && this.raceManager && this.raceManager.split && this.raceManager.active) {
       this.audio.deny();
       this._splitFlash('NO PAUSE · SPLIT-SCREEN RACE IN PROGRESS', 2.2);
+      return;
+    }
+    if (onlinePauseBlocked(this.raceManager) || this.onlineParkour?.active) {
+      this.audio.deny();
+      this.toast('NO PAUSE', this.onlineParkour?.active ? 'Online parkour in progress' : 'Online race in progress', 'Every driver is competing live', '');
       return;
     }
     this._pausedFrom = this.state;
@@ -1687,6 +2055,7 @@ export class Game {
 
   openGarage(tab) {
     if (this.nav) this.nav.setBeaconVisible(false);
+    this.audio.setSuspended?.(true);
     if (this.player && this.player.fuel < this.player.fuelCapacity - 0.5) {
       // The garage fixes cars, it does not pump fuel — that is a station job.
       this.toast('APEX GARAGE', 'No fuel here', 'Petrol costs cash at a fuel station.', '');
@@ -1724,10 +2093,20 @@ export class Game {
   }
 
   retryRace() {
+    if (this.raceManager?.online) return;
     if (this.raceManager) this.raceManager.retry();
   }
 
   continueAfterRace() {
+    if (this._onlineResults && this.onlineLobby?.active) {
+      if (!this.onlineLobby.canReturn) {
+        this.audio.deny();
+        this.toast('WAITING FOR PLAYER 1', 'The host returns the field to free roam');
+        return;
+      }
+      this.onlineLobby.returnToRoam();
+      return;
+    }
     if (this.raceManager) this.raceManager.continueToCity();
   }
 }

@@ -158,7 +158,10 @@ export class ChaseCamera {
       this.snap(car);
     }
 
-    const follow = smoothstep(0, 60, speed) * 4 + 6;
+    // Keep the chase rig close during hard acceleration. The old 6..10/s
+    // damping visibly trailed a fast launch by several metres on low-FPS
+    // frames, making steering feel delayed even when physics was current.
+    const follow = smoothstep(0, 60, speed) * 6 + 10;
     this.pos.x = damp(this.pos.x, desired.x, follow, dt);
     this.pos.y = damp(this.pos.y, desired.y, car.airborne ? 9 : 4.5, dt);
     this.pos.z = damp(this.pos.z, desired.z, follow, dt);
@@ -172,9 +175,9 @@ export class ChaseCamera {
       1.05 + carY + car.bodyPitch * 2,
       car.pos.z + f.z * lookAhead * lookDir + car.left().z * clamp(car.vLat * 0.25, -3, 3),
     );
-    this.look.x = damp(this.look.x, lookTarget.x, 10, dt);
-    this.look.y = damp(this.look.y, lookTarget.y, 7, dt);
-    this.look.z = damp(this.look.z, lookTarget.z, 10, dt);
+    this.look.x = damp(this.look.x, lookTarget.x, 14, dt);
+    this.look.y = damp(this.look.y, lookTarget.y, 10, dt);
+    this.look.z = damp(this.look.z, lookTarget.z, 14, dt);
 
     const targetFov = 60 + 16 * Math.pow(clamp(speed / 300, 0, 1), 0.9)
       + (car.boosting ? 4 : 0) + 3.5 * clamp(car.driftBlend || 0, 0, 1);

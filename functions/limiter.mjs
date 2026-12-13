@@ -9,6 +9,10 @@ export const LIMITS = {
   login: { maxAttempts: 10, windowMs: 15 * 60 * 1000 },
   register: { maxAttempts: 5, windowMs: 60 * 60 * 1000 },
   claim: { maxAttempts: 5, windowMs: 60 * 60 * 1000 },
+  // The helper is the one route that costs money per message, so its budget is
+  // counted by browser rather than by name and is deliberately small.
+  helper: { maxAttempts: 12, windowMs: 10 * 60 * 1000 },
+  helperSite: { maxAttempts: 100, windowMs: 24 * 60 * 60 * 1000 },
 };
 
 const MAX_CAS_ATTEMPTS = 24;

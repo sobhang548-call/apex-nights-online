@@ -6,6 +6,11 @@ import {
 } from '../data.js';
 import { mulberry32, clamp, lerp, createCanvas } from '../util.js';
 import { buildBusModel, BUS_DEF, COACH_DEF } from '../game/traffic.js';
+import {
+  APEX_TOWER, APEX_TOWER_DOORS, APEX_TOWER_DOOR_FRAME, APEX_TOWER_FURNITURE,
+  createTowerWallColliders, createTowerInteriorColliders, createTowerDoorCollider,
+  createTowerDoorController, syncTowerDoorCollider,
+} from './apex-tower.js';
 
 const BLOCK_HALF = 64;
 const CELL = 60;
@@ -159,9 +164,10 @@ const STAGE_LEGS = [
 // runs the way its heading swings — a jet cornering sideways is the worst thing
 // an animation like this can do.
 const EXIT_B = { x: -37, z: -38 };
-// The arrival stand. It sits on the gate row's own 38 m pitch, so its wingtip
-// gap to the -45 jet is the same 4.3 m every other gate has to its neighbour.
-const ARRIVE_B = { x: -7, z: STAND_B.z, s: STAND_B.s };
+// The arrival stand. It keeps the gate row's 38 m pitch to the -45 jet, but sits
+// 7 m north of the painted row: on the row itself the wingtip reached over the
+// south perimeter wall, so the timetabled landing parked half inside the fence.
+const ARRIVE_B = { x: -7, z: 22, s: STAND_B.s };
 // The hardstanding between the taxiway and the gate line. The gap is 11.7 m, so
 // 0.22 is the largest airframe that can sit in it without reaching over the
 // taxiway edge on one side or the gate tails on the other, and the centres are
@@ -631,6 +637,8 @@ export class World {
     this.lampLightIds = [];
     this.night = 0;
     this._lampTimer = 0;
+    this._glowTimer = 0;
+    this.performanceRelief = 0;
     this._time = 0;
     this.blocks = [];
     this.buildings = [];
@@ -755,6 +763,11 @@ export class World {
       roof: new THREE.MeshStandardMaterial({ color: 0x26292d, roughness: 0.95 }),
       metalDark: new THREE.MeshStandardMaterial({ color: 0x24282d, roughness: 0.55, metalness: 0.7 }),
       metalMid: new THREE.MeshStandardMaterial({ color: 0x555b62, roughness: 0.45, metalness: 0.75 }),
+      towerFloor: new THREE.MeshStandardMaterial({ color: 0x111820, roughness: 0.58, metalness: 0.28 }),
+      towerGlass: new THREE.MeshPhysicalMaterial({
+        color: 0x31515c, roughness: 0.12, metalness: 0.18, transparent: true, opacity: 0.34,
+        envMapIntensity: 1.1, side: THREE.DoubleSide, depthWrite: false,
+      }),
       glassTower: new THREE.MeshPhysicalMaterial({
         color: 0x8fb6c9, roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.34,
         envMapIntensity: 1.5, side: THREE.DoubleSide,
@@ -965,7 +978,7 @@ export class World {
         // builders into one submit without touching anything dynamic.
         mesh.userData.batched = true;
         mesh.userData.cell = chunkSize;
-        this.group.add(mesh);
+        (opts.parent || this.group).add(mesh);
         result.push(mesh);
         if (geos.length > 1) geos.forEach((g) => g.dispose());
       }
@@ -979,22 +992,78 @@ export class World {
   // halving triangles). Fold the static, opaque batch outputs that share a
   // material, shadow flags and cell into a single mesh. The cell is the same
   // coarse size _flushBatches already used, so frustum culling is unchanged;
-  // only the redundant per-builder splits inside a cell disappear. Transparent
-  // meshes keep their order and anything dynamic is never tagged, so it is left
-  // alone. Night lighting mutates the shared material, which the merge keeps.
+  // only the redundant per-builder splits inside a cell disappear. The static
+  // decoration a builder added directly (neon, roundels, shells) is folded too,
+  // its mesh transform baked into the geometry first. Transparent meshes keep
+  // their order; anything pinned by a caller or flagged dynamic is left alone.
+  // Night lighting mutates the shared material, which the merge keeps.
   _consolidateBatches() {
+    // A mesh a caller keeps a handle on — the barriers, the asphalt slab, anything
+    // animated or visibility-toggled — must survive untouched. Pin every Object3D
+    // reachable from a named property. The scene/group/sky containers hold the
+    // whole tree, so they are not specific references and are skipped.
+    const pinned = new Set();
+    const pinTree = (o) => {
+      if (!o || !o.isObject3D || pinned.has(o)) return;
+      pinned.add(o);
+      if (o.children) for (const c of o.children) pinTree(c);
+    };
+    const seen = new Set();
+    const pinValue = (v) => {
+      if (!v || typeof v !== 'object' || seen.has(v)) return;
+      seen.add(v);
+      if (v.isObject3D) { pinTree(v); return; }
+      if (Array.isArray(v)) { for (const it of v) pinValue(it); return; }
+      // Only plain data holders (course/flight/jet records) carry mesh references.
+      // Class instances like the renderer or a material are cyclic and irrelevant;
+      // recursing into them overflows the stack.
+      const proto = Object.getPrototypeOf(v);
+      if (proto !== Object.prototype && proto !== null) return;
+      for (const k of Object.keys(v)) pinValue(v[k]);
+    };
+    for (const k of Object.keys(this)) {
+      if (k === 'group' || k === 'scene' || k === 'sky') continue;
+      pinValue(this[k]);
+    }
+
+    const cellSize = 300 * this._chunkScale;
+    const center = new THREE.Vector3();
     const groups = new Map();
-    for (const child of this.group.children) {
-      if (!child.isMesh || child.isInstancedMesh || !child.userData.batched) continue;
+    // Merged output is added to this.group, so a nested placement is baked into
+    // the host's space rather than world space. The host is identity today and
+    // this stays correct if it ever is not.
+    this.group.updateWorldMatrix(true, true);
+    const relToHost = new THREE.Matrix4().copy(this.group.matrixWorld).invert();
+    const bake = new THREE.Matrix4();
+    const placed = new Map();
+    const emptied = new Set();
+    const consider = (child) => {
+      if (!child.isMesh || child.isInstancedMesh) return false;
       const mat = child.material;
-      if (!mat || mat.transparent) continue;
+      if (!mat || mat.transparent) return false;
       const geo = child.geometry;
-      if (!geo || !geo.attributes || !geo.attributes.position) continue;
+      if (!geo || !geo.attributes || !geo.attributes.position) return false;
+      const batched = !!child.userData.batched;
+      // Beyond the batch outputs, fold the static decoration too (neon strips,
+      // transit roundels, platform shells): placed once, never touched again, and
+      // pinned by no caller. Anything dynamic or held by reference is left alone.
+      if (!batched && (pinned.has(child) || child.userData.dynamic)) return false;
       if (!geo.boundingBox) geo.computeBoundingBox();
       const bb = geo.boundingBox;
-      const cell = child.userData.cell || 300;
-      const cx = Math.round((bb.min.x + bb.max.x) * 0.5 / cell);
-      const cz = Math.round((bb.min.z + bb.max.z) * 0.5 / cell);
+      center.set((bb.min.x + bb.max.x) * 0.5, (bb.min.y + bb.max.y) * 0.5, (bb.min.z + bb.max.z) * 0.5);
+      let cell;
+      if (batched) {
+        cell = child.userData.cell || 300;
+      } else {
+        // Decoration carries its placement on the mesh, not in the geometry: bring
+        // the centre into world space so its cell matches the batched opaque chunks.
+        child.updateWorldMatrix(true, false);
+        bake.copy(child.matrixWorld).premultiply(relToHost);
+        center.applyMatrix4(bake);
+        cell = cellSize;
+      }
+      const cx = Math.round(center.x / cell);
+      const cz = Math.round(center.z / cell);
       // Attribute signature keeps mergeGeometries inputs compatible: builders
       // that omit uv or index for the same material stay in their own group.
       const attrs = Object.keys(geo.attributes).sort().join(',');
@@ -1003,17 +1072,53 @@ export class World {
       let arr = groups.get(key);
       if (!arr) { arr = []; groups.set(key, arr); }
       arr.push(child);
-    }
+      placed.set(child, batched ? null : bake.clone());
+      return true;
+    };
+    // Most builders hang their output straight off the host, and that is the set
+    // this pass was written for. The rest of the frame cost lives one or two
+    // levels deeper: entrance kits, signage and platform dressing sit in their
+    // own small groups, and each of those was a separate submit drawing four to
+    // fifty triangles — 215 of them in the city, and 153 of those still inside a
+    // downtown view. Descend into the groups no caller owns and fold those too.
+    const walk = (node, depth) => {
+      for (const child of node.children) {
+        // A subtree switched off at build time stays switched off: folding it into
+        // a mesh on the host would put it back on screen.
+        if (child.visible === false) continue;
+        if (child.isMesh) { consider(child); continue; }
+        // A group some property holds — the plane fleet, a gate, the turntable —
+        // moves or toggles as a unit, so nothing in it may be baked away.
+        if (depth === 0 && pinned.has(child)) continue;
+        if (child.userData.dynamic) continue;
+        if (child.children.length) walk(child, depth + 1);
+      }
+    };
+    walk(this.group, 0);
     for (const meshes of groups.values()) {
       if (meshes.length < 2) continue;
-      const geos = meshes.map((m) => m.geometry);
+      const geos = [];
+      const clones = [];
+      for (const m of meshes) {
+        if (m.userData.batched) { geos.push(m.geometry); continue; }
+        // Bake the mesh transform into a clone so the merged mesh sits at the
+        // origin like the batched chunks. The original geometry is left alone: it
+        // can be shared with a surviving mesh (cloned neon), and nothing here has
+        // reached the GPU yet, so there is no buffer to free. A nested mesh bakes
+        // with its host-relative world matrix, not its local one, or the fold
+        // would collapse the group's own offset and move the decoration.
+        const g = m.geometry.clone();
+        g.applyMatrix4(placed.get(m));
+        geos.push(g);
+        clones.push(g);
+      }
       let merged;
       try {
         merged = mergeGeometries(geos, false);
       } catch (err) {
         merged = null;
       }
-      if (!merged) continue;
+      if (!merged) { clones.forEach((g) => g.dispose()); continue; }
       const first = meshes[0];
       const mesh = new THREE.Mesh(merged, first.material);
       mesh.castShadow = first.castShadow;
@@ -1021,13 +1126,21 @@ export class World {
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       mesh.userData.batched = true;
-      mesh.userData.cell = first.userData.cell;
+      mesh.userData.cell = cellSize;
       this.group.add(mesh);
       for (const m of meshes) {
-        this.group.remove(m);
-        m.geometry.dispose();
+        // Nested decoration lives under its own group; detaching straight from
+        // the host would leave it parented and still drawn.
+        const host = m.parent;
+        if (host) { host.remove(m); if (host !== this.group) emptied.add(host); }
+        if (m.userData.batched) m.geometry.dispose();
       }
+      clones.forEach((g) => g.dispose());
     }
+    // A group this pass emptied still costs a traversal and a cull test every
+    // frame, so drop it — but only the ones it actually drained, since a builder
+    // can keep its own group to fill later.
+    for (const node of emptied) if (!node.children.length) this.group.remove(node);
   }
 
   // Build one InstancedMesh from a list of placements and add it to the world
@@ -2267,6 +2380,8 @@ export class World {
       });
     }
     this.decks.push({ minX: X - halfW + 0.4, maxX: X + halfW - 0.4, minZ: z0, maxZ: z1, y });
+    this.colliders.push({ minX: X - halfW, maxX: X + halfW, minZ: z0, maxZ: z1,
+      y0: y - 2.1, y1: y + 0.18, tag: 'bridge-slab' });
 
     // lane paint: double amber centre line + dashed white lane edges
     add('neonAmber', new THREE.BoxGeometry(0.14, 0.02, len - 6).translate(X - 0.28, y + 0.05, mid), false, false);
@@ -2346,6 +2461,8 @@ export class World {
         }
       }
       this.ramps.push({ x: X, z: zc, yaw, w: halfW * 2, d: run, h: y, base: 0 });
+      this.colliders.push({ cx: X, cz: zc, hx: halfW, hz: run / 2, yaw,
+        rampRise: y, slabThickness: 0.9, tag: 'bridge-slab' });
     };
     ramp(z0 - run / 2, 0);
     ramp(z1 + run / 2, Math.PI);
@@ -2368,13 +2485,13 @@ export class World {
     const len = x1 - x0;
 
     // paved driveway from the eastern ring road to the ramp mouth
-    const drive = new THREE.PlaneGeometry(130, 23);
+    const drive = new THREE.PlaneGeometry(BRIDGE_RAMP.x0 - 892, 23);
     drive.rotateX(-Math.PI / 2);
     {
       const uv = drive.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 16, uv.getY(i) * 3);
     }
-    drive.translate(892 + 65, 0.03, bz);
+    drive.translate((892 + BRIDGE_RAMP.x0) / 2, 0.03, bz);
     add('asphalt', drive, false, true);
 
     // deck slab + girder
@@ -2490,6 +2607,11 @@ export class World {
     this.ramps.push({
       x: (BRIDGE_RAMP.x0 + BRIDGE_RAMP.x1) / 2, z: bz, yaw: Math.PI / 2, w: half * 2, d: rampLen, h: y,
     });
+    this.colliders.push({ cx: (BRIDGE_RAMP.x0 + BRIDGE_RAMP.x1) / 2, cz: bz,
+      hx: half, hz: rampLen / 2, yaw: Math.PI / 2, rampRise: y,
+      slabThickness: thick, tag: 'bridge-slab' });
+    this.colliders.push({ minX: x0, maxX: ix0, minZ: bz - half, maxZ: bz + half,
+      y0: y - 2, y1: y + 0.18, tag: 'bridge-slab' });
     this.decks.push({ minX: x0, maxX: ix0 + 1, minZ: bz - half, maxZ: bz + half, y });
     this.decks.push({ minX: ix0, maxX: ix1, minZ: bz - ih, maxZ: bz + ih, y });
     this.bridges.push({ z: bz, minX: BRIDGE_RAMP.x0 + 4, maxX: ix1, halfZ: ih + 2 });
@@ -3062,7 +3184,7 @@ export class World {
     // lead-in and the stop bar: the paint is what says the jet on it is parked
     // there on schedule rather than left there.
     box(0.42, 0.02, 44, ARRIVE_B.x, 0.086, 8, 'paintYellow');
-    box(7, 0.02, 0.42, ARRIVE_B.x, 0.088, 40, 'paintYellow');
+    box(7, 0.02, 0.42, ARRIVE_B.x, 0.088, ARRIVE_B.z + 11.2, 'paintYellow');
 
     // Terminal: one building the width of the field, apron-side glass under a
     // mullion grid, roof plant, and a boarding bridge reaching over each stand.
@@ -3082,6 +3204,7 @@ export class World {
       box(2.8, 3.2, 7.5, bx, 4.4, FACE - 3.6, 'metalMid');
       box(3.2, 3.4, 3.4, bx, 4.5, FACE - 8.4, 'metalDark');
       box(0.5, 2.9, 0.5, bx, 1.45, FACE - 3, 'metalMid');
+      aabb(bx - 0.25, bx + 0.25, FACE - 3.25, FACE - 2.75, 'airport');
       // the jet on the stand, nose-in toward the bridge it boards from. The
       // westernmost gate is the departure staging stand — the jet that lives there
       // is animated, so nothing is batched into its paint.
@@ -3113,8 +3236,9 @@ export class World {
         for (const s of [-1, 1]) box(0.6, 8.8, 1.2, hx - 13.2, 4.4, hz + s * 11.4, 'metalMid');
         box(6, 3.2, 8, hx - 6, 1.6, hz + 19, 'metalMid');
         aabb(hx - 14, hx + 14, hz - 16, hz + 16, 'airport');
+        aabb(hx - 9, hx - 3, hz + 15, hz + 23, 'airport');
         footprint(hx, hz, 26, 30, 11, 'metal');
-        putPlane(112, hz, Math.PI / 2, 0.5);
+        putPlane(92, hz, Math.PI / 2, 0.5);
       }
       putPlane(92, 26, 0, 0.55);
       box(60, 10, 12, 105, 5, 46, 'metalDark');
@@ -3134,6 +3258,7 @@ export class World {
       box(0.5, 9, 24, 110.6, 4.5, -34, 'metalDark');
       box(6, 3.4, 8, 118, 1.7, -13, 'metalMid');
       aabb(110, 138, -51, -17, 'airport');
+      aabb(115, 121, -17, -9, 'airport');
       footprint(124, -34, 26, 34, 12, 'metal');
       putPlane(96, -34, Math.PI / 2, 0.6);
       box(56, 9, 12, 105, 4.5, 44, 'modern');
@@ -3260,7 +3385,7 @@ export class World {
       [-100, RWY_B.z, 0, Math.PI / 2],
       [EXIT_B.x, RWY_B.z, 0, Math.PI / 2],
       [ARRIVE_B.x, TWY_B.z, 0, 0],
-      [ARRIVE_B.x, STAND_B.z, 0, 0],
+      [ARRIVE_B.x, ARRIVE_B.z, 0, 0],
     ].map(([lx, lz, y, lam]) => {
       const p = toWorld(lx, lz);
       return { x: p.x, z: p.z, y, yaw: lam - yaw };
@@ -3385,7 +3510,7 @@ export class World {
       { def: BUS_DEF, paint: '#f0f2f4', x: cx + 26, z: cz + 52 },
     ];
     for (const st of stands) {
-      const m = buildBusModel(st.def, { paint: st.paint, finish: 'metallic', rimStyle: 'sport' });
+      const m = buildBusModel(st.def, { paint: st.paint, finish: 'metallic', rimStyle: 'sport' }, { static: true });
       m.root.position.set(st.x, 0.07, st.z);
       m.root.rotation.y = Math.PI / 2;
       this.group.add(m.root);
@@ -3441,7 +3566,7 @@ export class World {
   setDepartureBoard(rows, nextIn) {
     const b = this.departureBoard;
     if (!b || !rows || !rows.length) return;
-    const key = `${rows.map((r) => `${r.bay}${r.route}${Math.floor(r.due)}:${Math.floor(r.due % 60)}`).join(',')}|${Math.floor(nextIn)}`;
+    const key = `${rows.map((r) => `${r.bay}${r.route}${r.dest}${r.status}${Math.round(r.due)}`).join(',')}|${Math.round(nextIn)}`;
     if (key === b.key) return;
     b.key = key;
     this._drawDepartureBoard(rows, nextIn);
@@ -3500,7 +3625,7 @@ export class World {
       ctx.fillText(r.route, 120, y);
       ctx.fillStyle = '#e8eef3';
       ctx.font = '600 30px Bahnschrift, "Segoe UI", sans-serif';
-      ctx.fillText(r.dest, 240, y);
+      ctx.fillText(r.dest, 240, y, 420);
       ctx.textAlign = 'right';
       ctx.fillStyle = i === 0 ? '#ffb020' : '#9fb0bd';
       ctx.font = '700 38px Bahnschrift, "Segoe UI", sans-serif';
@@ -3568,8 +3693,116 @@ export class World {
     this._mapFootprint(cx, cz - 22, 104, 56, 9, 'modern');
   }
 
+  _buildTowerInterior() {
+    const cx = APEX_TOWER.x, cz = APEX_TOWER.z;
+    const b = new Map();
+    const add = (key, geo, cast = true, receive = true) => this._addBatch(b, key, geo, cast, receive);
+    const box = (w, h, d, x, y, z, key) => {
+      add(key, new THREE.BoxGeometry(w, h, d).translate(x, y, z));
+    };
+    const strip = (w, d, x, z) => add('neonCyan', new THREE.BoxGeometry(w, 0.025, d).translate(x, 0.095, z), false, false);
+
+    const floor = new THREE.PlaneGeometry(62, 62);
+    floor.rotateX(-Math.PI / 2);
+    floor.translate(cx, 0.075, cz);
+    add('towerFloor', floor, false, true);
+
+    box(0.12, 10.4, 62, cx - 31.45, 5.2, cz, 'metalDark');
+    box(0.12, 10.4, 62, cx + 31.45, 5.2, cz, 'metalDark');
+    box(62, 10.4, 0.12, cx, 5.2, cz - 31.45, 'metalDark');
+    for (const x of [cx - 24, cx - 8, cx + 8, cx + 24]) {
+      box(0.08, 9.8, 0.08, x, 5.1, cz - 31.34, 'metalMid');
+    }
+    for (const z of [cz - 24, cz - 8, cz + 8, cz + 24]) {
+      box(0.08, 9.8, 0.08, cx - 31.34, 5.1, z, 'metalMid');
+      box(0.08, 9.8, 0.08, cx + 31.34, 5.1, z, 'metalMid');
+    }
+    for (const wall of createTowerWallColliders()) {
+      if (wall.minZ !== APEX_TOWER.doorZ - APEX_TOWER.wallThickness || wall.maxZ !== APEX_TOWER.doorZ) continue;
+      const top = Math.min(wall.y1, 10);
+      if (top <= wall.y0) continue;
+      box(wall.maxX - wall.minX, top - wall.y0, 0.08,
+        (wall.minX + wall.maxX) / 2, wall.y0 + (top - wall.y0) / 2,
+        APEX_TOWER.doorZ - APEX_TOWER.wallThickness - 0.06, 'metalDark');
+    }
+
+    strip(0.14, 12, 136, 24);
+    strip(54, 0.14, cx, 18);
+    strip(0.14, 44, cx, -4);
+    for (const door of APEX_TOWER_DOORS.slice(1)) strip(0.14, 12, door.x, 24);
+    for (const door of APEX_TOWER_DOORS) {
+      add('neonAmber', new THREE.BoxGeometry(9.4, 0.03, 0.12).translate(door.x, 0.1, 29.8), false, false);
+      const mat = new THREE.MeshBasicMaterial({
+        map: signTexture(String(door.number), 'VEHICLE BAY', '#25e0ff'),
+        transparent: true, toneMapped: false, depthWrite: false,
+      });
+      const marker = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.66), mat);
+      marker.rotation.x = -Math.PI / 2;
+      marker.position.set(door.x, 0.105, 28.9);
+      this.group.add(marker);
+    }
+    for (const z of [-26, -14, -2, 10, 22]) {
+      add('metalMid', new THREE.BoxGeometry(61.5, 0.018, 0.035).translate(cx, 0.088, z), false, false);
+    }
+
+    for (const x of [136, 160, 184]) {
+      for (const z of [-18, 0, 18]) {
+        box(7.6, 0.18, 0.65, x, 12.85, z, 'metalDark');
+        add('neonCyan', new THREE.BoxGeometry(6.9, 0.04, 0.2).translate(x, 12.74, z), false, false);
+      }
+    }
+    box(62, 0.35, 0.35, cx, 12.55, cz - 26, 'metalDark');
+    box(62, 0.35, 0.35, cx, 12.55, cz + 26, 'metalDark');
+
+    for (const item of APEX_TOWER_FURNITURE) {
+      const w = item.maxX - item.minX;
+      const d = item.maxZ - item.minZ;
+      const x = (item.minX + item.maxX) / 2;
+      const z = (item.minZ + item.maxZ) / 2;
+      if (item.kind === 'console') {
+        box(w, 1.25, d, x, 0.625, z, 'furniture');
+        box(w + 0.25, 0.16, d + 0.25, x, 1.31, z, 'metalMid');
+        box(3.6, 1.02, 0.14, x, 1.82, item.maxZ + 0.08, 'metalDark');
+        add('neonCyan', new THREE.BoxGeometry(3.15, 0.72, 0.025).translate(x, 1.84, item.maxZ + 0.17), false, false);
+        box(0.7, 0.12, 0.3, x - 2.7, 1.43, item.maxZ - 0.3, 'metalDark');
+        box(0.7, 0.12, 0.3, x + 2.7, 1.43, item.maxZ - 0.3, 'metalDark');
+      } else if (item.kind === 'desk') {
+        box(w, 1.2, d, x, 0.6, z, 'furniture');
+        box(w + 0.3, 0.16, d + 0.3, x, 1.28, z, 'metalMid');
+        box(5.5, 0.65, 0.18, x, 1.55, item.minZ + 0.25, 'metalDark');
+        add('neonCyan', new THREE.BoxGeometry(4.8, 0.08, 0.025).translate(x, 1.58, item.minZ + 0.36), false, false);
+      } else if (item.kind === 'bench') {
+        box(w, 0.22, d, x, 0.55, z, 'wood');
+        box(w, 0.72, 0.18, x, 0.84, item.minZ + 0.1, 'wood');
+        for (const bx of [item.minX + 0.45, item.maxX - 0.45]) {
+          box(0.16, 0.5, 0.16, bx, 0.25, z, 'metalDark');
+        }
+      } else if (item.kind === 'planter') {
+        box(w, 0.9, d, x, 0.45, z, 'planter');
+        box(w + 0.18, 0.14, d + 0.18, x, 0.94, z, 'metalMid');
+        add('patch', new THREE.BoxGeometry(w - 0.35, 0.05, d - 0.35).translate(x, 1.02, z), false, true);
+        add('trunk', new THREE.CylinderGeometry(0.16, 0.22, 1.25, 7).translate(x, 1.62, z));
+        for (const [dx, dz, r] of [[-0.7, 0.1, 0.95], [0.65, 0.35, 0.85], [0, -0.65, 0.9]]) {
+          add('leaf', new THREE.IcosahedronGeometry(r, 0).translate(x + dx, 2.45 + r * 0.25, z + dz));
+        }
+      }
+    }
+    this.colliders.push(...createTowerInteriorColliders());
+
+    this._makeSign('APEX TOWER', 'ONLINE CHECK-IN · LEVEL 01', '#25e0ff', cx, 8.2, cz - 31.25, 0, 32, 4.8);
+    this._makeSign('APEX', 'NIGHTS · CITY NETWORK', '#ffb020', cx - 31.25, 7.1, cz, Math.PI / 2, 18, 2.8);
+    this._makeSign('RECEPTION', 'ROOM SUPPORT · DRIVER SERVICES', '#25e0ff', cx, 3.25, 6.15, 0, 9, 1.4);
+    for (const door of APEX_TOWER_DOORS) {
+      this._makeSign(`DOOR 0${door.number}`, door.number === 1 ? 'CHECK-IN' : 'LOCKED BAY', '#25e0ff',
+        door.x, 7.6, 30.82, 0, 4.6, 1.25);
+    }
+    this._flushBatches(b);
+    this._parkedLight(0x9fe9ff, 34, 70, 1.6, cx, 10, cz);
+  }
+
   _buildTower() {
-    const cx = 160, cz = 0;
+    const cx = APEX_TOWER.x, cz = APEX_TOWER.z;
+    const doorZ = APEX_TOWER.doorZ;
     const b = new Map();
     const add = (k, g, c = true, r = true) => this._addBatch(b, k, g, c, r);
     const box = (w, h, d, x, y, z, k) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); add(k, g); };
@@ -3579,14 +3812,23 @@ export class World {
     plaza.translate(cx, 0.058, cz);
     add('concrete', plaza, false, true);
 
-    box(64, 14, 64, cx, 7, cz, 'modern');
+    this.apexTower = createTowerDoorController();
+    this.apexTowerDoors = [];
+    // The visible base and the collision geometry share the same wall definition:
+    // solid piers and headers, with four genuine ground-level openings instead of
+    // the old one-piece 64 m cube.
+    const walls = createTowerWallColliders();
+    for (const wall of walls) {
+      const w = wall.maxX - wall.minX;
+      const h = wall.y1 - wall.y0;
+      const d = wall.maxZ - wall.minZ;
+      box(w, h, d, (wall.minX + wall.maxX) / 2, wall.y0 + h / 2, (wall.minZ + wall.maxZ) / 2, 'modern');
+      this.colliders.push(wall);
+    }
     box(66, 0.7, 66, cx, 14.4, cz, 'roof');
-    const lobby = new THREE.Mesh(new THREE.BoxGeometry(48, 7, 48), this.mats.displayGlass);
-    lobby.position.set(cx, 7, cz);
-    this.group.add(lobby);
-    box(24, 0.5, 8, cx, 6.4, cz + 34, 'metalDark');
-    box(0.4, 6, 0.4, cx - 10, 3, cz + 37, 'metalMid');
-    box(0.4, 6, 0.4, cx + 10, 3, cz + 37, 'metalMid');
+    box(66, 0.5, 8, cx, 6.4, cz + 34, 'metalDark');
+    box(0.4, 6, 0.4, cx - 30, 3, cz + 37, 'metalMid');
+    box(0.4, 6, 0.4, cx + 30, 3, cz + 37, 'metalMid');
 
     box(38, 120, 38, cx, 74, cz, 'glass');
     box(30, 60, 30, cx, 164, cz, 'glass');
@@ -3613,6 +3855,20 @@ export class World {
       box(w, 0.5, 0.5, cx, y, cz - w / 2, 'neonCyan');
     }
 
+    this._buildTowerInterior();
+
+    for (let i = 0; i < APEX_TOWER_DOORS.length; i++) {
+      const definition = APEX_TOWER_DOORS[i];
+      const state = this.apexTower.doors[i];
+      this._buildTowerDoor(definition, state, doorZ);
+      this._makeSign(
+        String(definition.number),
+        definition.number === 1 ? 'LOBBY ENTRY' : 'TOWER DOOR',
+        '#25e0ff', definition.x, definition.height + 1.5, doorZ + 0.12, 0, 3.6, 1.4,
+      );
+    }
+    this._buildTowerDoorMechanisms();
+
     this._makeSign('APEX TOWER', 'OBSERVATION DECK · LEVEL 60', '#25e0ff', cx, 10.4, cz + 32.6, 0, 46, 7.2);
     this._flushBatches(b);
 
@@ -3621,8 +3877,175 @@ export class World {
     this.group.add(towerLight);
     this.landmarkLights.push({ light: towerLight, base: 28 });
 
-    this.colliders.push({ minX: cx - 32, maxX: cx + 32, minZ: cz - 32, maxZ: cz + 32, tag: 'tower' });
     this._mapFootprint(cx, cz, 64, 64, 14, 'modern');
+  }
+
+  _buildTowerDoor(definition, state, doorZ) {
+    const width = definition.width;
+    const height = definition.height;
+    const panelHeight = height - 0.4;
+    const panelZ = -APEX_TOWER.panelDepth / 2 - 0.05;
+    const root = new THREE.Group();
+    root.position.set(definition.x, 0, doorZ);
+    root.userData.dynamic = true;
+    this.group.add(root);
+
+    const panel = new THREE.Group();
+    panel.position.y = state.openAmt * APEX_TOWER.panelTravel;
+    panel.userData.dynamic = true;
+    root.add(panel);
+
+    const fixed = new Map();
+    const moving = new Map();
+    const addFixed = (key, geo, cast = true, receive = true) => this._addBatch(fixed, key, geo, cast, receive);
+    const addMoving = (key, geo, cast = true, receive = true) => this._addBatch(moving, key, geo, cast, receive);
+    const fixedBox = (w, h, d, x, y, z, key, ry = 0, cast = true) => {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      if (ry) geo.rotateY(ry);
+      geo.translate(x, y, z);
+      addFixed(key, geo, cast, true);
+    };
+    const movingBox = (w, h, d, x, y, z, key, cast = true) => {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      geo.translate(x, y, z);
+      addMoving(key, geo, cast, true);
+    };
+
+    fixedBox(width + 0.8, 0.18, 1.05, 0, 0.09, 0.12, 'metalDark');
+    fixedBox(0.14, 0.07, 1.2, -width / 2 + 0.35, 0.2, 0.12, 'metalMid', 0, false);
+    fixedBox(0.14, 0.07, 1.2, width / 2 - 0.35, 0.2, 0.12, 'metalMid', 0, false);
+    fixedBox(APEX_TOWER_DOOR_FRAME.postWidth, height + 0.45, 0.52,
+      -width / 2 - APEX_TOWER_DOOR_FRAME.postOffset, (height + 0.45) / 2, 0.02, 'metalMid');
+    fixedBox(APEX_TOWER_DOOR_FRAME.postWidth, height + 0.45, 0.52,
+      width / 2 + APEX_TOWER_DOOR_FRAME.postOffset, (height + 0.45) / 2, 0.02, 'metalMid');
+    fixedBox(APEX_TOWER_DOOR_FRAME.railWidth, height + 0.2, 0.12,
+      -width / 2 - APEX_TOWER_DOOR_FRAME.railOffset, (height + 0.2) / 2, 0.31, 'metalDark', 0, false);
+    fixedBox(APEX_TOWER_DOOR_FRAME.railWidth, height + 0.2, 0.12,
+      width / 2 + APEX_TOWER_DOOR_FRAME.railOffset, (height + 0.2) / 2, 0.31, 'metalDark', 0, false);
+    fixedBox(width + 1.05, 0.72, 0.92, 0, height + 0.26, -0.14, 'metalDark');
+    fixedBox(width + 0.84, 0.16, 0.74, 0, height + 0.68, -0.12, 'metalMid');
+    fixedBox(0.72, 0.94, 0.96, -width / 2 + 0.12, height + 0.26, -0.14, 'metalMid');
+    fixedBox(0.72, 0.94, 0.96, width / 2 - 0.12, height + 0.26, -0.14, 'metalMid');
+
+    const chevronCount = 8;
+    for (let i = 0; i < chevronCount; i++) {
+      const x = -width / 2 + 0.9 + i * ((width - 1.8) / (chevronCount - 1));
+      fixedBox(0.16, 0.025, 0.7, x - 0.13, 0.205, 0.77, 'yellow', -Math.PI / 4, false);
+      fixedBox(0.16, 0.025, 0.7, x + 0.13, 0.205, 0.77, 'yellow', Math.PI / 4, false);
+    }
+
+    movingBox(width - 0.42, panelHeight, APEX_TOWER.panelDepth, 0, panelHeight / 2 + 0.2, panelZ, 'metalDark');
+    movingBox(0.24, panelHeight, 0.4, -width / 2 + 0.22, panelHeight / 2 + 0.2, panelZ + 0.02, 'metalMid');
+    movingBox(0.24, panelHeight, 0.4, width / 2 - 0.22, panelHeight / 2 + 0.2, panelZ + 0.02, 'metalMid');
+    movingBox(width - 0.35, 0.22, 0.4, 0, 0.31, panelZ + 0.02, 'metalMid');
+    movingBox(width - 0.35, 0.22, 0.4, 0, panelHeight + 0.09, panelZ + 0.02, 'metalMid');
+
+    for (let i = 0; i < 10; i++) {
+      const y = 0.48 + i * 0.205;
+      movingBox(width - 0.62, 0.17, 0.08, 0, y, panelZ + 0.2, i % 2 ? 'metalMid' : 'metalDark', false);
+      movingBox(width - 0.58, 0.025, 0.04, 0, y - 0.095, panelZ + 0.25, 'railing', false);
+    }
+    for (let i = 0; i < 5; i++) {
+      const y = 4.28 + i * 0.3;
+      movingBox(width - 0.62, 0.25, 0.08, 0, y, panelZ + 0.2, i % 2 ? 'metalMid' : 'metalDark', false);
+      movingBox(width - 0.58, 0.025, 0.04, 0, y - 0.14, panelZ + 0.25, 'railing', false);
+    }
+
+    const glassGeo = new THREE.BoxGeometry(width - 0.72, 1.52, 0.07);
+    glassGeo.translate(0, 3.35, panelZ + 0.23);
+    addMoving('towerGlass', glassGeo, false, false);
+    for (let i = 1; i < 7; i++) {
+      movingBox(0.026, 1.48, 0.035, -width / 2 + 0.4 + i * ((width - 0.8) / 7), 3.35, panelZ + 0.28, 'metalDark', false);
+    }
+    for (let i = 1; i < 4; i++) {
+      movingBox(width - 0.76, 0.026, 0.035, 0, 2.62 + i * 0.365, panelZ + 0.28, 'metalDark', false);
+    }
+
+    const boltGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.055, 6);
+    boltGeo.rotateX(Math.PI / 2);
+    for (const sx of [-1, 1]) {
+      for (const y of [0.34, 2.42, 4.18, 5.86]) {
+        const geo = boltGeo.clone();
+        geo.translate(sx * (width / 2 - 0.22), y, panelZ + 0.25);
+        addMoving('railing', geo, false, false);
+      }
+    }
+    boltGeo.dispose();
+
+    const wheelGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.18, 10);
+    wheelGeo.rotateZ(Math.PI / 2);
+    for (const sx of [-1, 1]) {
+      const geo = wheelGeo.clone();
+      geo.translate(sx * (width / 2 - 0.42), panelHeight + 0.02, panelZ - 0.03);
+      addMoving('metalMid', geo, false, true);
+    }
+    wheelGeo.dispose();
+
+    this._flushBatches(moving, { parent: panel });
+
+    const strutAnchorY = height + 0.18;
+    const sleeveGeo = new THREE.CylinderGeometry(0.11, 0.13, 1.8, 10);
+    for (const sx of [-1, 1]) {
+      const x = sx * (width / 2 + 0.34);
+      const geo = sleeveGeo.clone();
+      geo.translate(x, strutAnchorY - 0.9, -0.62);
+      addFixed('metalDark', geo, true, true);
+      fixedBox(0.34, 0.24, 0.34, x, strutAnchorY, -0.62, 'metalMid');
+    }
+    sleeveGeo.dispose();
+
+    for (const sx of [-1, 1]) {
+      const housingGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.14, 12);
+      housingGeo.rotateX(Math.PI / 2);
+      housingGeo.translate(sx * (width / 2 - 0.48), height + 0.27, 0.38);
+      addFixed('metalDark', housingGeo, false, false);
+    }
+    this._flushBatches(fixed, { parent: root });
+
+    const collider = createTowerDoorCollider(definition.number);
+    const colliderActive = state.blocking;
+    if (colliderActive) this.colliders.push(collider);
+    this.apexTowerDoors.push({
+      panel, strutAnchorY, statusColor: -1, collider, colliderActive,
+    });
+  }
+
+  _buildTowerDoorMechanisms() {
+    const doorCount = APEX_TOWER_DOORS.length;
+    const rollers = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.34, 0.34, APEX_TOWER.doorWidth - 0.72, 14).rotateZ(Math.PI / 2),
+      this.mats.metalMid,
+      doorCount,
+    );
+    const rods = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 1, 8),
+      this.mats.railing,
+      doorCount * 2,
+    );
+    const lamps = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.095, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
+      doorCount * 2,
+    );
+    rollers.castShadow = true;
+    rollers.receiveShadow = true;
+    rods.castShadow = true;
+    for (const mesh of [rollers, rods, lamps]) {
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.userData.dynamic = true;
+      this.group.add(mesh);
+    }
+    this.apexTowerMechanisms = {
+      rollers, rods, lamps,
+      matrix: new THREE.Matrix4(),
+      position: new THREE.Vector3(),
+      scale: new THREE.Vector3(),
+      rotation: new THREE.Euler(),
+      quaternion: new THREE.Quaternion(),
+      color: new THREE.Color(),
+    };
+    this._updateTowerDoors(0);
   }
 
   _buildMall() {
@@ -4262,13 +4685,20 @@ export class World {
   }
 
   /**
-   * SKYLINE TOWER JUMP — launch off a short tower, clear a 20 m gap onto a
+   * SKYLINE TOWER JUMP — launch off a short tower, clear the gap onto a
    * wide podium, then spiral three laps to the summit of the tall tower.
    * The launch line is aligned with the first spiral flight so the landing
    * feeds straight into the climb.
+   *
+   * The launch tower sits ten metres north of where it was drawn first. That
+   * left the access ramp starting at the kerb, so the entrance line, the
+   * barrier and the gantry all stood inside the street the Midtown Mayhem
+   * circuit races down (z 224..256) — a five-metre parkour wall in the middle
+   * of a race. Moving the tower back opens a flat forecourt inside the apron
+   * for the start line and keeps the ramp's climb angle unchanged.
    */
   _buildTowerJump() {
-    const tx = 317.5, tz = 302;     // launch tower
+    const tx = 317.5, tz = 312;     // launch tower
     const bx = 334, bz = 357;       // summit tower core
     const S = 26, ROOF = 10, DECK = 10.5;
     const CORE = 22, BAND = 11, FL = 22, RISE = 4, LAPS = 3;
@@ -4295,13 +4725,16 @@ export class World {
     };
 
     // ── ground apron + approach line ───────────────────────
+    // FOOT is where the access ramp leaves the ground; the 10 m of apron in
+    // front of it is the forecourt the start line and the barrier stand in.
+    const FOOT = tz - S / 2 - 31;
     const pad = new THREE.PlaneGeometry(124, 124);
     pad.rotateX(-Math.PI / 2);
     pad.translate(320, 0.062, 320);
     add('asphalt', pad, false, true);
     for (let i = 0; i < 4; i++) {
       const dash = new THREE.BoxGeometry(1.1, 0.02, 3.2);
-      dash.translate(tx, 0.085, 241 + i * 4);
+      dash.translate(tx, 0.085, 258.5 + i * 2.2);
       add('white', dash, false, true);
     }
 
@@ -4331,25 +4764,26 @@ export class World {
     // ── access ramp (south face) ───────────────────────────
     const accAng = Math.atan2(ROOF, 31);
     const accRun = Math.hypot(31, ROOF);
-    this.ramps.push({ x: tx, z: 273.5, yaw: 0, w: 13, d: 31, h: ROOF, base: 0 });
+    const accMid = FOOT + 31 / 2;
+    this.ramps.push({ x: tx, z: accMid, yaw: 0, w: 13, d: 31, h: ROOF, base: 0 });
     const accSlab = new THREE.BoxGeometry(13, 0.6, accRun);
     accSlab.rotateX(-accAng);
-    accSlab.translate(tx, ROOF / 2 - 0.3, 273.5);
+    accSlab.translate(tx, ROOF / 2 - 0.3, accMid);
     add('concrete', accSlab, false, true);
     for (const s of [-1, 1]) {
       const par = new THREE.BoxGeometry(0.45, 1.0, accRun);
       par.rotateX(-accAng);
       par.translate(s * 6.3, 0, 0);
-      par.translate(tx, ROOF / 2 + 0.5, 273.5);
+      par.translate(tx, ROOF / 2 + 0.5, accMid);
       add('metalDark', par, true, true);
       const lip = new THREE.BoxGeometry(0.5, 0.1, accRun);
       lip.rotateX(-accAng);
       lip.translate(s * 6.3, 0, 0);
-      lip.translate(tx, ROOF / 2 + 1.05, 273.5);
+      lip.translate(tx, ROOF / 2 + 1.05, accMid);
       add('neonCyan', lip, false, false);
     }
     for (let i = 0; i < 4; i++) {
-      const z0 = 258 + i * 7.75;
+      const z0 = FOOT + i * 7.75;
       const z1 = z0 + 7.75;
       const h0 = ROOF * (i / 4), h1 = ROOF * ((i + 1) / 4);
       for (const s of [-1, 1]) {
@@ -4361,24 +4795,25 @@ export class World {
     // ── launch ramp (roof lip) ─────────────────────────────
     const lipAng = Math.atan2(3.5, 13);
     const lipRun = Math.hypot(13, 3.5);
-    this.ramps.push({ x: tx, z: 308.5, yaw: 0, w: 15, d: 13, h: 3.5, base: ROOF });
+    const lipMid = tz + 13 / 2;
+    this.ramps.push({ x: tx, z: lipMid, yaw: 0, w: 15, d: 13, h: 3.5, base: ROOF });
     const lipSlab = new THREE.BoxGeometry(15, 0.6, lipRun);
     lipSlab.rotateX(-lipAng);
-    lipSlab.translate(tx, ROOF + 3.5 / 2 - 0.3, 308.5);
+    lipSlab.translate(tx, ROOF + 3.5 / 2 - 0.3, lipMid);
     add('concrete', lipSlab, false, true);
     for (const s of [-1, 1]) {
       const par = new THREE.BoxGeometry(0.45, 1.0, lipRun);
       par.rotateX(-lipAng);
       par.translate(s * 7.3, 0, 0);
-      par.translate(tx, ROOF + 3.5 / 2 + 0.5, 308.5);
+      par.translate(tx, ROOF + 3.5 / 2 + 0.5, lipMid);
       add('metalDark', par, true, true);
       const lip = new THREE.BoxGeometry(0.5, 0.1, lipRun);
       lip.rotateX(-lipAng);
       lip.translate(s * 7.3, 0, 0);
-      lip.translate(tx, ROOF + 3.5 / 2 + 1.05, 308.5);
+      lip.translate(tx, ROOF + 3.5 / 2 + 1.05, lipMid);
       add('neonAmber', lip, false, false);
       const x = tx + s * 7.3;
-      wall(x - 0.35, x + 0.35, 302, 315, ROOF - 0.5, ROOF + 4.7);
+      wall(x - 0.35, x + 0.35, tz, tz + S / 2, ROOF - 0.5, ROOF + 4.7);
     }
 
     // ── landing podium ─────────────────────────────────────
@@ -4585,7 +5020,7 @@ export class World {
     // ── checkpoints (visual arches removed, see _buildStuntPark) ──
     const gate = () => {};
     const gateSpecs = [
-      [tx, 296, ROOF, 0, 8, ROOF],
+      [tx, tz - 6, ROOF, 0, 8, ROOF],
       // no check in the 20 m gap: its posts stood in mid-air over the void
       [tx, 355, 12, 0, 5.2, 12],
       [bx - mid, bz + mid, DECK + RISE, Math.PI / 4, 4.8, DECK + RISE],
@@ -4609,9 +5044,12 @@ export class World {
       gate(x, z, y, yaw, half, postBase);
       return { x, z, y };
     });
-    this.towerJumpStart = { x: tx, z: 252, y: 0 };
+    // The start line stands in the forecourt with its nose at the foot of the
+    // ramp, and the bar drops six metres behind it — both on the apron, so the
+    // street the Midtown Mayhem circuit runs down stays open.
+    this.towerJumpStart = { x: tx, z: FOOT - 2.5, y: 0 };
     gate(this.towerJumpStart.x, this.towerJumpStart.z, 0, 0, 9);
-    [this.jumpBarrier, this.jumpBarrierMesh] = this._parkourBarrier(tx, 246, 9);
+    [this.jumpBarrier, this.jumpBarrierMesh] = this._parkourBarrier(tx, FOOT - 8.5, 9);
 
     // ── signage + flood lights ─────────────────────────────
     const sign = (text, sub, color, x, y, z, ry, w, h) => {
@@ -4623,14 +5061,14 @@ export class World {
       mesh.rotation.y = ry;
       this.group.add(mesh);
     };
-    sign('SKYLINE JUMP', 'LAUNCH THE GAP · SEVEN SPIRAL LAPS TO THE CROWN', '#ffb020', tx, 10.5, 246, Math.PI, 34, 4.8);
+    sign('SKYLINE JUMP', 'LAUNCH THE GAP · SEVEN SPIRAL LAPS TO THE CROWN', '#ffb020', tx, 10.5, FOOT - 7, Math.PI, 34, 4.8);
     sign('UPPER SPIRAL', 'CONTINUE THE TOWER · FOUR MORE LAPS', '#25e0ff', bx - out + BAND / 2, TOP + 5.4, bz - out - 0.4, 0, 20, 3.2);
     sign('FINISH', 'TOWER CROWN', '#ffb020', bx - out2 + BAND2 / 2, TOP2 + 6.2, bz - out2 + 0.4, Math.PI, 18, 3.2);
     for (const s of [-1, 1]) {
       const post = new THREE.BoxGeometry(1.1, 10, 1.1);
-      post.translate(tx + s * 21, 5, 242);
+      post.translate(tx + s * 21, 5, FOOT - 7);
       add('metalDark', post, true, true);
-      this._parkedLight(0xffd9a3, 200, 150, 1.5, tx + s * 21, 17, 248);    }
+      this._parkedLight(0xffd9a3, 200, 150, 1.5, tx + s * 21, 17, FOOT - 3);    }
 
     this._flushBatches(b);
     this.jumpTower = { x: bx, z: bz, h: TOP2, half: out };
@@ -5428,7 +5866,7 @@ export class World {
     return best;
   }
 
-  collideCircle(pos, radius, vel = null, atY, ignoreTag) {
+  collideCircle(pos, radius, vel = null, atY, ignoreTag, bodyHeight = 1.5) {
     let impact = 0;
     // Colliders are filed in every cell they touch, so a wide box appears twice.
     // A stamp per pass replaces the Set that used to be allocated for every
@@ -5465,15 +5903,22 @@ export class World {
             const rx = pos.x - c.cx, rz = pos.z - c.cz;
             const lx = rx * co - rz * si;
             const lz = rx * si + rz * co;
+            let highZ = c.hz;
+            if (c.rampRise !== undefined) {
+              const height = c.rampRise * clamp((lz + c.hz) / (2 * c.hz), 0, 1);
+              if (iy >= height - 0.05) continue;
+              // Only the low-clearance underside blocks; cars on top still follow the ramp.
+              highZ = Math.min(c.hz, (iy + bodyHeight - 0.6 + c.slabThickness) / c.rampRise * (2 * c.hz) - c.hz);
+            }
             const qx = clamp(lx, -c.hx, c.hx);
-            const qz = clamp(lz, -c.hz, c.hz);
+            const qz = clamp(lz, -c.hz, highZ);
             const ex = lx - qx, ez = lz - qz;
             const d2 = ex * ex + ez * ez;
             if (d2 > radius * radius) continue;
             let nlx, nlz;
             if (d2 < 0.000001) {
               const dl = lx + c.hx, dr = c.hx - lx;
-              const du = lz + c.hz, dd = c.hz - lz;
+              const du = lz + c.hz, dd = highZ - lz;
               const m = Math.min(dl, dr, du, dd);
               if (m === dl) { nlx = -1; nlz = 0; }
               else if (m === dr) { nlx = 1; nlz = 0; }
@@ -5789,8 +6234,9 @@ export class World {
   }
 
   _addLandmarkEntrances() {
+    // APEX Tower's four numbered sliding doors are built with its tower so the
+    // panels, labels, wall openings, and colliders share one definition.
     // yaw puts the kit facing out of the wall (local +Z is the door normal)
-    this._addEntrance(160, 32.2, 0, 4.4, 4.2);                 // APEX TOWER lobby
     this._addEntrance(435.8, 160, -Math.PI / 2, 5.2, 4.4);     // GALERIA west entrance
     this._addEntrance(-480, -509.8, 0, 4.6, 3.8);              // bus terminal concourse
     // Each big field opens onto its own street, so the check-in doors come from
@@ -6075,9 +6521,7 @@ export class World {
       const P = PLANE_SLOT_SEC;
       for (const p of f.jets) {
         const g = p.group;
-        // A jet whose slot has moved on is a jet that has just come back off the
-        // step, so its walk and its roll both start over from the stand.
-        if (p.slot !== p.due) { p.slot = p.due; p.taxi = 0; p.rollAt = null; }
+        p.taxi = clamp(clock - p.due - P - f.outTail, 0, f.taxiSec);
         p.onStrip = false;
         if (!focus || Math.hypot(focus.x - p.stand.x, focus.z - p.stand.z) > 1500) {
           g.visible = false;
@@ -6092,7 +6536,6 @@ export class World {
           // a quarter. That wait is the whole point of the pair — the take-off
           // section is occupied by something the moment a jet leaves it.
           if (u < P + f.outTail) { this._parkPlane(p); continue; }
-          p.taxi = Math.min(f.taxiSec, p.taxi + dt);
           // The last leg crosses the strip, so it only runs when the strip is free.
           const tt = busy ? Math.min(p.taxi, f.holdShortSec) : p.taxi;
           this._walkLegs(p, tt);
@@ -6101,7 +6544,9 @@ export class World {
         }
         if (p.rollAt == null) {
           if (busy) { this._walkLegs(p, p.taxi); continue; }
-          p.rollAt = clock;
+          // Anchored to the timetable, not the moment the camera came back: a
+          // driver returning mid-slot sees the roll where the schedule says it is.
+          p.rollAt = p.due;
         }
         // Committed. The roll runs the whole strip before rotating, which is what
         // the 200 m of paint is for.
@@ -6148,16 +6593,10 @@ export class World {
       const base = f.depPhase + i * P;
       f.jets[i].due = base + T * Math.floor((clock - base) / T);
     }
-    const n = Math.floor((clock - f.depPhase) / P);
-    f.depSlot = n;
-    f.depWake = f.depWakeSlot === n ? f.depWakeAt : null;
-    if (f.depWakeSlot !== n) { f.depWakeSlot = n; f.depWakeAt = clock; }
-    const m = Math.floor((clock - f.landPhase) / P);
-    f.landSlot = m;
-    f.landAt = f.landPhase + (m + 1) * P;
-    f.landLocal = clock - (f.landAt - 18);
-    f.landWake = f.landWakeSlot === m ? f.landWakeAt : null;
-    if (f.landWakeSlot !== m) { f.landWakeSlot = m; f.landWakeAt = clock; }
+    f.depSlot = Math.floor((clock - f.depPhase) / P);
+    f.landSlot = Math.floor((clock - f.landPhase + 18) / P);
+    f.landAt = f.landPhase + f.landSlot * P;
+    f.landLocal = clock - f.landAt + 18;
   }
 
   _parkPlane(p) {
@@ -6204,7 +6643,7 @@ export class World {
       const b = f.board;
       if (!b) continue;
       const rows = this._flightRows(f, clock);
-      const key = rows.map((r) => r.time + r.status).join('|');
+      const key = this._flightClock(clock) + '|' + rows.map((r) => r.time + r.place + r.status).join('|');
       if (key === b.key) continue;
       b.key = key;
       this._drawFlightBoard(f, b, rows);
@@ -6224,7 +6663,7 @@ export class World {
     for (let j = 0; j < 4; j++) {
       const n = depBase + j;
       const at = f.depPhase + n * P;
-      const gone = f.depWake != null && n < f.depWake;
+      const gone = clock - at >= 31;
       out.push({
         side: 0, n,
         time: this._flightClock(at),
@@ -6236,7 +6675,7 @@ export class World {
     for (let j = 0; j < 4; j++) {
       const n = landBase + j;
       const at = f.landPhase + n * P;
-      const done = f.landWake != null && n < f.landWake;
+      const done = clock - at >= 48;
       out.push({
         side: 1, n,
         time: this._flightClock(at),
@@ -6266,6 +6705,10 @@ export class World {
     const { canvas, ctx } = createCanvas(2048, 1024);
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
+    // Same reasoning as the bus board: a once-a-second repaint must not rebuild
+    // a mip pyramid on every upload.
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
     tex.anisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
     const face = new THREE.Mesh(
       new THREE.PlaneGeometry(21, 10.5),
@@ -6275,8 +6718,10 @@ export class World {
     face.rotation.y = -yaw;
     this.group.add(face);
     // The casing sits half a metre back into the facade, on the field's own -z.
+    // 0.38 keeps its front face 8 cm behind the screen plane; at 0.3 the two
+    // were coplanar and z-fought into a flickering checkerboard.
     const back = new THREE.Mesh(new THREE.BoxGeometry(22.4, 11.6, 0.6), this.mats.metalDark);
-    back.position.set(at.x + Math.sin(yaw) * 0.3, 6.4, at.z - Math.cos(yaw) * 0.3);
+    back.position.set(at.x + Math.sin(yaw) * 0.38, 6.4, at.z - Math.cos(yaw) * 0.38);
     back.rotation.y = -yaw;
     back.castShadow = true;
     this.group.add(back);
@@ -6345,7 +6790,7 @@ export class World {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#ffb020';
     ctx.font = '700 34px Bahnschrift, "Segoe UI", sans-serif';
-    ctx.fillText(`${f.name.toUpperCase()}  ·  FLIGHTS`, 22, 33);
+    ctx.fillText(`${f.name.toUpperCase()}  ·  FLIGHTS`, 22, 33, 800);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#7cd6ff';
     ctx.font = '600 30px Bahnschrift, "Segoe UI", sans-serif';
@@ -6444,6 +6889,74 @@ export class World {
     g.rotation.set(0, lerp(a.yaw, b.yaw, u), 0);
   }
 
+  setTowerEntryOpen(open, immediate = false) {
+    this.apexTower.setEntryOpen(open, immediate);
+    if (immediate && open) {
+      this._towerDoorsReady = false;
+      this._updateTowerDoors(0);
+    }
+  }
+
+  // Four indexed panels, no per-frame allocations. The shared controller owns
+  // the eased amounts; the collision hash changes only at the blocking threshold.
+  _updateTowerDoors(dt) {
+    const changed = this.apexTower.update(dt);
+    if (!changed && this._towerDoorsReady) return;
+    this._towerDoorsReady = true;
+    const mechanisms = this.apexTowerMechanisms;
+    for (let i = 0; i < this.apexTowerDoors.length; i++) {
+      const definition = APEX_TOWER_DOORS[i];
+      const state = this.apexTower.doors[i];
+      const runtime = this.apexTowerDoors[i];
+      runtime.panel.position.y = state.openAmt * APEX_TOWER.panelTravel;
+
+      mechanisms.rotation.set(-state.openAmt * Math.PI * 6, 0, 0);
+      mechanisms.quaternion.setFromEuler(mechanisms.rotation);
+      mechanisms.position.set(definition.x, definition.height + 0.24, definition.z - 0.34);
+      mechanisms.scale.set(1, 1, 1);
+      mechanisms.matrix.compose(mechanisms.position, mechanisms.quaternion, mechanisms.scale);
+      mechanisms.rollers.setMatrixAt(i, mechanisms.matrix);
+
+      const panelBottom = 0.25 + runtime.panel.position.y;
+      const length = Math.max(0.12, runtime.strutAnchorY - panelBottom);
+      mechanisms.quaternion.identity();
+      mechanisms.scale.set(1, length, 1);
+      for (let j = 0; j < 2; j++) {
+        const side = j === 0 ? -1 : 1;
+        mechanisms.position.set(
+          definition.x + side * (definition.width / 2 + 0.34),
+          panelBottom + length / 2,
+          definition.z - 0.62,
+        );
+        mechanisms.matrix.compose(mechanisms.position, mechanisms.quaternion, mechanisms.scale);
+        mechanisms.rods.setMatrixAt(i * 2 + j, mechanisms.matrix);
+      }
+
+      const statusColor = state.openAmt > 0.95 ? 0x25e0ff : state.openAmt < 0.05 ? 0xff334f : 0xffb020;
+      if (statusColor !== runtime.statusColor) {
+        mechanisms.color.setHex(statusColor).multiplyScalar(2.2);
+        for (let j = 0; j < 2; j++) {
+          const side = j === 0 ? -1 : 1;
+          mechanisms.position.set(
+            definition.x + side * (definition.width / 2 - 0.48),
+            definition.height + 0.27,
+            definition.z + 0.48,
+          );
+          mechanisms.scale.set(1, 1, 1);
+          mechanisms.matrix.compose(mechanisms.position, mechanisms.quaternion, mechanisms.scale);
+          mechanisms.lamps.setMatrixAt(i * 2 + j, mechanisms.matrix);
+          mechanisms.lamps.setColorAt(i * 2 + j, mechanisms.color);
+        }
+        mechanisms.lamps.instanceColor.needsUpdate = true;
+        runtime.statusColor = statusColor;
+      }
+      syncTowerDoorCollider(this, state, runtime);
+    }
+    mechanisms.rollers.instanceMatrix.needsUpdate = true;
+    mechanisms.rods.instanceMatrix.needsUpdate = true;
+    mechanisms.lamps.instanceMatrix.needsUpdate = true;
+  }
+
   // Gate leaves slide along the fence line; the collider only comes back once
   // they are mostly shut, so a car mid-crossing is never trapped by them.
   _updateAirfieldGates(dt) {
@@ -6484,12 +6997,17 @@ export class World {
     for (const e of this.snowMats) e.mat.color.copy(e.base).lerp(this._snowCol, t);
   }
 
-  update(dt, focus, sky) {
-    this._time += dt;
-    this._updateSignals(dt);
-    this._updatePlanes(dt, focus);
-    this._updateFlightBoards();
+  updateSimulation(dt) {
+    this._updateTowerDoors(dt);
     this._updateAirfieldGates(dt);
+  }
+
+  update(dt, focus, sky, visualDt = dt) {
+    this.updateSimulation(dt);
+    this._time += visualDt;
+    this._updateSignals(visualDt);
+    this._updatePlanes(visualDt, focus);
+    this._updateFlightBoards();
     const night = sky.night;
     this.night = night;
 
@@ -6521,7 +7039,7 @@ export class World {
     this.mats.asphalt.roughness = 0.94 - night * 0.2;
     this.mats.asphalt.metalness = 0.02 + night * 0.14;
     this.mats.concrete.roughness = 0.9 - night * 0.08;
-    this._fillGlowPool(night, focus);
+    this._fillGlowPool(night, focus, visualDt);
 
     this.waterMat.uniforms.time.value = this._time;
     this.waterMat.uniforms.night.value = night;
@@ -6529,9 +7047,9 @@ export class World {
     this.waterMat.uniforms.sunColor.value.copy(sky.uniforms.sunColor.value);
     this.waterMat.uniforms.horizon.value.copy(sky.uniforms.horizonColor.value);
 
-    this.dealerTurntable.rotation.y += dt * 0.22;
+    this.dealerTurntable.rotation.y += visualDt * 0.22;
 
-    this._lampTimer -= dt;
+    this._lampTimer -= visualDt;
     if (this._lampTimer <= 0) {
       this._lampTimer = 0.35;
       if (night > 0.2 && focus) {
@@ -6587,11 +7105,11 @@ export class World {
   }
 
   // Landmark fixtures no longer switch on at dusk. Their own lights stay parked
-  // out of the render list for the whole session and four pooled glow lights —
-  // a constant count, so no shader rebuild — stand in for the nearest ones.
-  _fillGlowPool(night, focus) {
+  // out of the render list for the whole session and the pooled glow lights — a
+  // constant count, so no shader rebuild — stand in for the nearest ones.
+  _fillGlowPool(night, focus, dt = 1 / 60) {
     const pool = this.glowLights;
-    if (!pool) return;
+    if (!pool || !pool.length) return;
     const spots = this.landmarkLights;
     if (this._parkedCount !== spots.length) {
       for (let i = 0; i < spots.length; i++) {
@@ -6600,43 +7118,64 @@ export class World {
       }
       this._parkedCount = spots.length;
       this._glowNear = null;
+      this._glowTimer = 0;
     }
     const on = clamp(night * 1.15, 0, 1);
     const n = pool.length;
-    if (!focus || on <= 0.02) {
-      for (let i = 0; i < n; i++) pool[i].intensity = 0;
-      return;
-    }
     let near = this._glowNear;
     if (!near || near.length !== n) {
       near = this._glowNear = [];
-      for (let i = 0; i < n; i++) near.push({ d2: Infinity, e: null });
+      for (let i = 0; i < n; i++) near.push({ d2: Infinity, e: null, base: 0 });
+      this._glowTimer = 0;
     }
-    for (let i = 0; i < n; i++) { near[i].d2 = Infinity; near[i].e = null; }
-    for (let i = 0; i < spots.length; i++) {
-      const e = spots[i];
-      const p = e.light.position;
-      const dx = p.x - focus.x;
-      const dz = p.z - focus.z;
-      const dy = p.y - 8;
-      const d2 = dx * dx + dz * dz + dy * dy;
-      if (d2 > 25600 || d2 >= near[n - 1].d2) continue;
-      let k = n - 1;
-      while (k > 0 && near[k - 1].d2 > d2) k--;
-      for (let j = n - 1; j > k; j--) { near[j].d2 = near[j - 1].d2; near[j].e = near[j - 1].e; }
-      near[k].d2 = d2;
-      near[k].e = e;
+
+    // Selection is a city-wide scan, not a per-frame task. Ten hertz keeps a
+    // moving driver's nearest fixtures fresh; low quality and adaptive relief
+    // spend that CPU work less often before any render-scale reduction is needed.
+    const step = Number.isFinite(dt) ? Math.max(0, dt) : 1 / 60;
+    this._glowTimer -= step;
+    if (!focus || on <= 0.02) {
+      for (let i = 0; i < n; i++) near[i].base = 0;
+    } else if (this._glowTimer <= 0) {
+      const relief = clamp(Math.round(Number(this.performanceRelief) || 0), 0, 4);
+      this._glowTimer = (this.quality === 'low' ? 0.2 : 0.1) * (1 + relief * 0.5);
+      for (let i = 0; i < n; i++) { near[i].d2 = Infinity; near[i].e = null; near[i].base = 0; }
+      for (let i = 0; i < spots.length; i++) {
+        const e = spots[i];
+        const p = e.light.position;
+        const dx = p.x - focus.x;
+        const dz = p.z - focus.z;
+        const dy = p.y - 8;
+        const d2 = dx * dx + dz * dz + dy * dy;
+        if (d2 > 25600 || d2 >= near[n - 1].d2) continue;
+        let k = n - 1;
+        while (k > 0 && near[k - 1].d2 > d2) k--;
+        for (let j = n - 1; j > k; j--) {
+          near[j].d2 = near[j - 1].d2;
+          near[j].e = near[j - 1].e;
+          near[j].base = near[j - 1].base;
+        }
+        near[k].d2 = d2;
+        near[k].e = e;
+        near[k].base = e.base;
+      }
     }
+
+    // Ease the visible hand-off between fixtures and the dusk fade. The target
+    // changes at the selection cadence, but every visible property settles each
+    // frame without allocating or changing the number of lights in the shader.
+    const blend = 1 - Math.exp(-8 * step);
     for (let i = 0; i < n; i++) {
       const l = pool[i];
       const hit = near[i].e;
-      if (!hit) { l.intensity = 0; continue; }
-      const src = hit.light;
-      l.color.copy(src.color);
-      l.distance = src.distance;
-      l.decay = src.decay;
-      l.position.copy(src.position);
-      l.intensity = hit.base * on;
+      if (hit) {
+        const src = hit.light;
+        l.color.lerp(src.color, blend);
+        l.distance = lerp(l.distance, src.distance, blend);
+        l.decay = lerp(l.decay, src.decay, blend);
+        l.position.lerp(src.position, blend);
+      }
+      l.intensity = lerp(l.intensity, near[i].base * on, blend);
     }
   }
 }

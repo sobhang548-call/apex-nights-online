@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { CAR_BY_ID, GARAGE } from '../data.js';
+import { CAR_BY_ID, GARAGE, RIMS, FINISHES, ownedStyle, purchasedCosmetics } from '../data.js';
 import { formatTime, POINT_SCALE, clamp } from '../util.js';
 import { drawSplitMap } from '../ui/hud.js';
 import { ChaseCamera } from './camera.js';
 import { obbNormal } from './traffic.js';
+import { SplitParkourCoordinator } from './splitParkour.js';
 
 // Grid slots behind player 1: [side, back] in metres.
 const SPAWN = [
@@ -27,6 +28,7 @@ export class LocalMulti {
     this.anchor = null;
     this.prevPlayer = null;
     this.savedPose = null;
+    this.splitParkour = new SplitParkourCoordinator(game);
     this.overlay = document.getElementById('splitHud');
     this.resultsEl = document.getElementById('splitResults');
     this._size = '';
@@ -46,7 +48,11 @@ export class LocalMulti {
       this.savedPose = { x: g.player.pos.x, z: g.player.pos.z, yaw: g.player.yaw };
     }
     const def = CAR_BY_ID[entry.carId] || g.player.def;
-    const paint = entry.paint || def.color;
+    // A session car wears the cosmetics that car has in the career save. The
+    // garage in the city is a wardrobe, not a shop: what single player never
+    // bought, split screen cannot put on a body.
+    const cos = purchasedCosmetics(g.save, def.id, entry.paint || def.color);
+    const paint = cos.paint;
     const host = i === 0;
     const pose = this.slotPose(i);
 
@@ -54,9 +60,10 @@ export class LocalMulti {
       // Player 1 drives a session car so they get the body and paint they
       // picked; the career car is parked and restored when the lobby closes.
       this.prevPlayer = g.player;
+      this.prevManual = g.player.manual;
       this.prevPlayer.root.removeFromParent();
     }
-    const vehicle = new g.VehicleClass(g.scene, def, {}, { paint, finish: 'gloss' }, {
+    const vehicle = new g.VehicleClass(g.scene, def, {}, cos, {
       // Every lobby car is player-driven so it drifts and takes prop damage
       // exactly like P1.
       isPlayer: true,
@@ -98,6 +105,8 @@ export class LocalMulti {
       device: entry.device || (entry.padIndex == null ? 'keyboard' : 'pad'),
       carId: def.id,
       paint,
+      cos,
+      garage: false,
     });
     if (host) g.player = vehicle;
     if (entry.padIndex != null) g.input.claimPad(entry.padIndex, i);
@@ -123,6 +132,8 @@ export class LocalMulti {
     const g = this.game;
     const p = this.players[i];
     if (!p || i === 0) return false;
+    // Slots below the one leaving all move up, and a panel is keyed by slot.
+    g.splitGarage?.closeAll();
     g.scene.remove(p.vehicle.root);
     if (p.vehicle.dispose) p.vehicle.dispose();
     this.players.splice(i, 1);
@@ -143,19 +154,23 @@ export class LocalMulti {
     const p = this.players[i];
     if (!p) return;
     p.paint = hex;
+    // Kept in step with the worn cosmetics, or the first rebuild in the city
+    // garage would quietly put the lobby's old colour back on the car.
+    if (p.cos) p.cos.paint = hex;
     const mat = p.vehicle.visual.materials.paint;
     if (mat) mat.color.set(hex);
   }
 
-  // A different body is a different model, so rebuild it exactly where it stands.
-  setCar(i, carId) {
+  // A different body or a different part is a different model, so rebuild it
+  // exactly where it stands. Damage and fuel travel with the driver: nothing
+  // in the garage is a way to heal a battered car for free, and nothing in it
+  // is a way to fill an empty tank either.
+  _rebuild(i, def, cos) {
     const g = this.game;
     const p = this.players[i];
-    const def = CAR_BY_ID[carId];
-    if (!p || !def || p.carId === def.id) return;
     const host = i === 0;
     const old = p.vehicle;
-    const vehicle = new g.VehicleClass(g.scene, def, {}, { paint: p.paint, finish: 'gloss' }, {
+    const vehicle = new g.VehicleClass(g.scene, def, {}, cos, {
       isPlayer: true,
       effects: g.effects,
       audio: g.audio.forVoice(i),
@@ -164,18 +179,82 @@ export class LocalMulti {
       x: old.pos.x,
       z: old.pos.z,
       yaw: old.yaw,
-      fuel: host ? 100 : undefined,
+      fuel: host ? old.fuel : undefined,
     });
     vehicle.manual = true;
     vehicle.setNight(g.sky.night);
+    vehicle.damage = old.damage;
     g.warmShaders(vehicle.root);
     old.root.removeFromParent();
     if (old.dispose) old.dispose();
     p.vehicle = vehicle;
-    p.carId = def.id;
     p.cam.snap(vehicle);
     g.audio.ensureVoices(this.players.length);
     if (host) g.player = vehicle;
+    return vehicle;
+  }
+
+  setCar(i, carId) {
+    const def = CAR_BY_ID[carId];
+    const p = this.players[i];
+    if (!p || !def || p.carId === def.id) return;
+    p.cos = purchasedCosmetics(this.game.save, def.id, p.paint);
+    this._rebuild(i, def, p.cos);
+    p.carId = def.id;
+  }
+
+  // What the split garage may offer this driver: the career purchase list for
+  // the body they are standing on, with the part they are wearing included.
+  styleChoices(i) {
+    const p = this.players[i];
+    if (!p) return null;
+    return { cos: p.cos, carId: p.carId, owned: ownedStyle(this.game.save, p.carId) };
+  }
+
+  // patch = { paint?, rimStyle?, spoiler?, neon? } — only values the driver
+  // picked out of styleChoices(), checked again here so a stray call cannot
+  // fit a part the career save never bought.
+  setStyle(i, patch) {
+    const p = this.players[i];
+    if (!p) return false;
+    const owned = ownedStyle(this.game.save, p.carId);
+    const next = { ...p.cos };
+    let changed = false;
+    const take = (key, list, value) => {
+      if (value === undefined || value === next[key] || !list.includes(value)) return;
+      next[key] = value;
+      changed = true;
+    };
+    take('paint', owned.paints, patch.paint);
+    // A finish is not a purchase: single player gives all three away with the
+    // body, so the split counter offers the same three and checks only that the
+    // value is one of them.
+    if (patch.finish !== undefined && next.finish !== patch.finish
+      && FINISHES.some((f) => f.id === patch.finish)) {
+      next.finish = patch.finish;
+      changed = true;
+    }
+    if (patch.rimStyle !== undefined && next.rimStyle !== patch.rimStyle && owned.rims.includes(patch.rimStyle)) {
+      const rim = RIMS.find((r) => r.id === patch.rimStyle);
+      next.rimStyle = rim.id;
+      next.rimColor = rim.color;
+      changed = true;
+    }
+    take('spoiler', owned.spoilers, patch.spoiler);
+    take('neon', owned.neons, patch.neon);
+    if (!changed) return false;
+    p.cos = next;
+    p.paint = next.paint;
+    this._rebuild(i, CAR_BY_ID[p.carId], next);
+    return true;
+  }
+
+  // Free, exactly as in single player. Repairs the body, not the tank.
+  repair(i) {
+    const p = this.players[i];
+    if (!p || (p.vehicle.damage || 0) <= 0.1) return false;
+    p.vehicle.repair();
+    return true;
   }
 
   // The pad bound to a driver slot, looked up by the pad's own index so
@@ -191,6 +270,10 @@ export class LocalMulti {
 
   stop() {
     const g = this.game;
+    // A panel is a child of the cell it was drawn in, and the cells are about
+    // to be torn down, so the counters have to close first.
+    g.splitGarage?.closeAll();
+    this.splitParkour?.stop();
     g.clearParkourRuns();
     g.input.releasePads();
     g.audio.releaseVoices(1);
@@ -212,10 +295,11 @@ export class LocalMulti {
       prev.y = g.world.groundHeightAt ? g.world.groundHeightAt(pose.x, pose.z, 0) : 0;
       prev._groundY = prev.y;
       prev._syncTransform();
-      prev.manual = prev.isPlayer;
+      prev.manual = this.prevManual;
       g.player = prev;
       g.camera.snap(prev);
       this.prevPlayer = null;
+      this.prevManual = null;
     }
     this.players = [];
     this.cells = [];
@@ -227,7 +311,6 @@ export class LocalMulti {
       this.overlay.innerHTML = '';
     }
     this.hideSplitResults();
-    g.player.manual = g.player.isPlayer;
   }
 
   // Cached so the per-frame traffic and physics hand-off allocates nothing.
@@ -249,6 +332,15 @@ export class LocalMulti {
   controlsFor(i) {
     const g = this.game;
     if (g.voteOpen) return ZERO_CTRL;
+    const parkour = this.splitParkour;
+    if (parkour?.active) {
+      return parkour.controlsAllowed(i) ? this.rawControls(i) : ZERO_CTRL;
+    }
+    // A driver inside the garage bay is standing at the counter, not driving.
+    // Their pad still moves the cursor through the parts list, so the car has
+    // to hold still underneath it.
+    const p = this.players[i];
+    if (p && p.garage) return ZERO_CTRL;
     const rm = g.raceManager;
     if (rm && rm.split && rm.active) {
       if (rm.phase !== 'racing') return ZERO_CTRL;
@@ -261,14 +353,15 @@ export class LocalMulti {
   rawControls(i) {
     const g = this.game;
     if (i === 0) {
+      const shiftPulse = g.input.consumeShift();
       const kb = {
         throttle: g.input.throttle,
         brake: g.input.brake,
         steer: g.input.steer,
         handbrake: g.input.handbrake,
         boost: g.input.boost,
-        shiftUp: g.input.shiftUp,
-        shiftDown: g.input.shiftDown,
+        shiftUp: shiftPulse.up,
+        shiftDown: shiftPulse.down,
       };
       const slot = this.padSlotFor(0);
       if (!slot) return kb;
@@ -300,7 +393,9 @@ export class LocalMulti {
     for (let i = 0; i < this.players.length; i++) {
       const p = this.players[i];
       p.vehicle.setNight(g.sky.night);
-      const hit = p.vehicle.update(dt, this.controlsFor(i), g.world);
+      const parkour = this.splitParkour;
+      const simulate = !parkour?.active || parkour.simulates(i);
+      const hit = simulate ? p.vehicle.update(dt, this.controlsFor(i), g.world) : null;
       if (i === 0) {
         // The host view is the reference: mouse orbit and impact trauma are both
         // off, or P1 gets a shaking screen the other drivers do not.
@@ -328,6 +423,9 @@ export class LocalMulti {
   // Rigid-body car-to-car contact: separate the bodies, trade a normal
   // impulse and charge both drivers damage based on closing speed.
   _collideCars(dt) {
+    // Staged and finished cars are immutable during sequential parkour. With at
+    // most one eligible body there is no local car-car pair to solve.
+    if (this.splitParkour?.active) return;
     const ps = this.players;
     for (const p of ps) p.vehicle._carHitCd = Math.max(0, (p.vehicle._carHitCd || 0) - dt);
     for (let i = 0; i < ps.length; i++) {
@@ -579,7 +677,8 @@ export class LocalMulti {
     if (raceState && raceState.rivals) {
       for (const r of raceState.rivals) peers.push({ pos: r.pos, color: '#ffb020', r: 3.2 });
     }
-    const run = g.parkourFor(i);
+    const splitRun = this.splitParkour?.hudFor(i) || null;
+    const run = splitRun || g.parkourFor(i);
     // The chip is a pure function of where every car is and which way the host
     // points, so a stopped crew was repainting identical streets twenty times a
     // second. Anything that animates on the map — a running race route, a live
@@ -594,7 +693,7 @@ export class LocalMulti {
       raceState, peers, SLOT_COLORS[i % SLOT_COLORS.length], {
         big: true,
         t: g.time,
-        target: run ? run.course.gates[run.gate] : null,
+        target: splitRun ? splitRun.target : run ? run.course.gates[run.gate] : null,
       });
   }
 
@@ -634,11 +733,34 @@ export class LocalMulti {
 
     const rm = this.game.raceManager;
     const info = rm && rm.splitInfo ? rm.splitInfo(i) : null;
-    const run = this.game.parkourFor(i);
+    const splitRun = this.splitParkour?.hudFor(i) || null;
+    const run = splitRun || this.game.parkourFor(i);
     let html = '';
     let finish = false;
     let starting = false;
-    if (run) {
+    if (splitRun) {
+      const { course, attempt } = splitRun;
+      if (splitRun.phase === 'countdown') {
+        starting = true;
+        html = `<b class="count">${splitRun.count}</b><span class="split-pos">${course.name}</span>`;
+      } else if (splitRun.phase === 'running') {
+        if (splitRun.active && splitRun.go) {
+          starting = true;
+          html = `<b class="count go">GO</b><span class="split-pos">${course.name}</span>`;
+        } else {
+          html = splitRun.active
+            ? `<b>${(splitRun.remainingMs / 1000).toFixed(1)} S</b><span class="split-pos">GATE ${splitRun.checkpoint + 1}/${splitRun.totalGates}</span>`
+            : `<b>WAITING · P${splitRun.number}</b><span class="split-pos">TURN ${splitRun.number}/${this.players.length}</span>`;
+        }
+      } else if (attempt.status === 'finished') {
+        finish = true;
+        html = `<b>FINISHED · ${formatTime(attempt.timeMs / 1000)}</b><span class="split-pos">P${splitRun.number}</span>`;
+      } else if (attempt.status === 'dnf') {
+        html = `<b>DNF · ${String(attempt.reason || 'FORFEIT').toUpperCase()}</b><span class="split-pos">GATE ${splitRun.checkpoint}/${splitRun.totalGates}</span>`;
+      } else {
+        html = `<b>WAITING · P${splitRun.number}</b><span class="split-pos">SEQUENTIAL PARKOUR</span>`;
+      }
+    } else if (run) {
       const name = run.course.name;
       if (run.phase === 'count') {
         starting = true;
@@ -686,22 +808,51 @@ export class LocalMulti {
   }
 
   // ── results ───────────────────────────────────────────────
-  showSplitResults({ race, results }) {
+  showSplitResults({ race, results, parkour }) {
     const el = this.resultsEl;
     if (!el) return;
     const kicker = document.getElementById('splitResultKicker');
     const name = document.getElementById('splitResultName');
     const rows = document.getElementById('splitResultRows');
-    if (kicker) kicker.textContent = `${results.filter((r) => r.finished).length}/${results.length} DRIVERS · RACE COMPLETE`;
-    if (name) name.textContent = race ? race.name : 'MULTIPLAYER RACE';
-    if (rows) {
-      rows.innerHTML = results.map((r) => `
-        <div class="split-result-row ${r.position === 1 ? 'win' : ''} p${r.position}">
-          <span class="sr-pos">${r.position}</span>
-          <span class="sr-name">${r.name}</span>
-          <span class="sr-lap">${r.finished ? `LAP ${r.laps}/${r.laps}` : `LAP ${r.lap}/${r.laps} · DID NOT FINISH`}</span>
-          <span class="sr-time">${formatTime(r.time)}</span>
-        </div>`).join('');
+    const rematch = document.getElementById('btnSplitRematch');
+    const vote = document.getElementById('btnSplitVote');
+    const free = document.getElementById('btnSplitFree');
+    if (parkour) {
+      const finished = results.filter((r) => r.status === 'finished').length;
+      const winner = parkour.winner;
+      if (kicker) kicker.textContent = winner
+        ? `P${winner.number} · ${winner.name} WINS · ${formatTime(winner.time)} · ${finished}/${results.length} FINISHED`
+        : `NO FINISHER · ALL DNF · ${finished}/${results.length} FINISHED`;
+      if (name) name.textContent = parkour.course.name;
+      if (rows) {
+        rows.innerHTML = results.map((r) => `
+          <div class="split-result-row ${r.position === 1 && r.status === 'finished' ? 'win' : ''} p${r.number}">
+            <span class="sr-pos">${r.position}</span>
+            <span class="sr-name">${r.name}</span>
+            <span class="sr-lap">${r.status === 'finished'
+              ? `FINISHED · GATE ${r.checkpoint}/${r.totalGates}`
+              : `DNF · ${String(r.reason || 'FORFEIT').toUpperCase()} · GATE ${r.checkpoint}/${r.totalGates}`}</span>
+            <span class="sr-time">${r.status === 'finished' ? formatTime(r.time) : 'DNF'}</span>
+          </div>`).join('');
+      }
+      rematch?.classList.add('hidden');
+      vote?.classList.add('hidden');
+      if (free) free.textContent = 'RETURN TO FREE ROAM';
+    } else {
+      if (kicker) kicker.textContent = `${results.filter((r) => r.finished).length}/${results.length} DRIVERS · RACE COMPLETE`;
+      if (name) name.textContent = race ? race.name : 'MULTIPLAYER RACE';
+      if (rows) {
+        rows.innerHTML = results.map((r) => `
+          <div class="split-result-row ${r.position === 1 ? 'win' : ''} p${r.position}">
+            <span class="sr-pos">${r.position}</span>
+            <span class="sr-name">${r.name}</span>
+            <span class="sr-lap">${r.finished ? `LAP ${r.laps}/${r.laps}` : `LAP ${r.lap}/${r.laps} · DID NOT FINISH`}</span>
+            <span class="sr-time">${formatTime(r.time)}</span>
+          </div>`).join('');
+      }
+      rematch?.classList.remove('hidden');
+      vote?.classList.remove('hidden');
+      if (free) free.textContent = 'FREE ROAM';
     }
     el.classList.remove('hidden');
     this.resultsOpen = true;

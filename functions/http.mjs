@@ -7,12 +7,24 @@
 
 // Fixed public HTTPS origin of the published site (a site constant, not a secret).
 // The origin check never reads the request's Host or Forwarded headers.
-export const PUBLIC_ORIGIN = 'https://apex-nights-t5mf9ingg79.qoder.website';
+export const PUBLIC_ORIGIN = 'https://apex-nights-racing.apex-nights.workers.dev';
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 export function resolveOrigin(configured) {
-  return typeof configured === 'string' && configured.startsWith('https://')
-    ? configured.replace(/\/+$/, '')
-    : PUBLIC_ORIGIN;
+  if (typeof configured !== 'string') return PUBLIC_ORIGIN;
+  let url;
+  try {
+    url = new URL(configured);
+  } catch {
+    return PUBLIC_ORIGIN;
+  }
+  if (url.protocol === 'http:') {
+    if (!LOOPBACK_HOSTS.has(url.hostname)) return PUBLIC_ORIGIN;
+  } else if (url.protocol !== 'https:') {
+    return PUBLIC_ORIGIN;
+  }
+  if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) return PUBLIC_ORIGIN;
+  return url.origin;
 }
 
 export const BODY_LIMIT_BYTES = 8192;

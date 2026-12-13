@@ -207,6 +207,7 @@ class RigidBody {
   }
 
   integrate(h, world) {
+    this.dirty = true;
     this.hitCooldown = Math.max(0, this.hitCooldown - h);
     this.vel.y -= GRAVITY * h;
     this.vel.multiplyScalar(1 - 0.08 * h);
@@ -357,6 +358,10 @@ export class PhysicsWorld {
     for (const key of Object.keys(this.meshes)) {
       this.meshes[key].mesh.instanceMatrix.needsUpdate = true;
     }
+  }
+
+  get hasMovingProps() {
+    return !!this._dirtyTypes?.size;
   }
 
   // A frame's worth of drivers is around sixty entries, and rebuilding them from
@@ -604,12 +609,19 @@ export class PhysicsWorld {
       }
     }
 
+    const dirtyTypes = this._dirtyTypes || (this._dirtyTypes = new Set());
+    dirtyTypes.clear();
     for (const body of near) {
+      if (body.sleeping && !body.dirty) continue;
       body.writeMatrix(_m);
       const slot = this.meshes[body.type];
-      if (slot) slot.mesh.setMatrixAt(body.slot, _m);
+      if (slot) {
+        slot.mesh.setMatrixAt(body.slot, _m);
+        dirtyTypes.add(body.type);
+      }
+      body.dirty = false;
     }
-    for (const key of Object.keys(this.meshes)) {
+    for (const key of dirtyTypes) {
       this.meshes[key].mesh.instanceMatrix.needsUpdate = true;
     }
     return impact;

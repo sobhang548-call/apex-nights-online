@@ -41,6 +41,31 @@ export function contactShadowTexture() {
   return _blobTex;
 }
 
+// Tyres are the single most repeated part on the street: one downtown view held
+// 140 tyre submits against only two distinct tyre materials, and every one of
+// them was its own draw because each body built a private torus. The fleet draws
+// them as instances of one shared geometry per size, so the assets are cached
+// here and handed back to the caller instead of being built per car.
+const FLEET_TIRE_GEO = new Map();
+const FLEET_TIRE_MAT = new Map();
+export function fleetTireAssets(torusR, tube, seg, spec) {
+  const gk = `${torusR.toFixed(4)}|${tube}|${seg}`;
+  let geo = FLEET_TIRE_GEO.get(gk);
+  if (!geo) {
+    geo = new THREE.TorusGeometry(torusR, tube, 8, seg);
+    FLEET_TIRE_GEO.set(gk, geo);
+  }
+  const mk = `${spec.color}|${spec.roughness}|${spec.metalness || 0}`;
+  let mat = FLEET_TIRE_MAT.get(mk);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({
+      color: spec.color, roughness: spec.roughness, metalness: spec.metalness || 0,
+    });
+    FLEET_TIRE_MAT.set(mk, mat);
+  }
+  return { geo, mat };
+}
+
 function paintMaterial(color, finish) {
   const c = new THREE.Color(color);
   const m = new THREE.MeshPhysicalMaterial({
@@ -142,6 +167,10 @@ function cabinShape(s) {
 export function buildCarModel(def, cosmetic = {}, opts = {}) {
   const s = def.shape;
   const simple = !!opts.simple;
+  // A fleet body carries no tyres and no shadow quad of its own: the traffic
+  // system draws both for the whole street as instances. It keeps the wheel
+  // transform nodes, so steering and spin are still computed per car.
+  const fleet = !!opts.fleet;
   const finish = cosmetic.finish || 'metallic';
   const paintColor = cosmetic.paint || def.color;
   const L = s.length, W = s.width, H = s.height;
@@ -1074,15 +1103,19 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
   // car's mapped shadow metres behind the car, so above a walk the car is taken
   // out of that map and this footprint carries it instead — welded to the body, so
   // it cannot lag. See Vehicle._updateShadowBlob.
-  const blobGeo = new THREE.PlaneGeometry(W * 1.5, L * 1.3);
-  blobGeo.rotateX(-Math.PI / 2);
-  const blob = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({
-    map: contactShadowTexture(), transparent: true, opacity: 0.6,
-    depthWrite: false, color: 0x000000,
-  }));
-  blob.position.y = 0.045;
-  blob.renderOrder = 1;
-  root.add(blob);
+  const blobSpec = { w: W * 1.5, l: L * 1.3, y: 0.045, opacity: 0.6 };
+  let blob = null;
+  if (!fleet) {
+    const blobGeo = new THREE.PlaneGeometry(blobSpec.w, blobSpec.l);
+    blobGeo.rotateX(-Math.PI / 2);
+    blob = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({
+      map: contactShadowTexture(), transparent: true, opacity: blobSpec.opacity,
+      depthWrite: false, color: 0x000000,
+    }));
+    blob.position.y = blobSpec.y;
+    blob.renderOrder = 1;
+    root.add(blob);
+  }
 
   const bodyPivot = new THREE.Group();
   bodyPivot.position.y = 0.5 + rideHeight;
@@ -1123,10 +1156,57 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
     neonMesh.position.y = -0.5 - rideHeight;
   }
 
+  // ── damage hood ────────────────────────────────────────────
+  // A car driven to 0% condition pops its bonnet. The body is one merged skin,
+  // so the opened panel and the bay beneath it are a separate assembly that
+  // stays switched off until the engine dies — an invisible group costs no draw
+  // call, which matters on a split screen with four of these.
+  //
+  // Profile space is x forward / y up / z across, and the sheet lies roughly
+  // flat at `belt` from the cowl (x = half * 0.18) out to the nose. The hinge
+  // therefore sits at the cowl, and a positive turn about z lifts the front edge.
+  let hood = null;
+  if (!simple) {
+    const hingeX = half * 0.18;
+    const hoodLen = half * 0.46;
+    const hoodW = W * 0.84;
+    const bayY = s.belt - 0.5 - rideHeight + 0.05;
+    const hoodGroup = new THREE.Group();
+    hoodGroup.visible = false;
+    bodyPivot.add(hoodGroup);
+
+    // The bay fills the space the closed hood used to occupy. It is a shade
+    // proud of the body line because the sheet is crowned through the middle,
+    // and anything lower showed the intact hood through the gap.
+    const bay = new THREE.Mesh(new THREE.BoxGeometry(hoodLen, 0.34, hoodW), lining);
+    bay.position.set(hingeX + hoodLen / 2, bayY - 0.16, 0);
+    hoodGroup.add(bay);
+    const block = new THREE.Mesh(new THREE.BoxGeometry(hoodLen * 0.5, 0.2, hoodW * 0.62), trim);
+    block.position.set(hingeX + hoodLen * 0.5, bayY + 0.03, 0);
+    hoodGroup.add(block);
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(hoodLen * 0.9, 0.07, 0.06), carbon);
+      rail.position.set(hingeX + hoodLen / 2, bayY + 0.02, side * hoodW * 0.42);
+      hoodGroup.add(rail);
+    }
+
+    const hinge = new THREE.Group();
+    hinge.position.set(hingeX, bayY + 0.02, 0);
+    hoodGroup.add(hinge);
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(hoodLen, 0.055, hoodW), paint);
+    panel.position.set(hoodLen / 2, 0, 0);
+    panel.castShadow = true;
+    hinge.add(panel);
+    hood = { group: hoodGroup, hinge };
+  }
+
   // wheels
   const wheels = [];
   const rimGeo = wheelRimGeometry(rimData.id, wheelR * 0.69);
-  const tireGeo = new THREE.TorusGeometry(wheelR - 0.09, 0.095, 8, 22);
+  const tireAssets = fleet
+    ? fleetTireAssets(wheelR - 0.09, 0.095, 22, { color: 0x08090a, roughness: 0.94, metalness: 0.02 })
+    : null;
+  const tireGeo = tireAssets ? tireAssets.geo : new THREE.TorusGeometry(wheelR - 0.09, 0.095, 8, 22);
   const rimDepth = rimData.id === 'deep' ? 0.2 : 0.13;
   const rimFaceZ = rimDepth * 0.5;
   let discFront, discRear, discHat, discCap, calFront, calRear;
@@ -1152,9 +1232,11 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
       const spin = new THREE.Group();
       steer.add(spin);
 
-      const tire = new THREE.Mesh(tireGeo, tireMat);
-      tire.castShadow = !simple;
-      spin.add(tire);
+      if (!fleet) {
+        const tire = new THREE.Mesh(tireGeo, tireMat);
+        tire.castShadow = !simple;
+        spin.add(tire);
+      }
 
       const rimMesh = new THREE.Mesh(rimGeo, rim);
       spin.add(rimMesh);
@@ -1178,7 +1260,11 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
       if (side < 0) spin.rotation.y = Math.PI;
 
       model.add(steer);
-      wheels.push({ steer, spin, front, side, radius: wheelR, x: front ? wb / 2 : -wb / 2, z: side * (W / 2 - 0.1) });
+      wheels.push({
+        steer, spin, front, side, radius: wheelR,
+        x: front ? wb / 2 : -wb / 2, z: side * (W / 2 - 0.1),
+        rim: rimMesh, tire: tireAssets,
+      });
     }
   }
 
@@ -1221,8 +1307,8 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
   }
 
   return {
-    root, model, body: bodyPivot, wheels, materials, setDent,
-    shadowBlob: blob,
+    root, model, body: bodyPivot, wheels, materials, setDent, hood,
+    shadowBlob: blob, blobSpec,
     neonMesh, dims: { length: L, width: W, height: H, wheelbase: wb, wheelR },
     rideHeight,
   };

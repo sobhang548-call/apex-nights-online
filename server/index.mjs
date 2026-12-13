@@ -1,0 +1,77 @@
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { stat, readFile } from 'node:fs/promises';
+import { extname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+
+const root = resolve(fileURLToPath(new URL('../dist/', import.meta.url)));
+const port = Number(process.env.PORT || 10000);
+const rooms = new Map();
+const accounts = new Map();
+const sessions = new Map();
+const saves = new Map();
+const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const raceMeta = {
+  dockside: { laps: 1, gateCount: 6, requires: null }, sunset: { laps: 1, gateCount: 5, requires: 'dockside' },
+  downtown: { laps: 2, gateCount: 4, requires: 'dockside' }, neon: { laps: 1, gateCount: 5, requires: 'downtown' },
+  harbor: { laps: 2, gateCount: 4, requires: 'neon' }, industrial: { laps: 2, gateCount: 4, requires: 'neon' },
+  coast: { laps: 1, gateCount: 5, requires: 'industrial' }, zenith: { laps: 1, gateCount: 4, requires: 'coast' },
+  midtown: { laps: 3, gateCount: 4, requires: 'coast' }, ring: { laps: 1, gateCount: 5, requires: 'midtown' },
+  king: { laps: 2, gateCount: 7, requires: 'ring' }, legend: { laps: 2, gateCount: 4, requires: 'king' },
+};
+const cars = new Set(['sp320','s13','sp340','a45','sp440','nightfall','s43','sakura','venom','rs3','gtm','gt63','modele','voltx','roma','rosso','aero','apexr','velocita','eclipsegt','nightdrive','royalawd','monarchx']);
+const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.json':'application/json' };
+const json = (res, status, body, extra = {}) => { const text = JSON.stringify(body); res.writeHead(status, { 'content-type':'application/json; charset=utf-8', 'cache-control':'no-store', ...extra }); res.end(text); };
+const parseBody = (req) => new Promise((resolveBody, reject) => { let text = ''; req.on('data', chunk => { text += chunk; if (text.length > 256000) req.destroy(); }); req.on('end', () => { try { resolveBody(text ? JSON.parse(text) : {}); } catch { reject(new Error('invalid_json')); } }); req.on('error', reject); });
+const cookie = (req, name) => (req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith(`${name}=`))?.slice(name.length + 1);
+const identity = (req) => sessions.get(cookie(req, 'apex_session')) || null;
+const id = () => crypto.randomUUID();
+const passwordHash = (password, salt = crypto.randomBytes(16).toString('hex')) => `${salt}:${crypto.scryptSync(password, salt, 32).toString('hex')}`;
+const passwordOk = (password, stored) => { const [salt, hex] = String(stored).split(':'); if (!salt || !hex) return false; return crypto.timingSafeEqual(Buffer.from(hex, 'hex'), crypto.scryptSync(password, salt, 32)); };
+const newCode = () => { let code = ''; while (code.length < 6) code += alphabet[crypto.randomInt(alphabet.length)]; return code; };
+const now = () => Date.now();
+const playerFor = (user, number, slot) => ({ id: user.id, username: user.username, number, slot, carId: 'sp320', ready: false, result: null, lastState: null, roamPose: null, connected: true });
+function snapshot(room) { return { code:room.code, hostId:room.hostId, status:room.status, raceId:room.raceId, laps:room.laps, players:room.players.map(p => ({ ...p, connected: !!p.ws && p.ws.readyState === 1, ws: undefined })), sequence:room.sequence, createdAt:room.createdAt, updatedAt:room.updatedAt, startedAt:room.startedAt, startAt:room.startAt, seed:room.seed, expiresAt:room.expiresAt }; }
+function send(ws, packet) { if (ws?.readyState === 1) ws.send(JSON.stringify(packet)); }
+function broadcast(room, type, extra = {}) { room.sequence += 1; room.updatedAt = now(); const packet = { type, seq:room.sequence, ...extra }; if (packet.room) packet.room = snapshot(room); for (const p of room.players) send(p.ws, packet); }
+function roomFor(code) { return rooms.get(code); }
+function requireUser(req, res) { const user = identity(req); if (!user) { json(res, 401, { error:'login_required' }); return null; } return user; }
+function roomResponse(room) { return { room: snapshot(room) }; }
+function createRoom(user) { let code; do code = newCode(); while (rooms.has(code)); const t = now(); const room = { code, hostId:user.id, status:'lobby', raceId:null, laps:null, players:[], sequence:0, createdAt:t, updatedAt:t, startedAt:null, startAt:null, seed:null, expiresAt:t + 1800000 }; room.players.push(playerFor(user, 1, 0)); rooms.set(code, room); return room; }
+function joinRoom(room, user, ws) { let p = room.players.find(x => x.id === user.id); if (!p) { if (room.status !== 'lobby') return { error:'race_started' }; if (room.players.length >= 4) return { error:'room_full' }; const slot = [0,1,2,3].find(s => !room.players.some(x => x.slot === s)); p = playerFor(user, room.players.length + 1, slot); room.players.push(p); } p.username = user.username; p.ws = ws; return { player:p }; }
+function clearRace(room) { room.status = 'roam'; room.raceId = null; room.laps = null; room.startedAt = null; room.startAt = null; room.seed = null; for (const p of room.players) { p.result = null; p.lastState = null; } }
+async function api(req, res, pathname) {
+  if (pathname === '/api/health') return json(res, 200, { ok:true, service:'apex-nights-node' });
+  if (pathname === '/api/status') return json(res, 200, { ok:true, playersTotal:accounts.size, ownerClaimed:false, tuning:{ rewardMultiplier:1, trafficScale:1, weather:null }, access:{ signupsOpen:true } });
+  if (pathname === '/api/register' || pathname === '/api/login' || pathname === '/api/claim-owner') {
+    const body = await parseBody(req); const username = String(body.username || '').trim(); const password = String(body.password || '');
+    if (!/^[A-Za-z0-9]{3,24}$/.test(username)) return json(res, 400, { error:'invalid_username' });
+    if (password.length < 8 || password.length > 64) return json(res, 400, { error:'invalid_password' });
+    const key = username.toLowerCase(); let user = accounts.get(key);
+    if (pathname !== '/api/login' && user) return json(res, 409, { error:'username_taken' });
+    if (pathname === '/api/login' && (!user || !passwordOk(password, user.password))) return json(res, 401, { error:'invalid_credentials' });
+    if (!user) { user = { id:id(), username, realName:String(body.realName || username).slice(0,60), password:passwordHash(password), admin:false }; accounts.set(key, user); }
+    const token = crypto.randomBytes(32).toString('hex'); sessions.set(token, user); res.setHeader('set-cookie', `apex_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`); return json(res, 200, { user:{ id:user.id, username:user.username, admin:user.admin }, admin:user.admin });
+  }
+  if (pathname === '/api/logout') { const token = cookie(req, 'apex_session'); sessions.delete(token); res.setHeader('set-cookie','apex_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'); return json(res, 200, { ok:true }); }
+  const user = requireUser(req, res); if (!user) return;
+  if (pathname === '/api/save') { if (req.method === 'GET') return json(res, 200, { save:saves.get(user.id) || null }); const body = await parseBody(req); const current = saves.get(user.id) || null; if (body.revision !== null && body.revision !== undefined && body.revision !== current?.revision) return json(res, 409, { error:'save_conflict', save:current }); const save = { revision:(current?.revision || 0) + 1, updatedAt:now(), payload:body.save }; saves.set(user.id, save); return json(res, 200, { save }); }
+  if (pathname === '/api/rooms' && req.method === 'POST') return json(res, 201, { code:createRoom(user).code });
+  const roomMatch = pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})$/); if (roomMatch && req.method === 'GET') { const room = roomFor(roomMatch[1]); return room ? json(res,200,roomResponse(room)) : json(res,404,{error:'room_not_found'}); }
+  if (pathname === '/api/leaderboard' || pathname === '/api/visit' || pathname === '/api/client-error') return json(res,200,{ ok:true, rows:[] });
+  return json(res, 404, { error:'not_found' });
+}
+const server = http.createServer(async (req, res) => { try { const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`); if (url.pathname.startsWith('/api/')) return await api(req,res,url.pathname); let path = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); path = normalize(path).replace(/^\.\.(?:[\\/]|$)/g, ''); const file = join(root, path); const info = await stat(file); if (!info.isFile()) throw new Error('not_found'); res.writeHead(200,{ 'content-type':mime[extname(file)] || 'application/octet-stream' }); createReadStream(file).pipe(res); } catch { json(res,404,{error:'not_found'}); } });
+const wss = new WebSocketServer({ noServer:true, maxPayload:512 });
+server.on('upgrade', (req, socket, head) => { const match = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})\/live$/); const user = identity(req); if (!match || !user || !rooms.has(match[1])) return socket.destroy(); wss.handleUpgrade(req,socket,head,ws => { ws.user = user; ws.code = match[1]; wss.emit('connection',ws,req); }); });
+wss.on('connection', (ws) => { const room = roomFor(ws.code); const joined = joinRoom(room, ws.user, ws); if (joined.error) return ws.close(1008, joined.error); const player = joined.player; broadcast(room,'room',{ room:snapshot(room) }); send(ws,{ type:'welcome', seq:room.sequence, playerId:player.id, serverNow:now(), room:snapshot(room) }); ws.on('message', raw => { let body; try { body=JSON.parse(raw.toString()); } catch { return ws.close(1008,'invalid_message'); } const p=room.players.find(x=>x.id===ws.user.id); if (!p) return ws.close(1008,'invalid_player'); const t=now(); if (body.type==='ready' && typeof body.ready==='boolean' && room.status==='lobby') { p.ready=body.ready; broadcast(room,'room',{room:snapshot(room)}); }
+  else if (body.type==='car' && cars.has(body.carId) && room.status==='lobby') { p.carId=body.carId; broadcast(room,'room',{room:snapshot(room)}); }
+  else if (body.type==='begin' && room.hostId===p.id && room.status==='lobby' && room.players.every(x=>!x.ws || x.ready)) { clearRace(room); broadcast(room,'room',{room:snapshot(room)}); }
+  else if (body.type==='race' && room.hostId===p.id && room.status==='roam' && raceMeta[body.raceId]) { const r=raceMeta[body.raceId]; room.status='racing'; room.raceId=body.raceId; room.laps=r.laps; room.startedAt=t; room.startAt=t+3000; room.seed=crypto.randomInt(0xffffffff); broadcast(room,'start',{room:snapshot(room),startAt:room.startAt,serverNow:t}); }
+  else if (body.type==='state' && ['roam','racing'].includes(room.status) && [body.x,body.y,body.z,body.yaw,body.speed].every(Number.isFinite)) { p.lastState={at:t,x:Math.round(body.x*100)/100,y:Math.round(body.y*100)/100,z:Math.round(body.z*100)/100,yaw:Math.round(body.yaw*100)/100,speed:Math.round(body.speed*100)/100,...(Number.isInteger(body.lap)?{lap:body.lap,gateIdx:body.gateIdx}: {})}; if(room.status==='roam') p.roamPose=p.lastState; broadcast(room,'state',{playerId:p.id,...p.lastState}); }
+  else if (body.type==='finish' && room.status==='racing' && !p.result && t>=room.startAt) { const position=room.players.filter(x=>x.result).length+1; p.result={timeMs:t-room.startAt,position,bestLapMs:Math.min(Math.round(Number(body.bestLapMs)||0),t-room.startAt)}; broadcast(room,'finish',{playerId:p.id,result:p.result}); if(room.players.every(x=>x.result)){room.status='results'; broadcast(room,'results',{rows:room.players.slice().sort((a,b)=>a.result.position-b.result.position),room:snapshot(room)});} }
+  else if (body.type==='return' && room.hostId===p.id && room.status==='results') { clearRace(room); broadcast(room,'room',{room:snapshot(room)}); }
+  else if (body.type==='leave') ws.close(1000,'left_room'); }); ws.on('close',()=>{ const p2=room.players.find(x=>x.id===ws.user.id); if(p2?.ws===ws) p2.ws=null; }); });
+server.listen(port, () => console.log(`APEX NIGHTS Node server listening on ${port}`));

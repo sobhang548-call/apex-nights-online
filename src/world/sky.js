@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, createCanvas, mulberry32 } from '../util.js';
+import { shadowMapConfig } from './lighting.js';
 
 // Warm, photographic palette. Greys are deliberately tinted (cool in shadow,
 // amber in the highlight) so the city reads as sunlight instead of studio light.
@@ -73,6 +74,8 @@ export class SkySystem {
     this.renderer = renderer;
     this.quality = quality;
     this.lean = lean;
+    this.shadowDetail = 'auto';
+    this.shadowRelief = 0;
     this.hour = 18.35;
     this.night = 0;
     this.wetness = 0; // 0-1 road wetness, new readable field for other modules
@@ -297,24 +300,7 @@ export class SkySystem {
   }
 
   _configureShadow() {
-    const q = this.quality;
-    // A tighter frustum both costs less fill in the depth pass and drops the
-    // distant casters that contribute nothing at street level, while the smaller
-    // map stays as sharp per metre as the old oversized one.
-    // The 4K preset is where the depth map stops being the compromise. A
-    // discrete GPU gets four times the texels of high over a wider span, which
-    // is the difference between a kerb shadow and a soft grey smear forty
-    // metres out. An integrated GPU gets a sharper map too, but bought the cheap
-    // way: the depth pass is dominated by how many casters are drawn, not by how
-    // many texels they land on, so the map grows and the frustum tightens at the
-    // same time. That keeps the caster count (and the fill) where the medium
-    // preset had it while every shadow edge gains half its width back.
-    const size = q === 'ultra'
-      ? (this.lean ? 1792 : 4096)
-      : q === 'high' ? 2048 : q === 'medium' ? 1280 : 768;
-    const span = q === 'ultra' && !this.lean ? 112
-      : q === 'high' ? 96
-        : q === 'ultra' ? 58 : q === 'medium' ? 62 : 46;
+    const { size, span } = shadowMapConfig(this.quality, this.shadowDetail, this.lean, this.shadowRelief);
     const cam = this.key.shadow.camera;
     cam.left = -span;
     cam.right = span;
@@ -341,8 +327,24 @@ export class SkySystem {
     }
   }
 
-  setQuality(q) {
+  setQuality(q, shadowDetail = this.shadowDetail) {
     this.quality = q;
+    this.shadowDetail = shadowDetail === 'low' || shadowDetail === 'high' ? shadowDetail : 'auto';
+    this._configureShadow();
+  }
+
+  setShadowDetail(detail) {
+    const next = detail === 'low' || detail === 'high' ? detail : 'auto';
+    if (next === this.shadowDetail) return;
+    this.shadowDetail = next;
+    this._configureShadow();
+  }
+
+  setShadowRelief(relief) {
+    const value = Number(relief);
+    const next = Number.isFinite(value) ? clamp(Math.round(value), 0, 4) : 0;
+    if (next === this.shadowRelief) return;
+    this.shadowRelief = next;
     this._configureShadow();
   }
 

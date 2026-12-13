@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>APEX NIGHTS — Owner Dashboard</title>
   <meta name="description" content="Private owner dashboard for the APEX NIGHTS account portal: who is playing, live game controls, players and site visitors." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="styles.css" />
   <script>
     // Runs before the body exists so a light-mode reload never paints a dark
@@ -35,6 +36,7 @@
           <span class="gate-label">Password</span>
           <input id="ownerPass" class="gate-input" type="password" name="password" maxlength="64" autocomplete="current-password" />
         </label>
+        <div id="ownerTurnstile" class="gate-turnstile" role="group" aria-label="Security check"></div>
         <button id="ownerSubmit" class="btn btn-primary gate-submit" type="submit">
           <span class="btn-tag">ENTER</span><span id="ownerSubmitLabel">OPEN DASHBOARD</span><span class="btn-arrow">›</span>
         </button>
@@ -66,7 +68,7 @@
 
     <nav class="admin-nav" aria-label="Dashboard sections">
       <a href="#secTonight">TONIGHT</a>
-      <a href="#secLive">LIVE</a>
+      <a href="#secLeaderboards">LEADERBOARDS</a>
       <a href="#secDrivers">DRIVERS</a>
       <a href="#secVisitors">VISITORS</a>
     </nav>
@@ -76,46 +78,88 @@
 
       <div class="admin-grid" id="adminStats"></div>
 
-      <section class="admin-panel">
+      <section class="admin-panel chart-panel">
       <div class="admin-panel-head chart-head">
         <h3>DRIVERS PER DAY</h3>
-        <div class="chart-days">
+        <div class="chart-days" role="group" aria-label="Window length in days">
           <button type="button" id="chart7" class="gate-tab" data-days="7">7</button>
           <button type="button" id="chart14" class="gate-tab is-on" data-days="14">14</button>
           <button type="button" id="chart30" class="gate-tab" data-days="30">30</button>
         </div>
       </div>
+      <div class="chart-tools" role="group" aria-label="Chart display options">
+        <button type="button" id="chartStack" class="chart-tool" aria-pressed="false">STACKED</button>
+        <button type="button" id="chartLabels" class="chart-tool" aria-pressed="false">VALUES</button>
+        <button type="button" id="chartWeekends" class="chart-tool is-on" aria-pressed="true">WEEKENDS</button>
+        <button type="button" id="chartAverage" class="chart-tool is-on" aria-pressed="true">AVERAGE</button>
+        <button type="button" id="chartExport" class="chart-tool chart-tool-act">EXPORT CSV</button>
+      </div>
+      <div class="chart-summary" id="chartSummary"></div>
       <p class="chart-note" id="chartNote">Daily columns follow this browser's own timezone.</p>
-      <div class="chart-wrap">
-        <svg id="chartSvg" class="chart" viewBox="0 0 720 208" role="img" aria-label="Drivers per day chart"></svg>
+      <div class="chart-stage">
+        <div class="chart-wrap">
+          <svg id="chartSvg" class="chart" viewBox="0 0 720 236" role="img" tabindex="0"
+               aria-label="Drivers per day chart"></svg>
+        </div>
+        <div class="chart-tip hidden" id="chartTip"></div>
       </div>
       <div class="chart-legend" id="chartLegend"></div>
+      <p class="chart-hint" id="chartHint">Click a day to pin its hour-by-hour breakdown. Arrow keys move the pin, Escape clears it.</p>
+      <div class="chart-day hidden" id="chartDay"></div>
       <div class="admin-empty hidden" id="chartEmpty">Nothing recorded in this window yet.</div>
       </section>
     </div>
 
-    <div class="admin-group" id="secLive">
-      <h2 class="admin-group-title">RIGHT NOW</h2>
-      <div class="admin-duo">
+    <div class="admin-group" id="secLeaderboards">
+      <h2 class="admin-group-title">THE LEADERBOARDS</h2>
 
-      <section class="admin-panel">
-      <div class="admin-panel-head">
-        <h3>ONLINE NOW</h3>
-        <span class="admin-panel-note" id="onlineNote">—</span>
-      </div>
-      <div class="admin-scroll">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>DRIVER</th><th>SEEN</th><th>DEVICE</th>
-              <th class="num">RACES</th><th class="num">BEST RUN</th>
-            </tr>
-          </thead>
-          <tbody id="onlineBody"></tbody>
-        </table>
-      </div>
-      <div class="admin-empty hidden" id="onlineEmpty">Nobody is in the city right now.</div>
+      <section class="admin-panel" id="leaderboardSchedule" aria-labelledby="leaderboardScheduleTitle">
+        <div class="admin-panel-head leaderboard-dashboard-head">
+          <h3 id="leaderboardScheduleTitle">PUBLICATION SCHEDULE</h3>
+          <span class="admin-panel-note">Both public boards refresh together, once.</span>
+        </div>
+        <dl class="leaderboard-dashboard-times">
+          <div>
+            <dt>PUBLISHED · UTC</dt>
+            <dd><time id="leaderboardPublishedAt">—</time></dd>
+          </div>
+          <div>
+            <dt>NEXT REFRESH · UTC</dt>
+            <dd><time id="leaderboardNextRefreshAt">—</time></dd>
+          </div>
+        </dl>
+        <div class="leaderboard-dashboard-schedule">
+          <label class="ctl" for="leaderboardRefreshAt">
+            <span class="ctl-name">NEXT REFRESH · BROWSER LOCAL TIME</span>
+            <input type="datetime-local" id="leaderboardRefreshAt" step="60" required
+                   aria-describedby="leaderboardTimezoneNote leaderboardScheduleStatus" />
+          </label>
+          <div class="leaderboard-dashboard-actions">
+            <button type="button" id="leaderboardSave" class="admin-refresh">SAVE REFRESH</button>
+            <button type="button" id="leaderboardCancel" class="admin-refresh" disabled>CANCEL SCHEDULE</button>
+          </div>
+        </div>
+        <p class="admin-panel-note" id="leaderboardTimezoneNote"></p>
+        <p class="admin-panel-note" id="leaderboardScheduleStatus" role="status" aria-live="polite" aria-atomic="true">Loading the publication schedule…</p>
       </section>
+
+      <section class="admin-panel chart-panel" aria-labelledby="leaderboardComparisonTitle">
+        <div class="admin-panel-head leaderboard-dashboard-head">
+          <h3 id="leaderboardComparisonTitle">TOP THREE · BOTH BOARDS</h3>
+          <span class="admin-panel-note">Live owner comparison from career records</span>
+        </div>
+        <p class="chart-note">Today, Last 7 days, Last 30 days and All-time use UTC boundaries. Play Time shows duration and milliseconds. Race Average shows average milliseconds and race counts; lower is better. Public standings and history stay frozen between scheduled refreshes.</p>
+        <div class="chart-legend" aria-label="Leaderboard chart colors">
+          <span class="chart-key"><i class="chart-swatch is-drivers" aria-hidden="true"></i>PLAY TIME · LONGER IS BETTER</span>
+          <span class="chart-key"><i class="chart-swatch is-returning" aria-hidden="true"></i>RACE AVERAGE · LOWER IS BETTER</span>
+        </div>
+        <div class="leaderboard-dashboard-periods" id="leaderboardPeriods" role="list" aria-label="Top three drivers by UTC period"></div>
+        <div class="admin-empty" id="leaderboardEmpty">No qualifying leaderboard records yet.</div>
+      </section>
+    </div>
+
+    <div class="admin-group" id="secControls">
+      <h2 class="admin-group-title">GAME SETTINGS</h2>
 
       <section class="admin-panel">
       <div class="admin-panel-head">
@@ -153,7 +197,6 @@
       </div>
       <div class="admin-panel-note" id="ctlNote" role="status" aria-live="polite">Loading the live values…</div>
       </section>
-      </div>
     </div>
 
     <div class="admin-group" id="secDrivers">
@@ -173,7 +216,7 @@
           <thead>
             <tr>
               <th>DRIVER</th><th>STATE</th><th>LAST SEEN</th>
-              <th class="num">VISITS</th><th class="num">RACES</th><th class="num">BEST RUN</th><th>ACTIONS</th>
+              <th class="num">VISITS</th><th class="num">RACES</th><th class="num" title="Time inside the game: every stretch from entering until leaving, counted while the tab is in the foreground.">PLAY TIME</th><th>ACTIONS</th>
             </tr>
           </thead>
           <tbody id="playersBody"></tbody>
@@ -241,6 +284,7 @@
     </div>
   </div>
 
+  <script async defer src="https://challenges.cloudflare.com/turnstile/v0/api.js" id="ownerTurnstileScript"></script>
   <script type="module" src="./src/admin.js"></script>
 </body>
 </html>

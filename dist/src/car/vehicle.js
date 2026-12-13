@@ -72,7 +72,10 @@ export class Vehicle {
     this.stats = computeStats(def, upgrades);
     this.upgrades = upgrades;
     this.isPlayer = !!opts.isPlayer;
-    this.manual = opts.manual !== undefined ? !!opts.manual : this.isPlayer;
+    // Premium cars can ship with a factory automatic transmission. Manual cars
+    // keep the original player controls, while automatic cars use the same
+    // speed-aware shift logic as traffic vehicles.
+    this.manual = opts.manual !== undefined ? !!opts.manual : !(def.automatic === true);
     this.effects = opts.effects || null;
     this.audio = opts.audio || null;
 
@@ -89,7 +92,7 @@ export class Vehicle {
     this.drive = def.drive;
 
     // Longitudinal capability from published acceleration, power-limited at speed.
-    this.fMax = this.mass * (27.78 / Math.max(2.0, this.stats.accel)) * 1.16;
+    this.fMax = this.mass * (27.78 / Math.max(2.0, this.stats.accel)) * 1.24;
     const rollForce = 0.015 * this.mass * G;
     this.dragK = Math.max(0.26, (this.powerW / this.topSpeedMs - rollForce) / (this.topSpeedMs * this.topSpeedMs));
     this.rollForce = rollForce;
@@ -130,7 +133,11 @@ export class Vehicle {
     this.boostTank = this.maxBoost();
     this.fuelCapacity = 100;
     this.fuel = clamp(opts.fuel ?? 100, 0, 100);
-    this.damage = clamp(opts.damage ?? 0, 0, 100);
+    // Expensive performance cars consume fuel faster; the free starter keeps
+    // the original economy and premium cars scale smoothly up to 2.75x.
+    this.fuelBurnScale = 1 + clamp((Number(def.price) || 0) / 180000, 0, 1.75);
+    this.damageLocked = !!opts.damageLocked;
+    this.damage = this.damageLocked ? 0 : clamp(opts.damage ?? 0, 0, 100);
     this.boosting = false;
     this.boostInput = false;
     this.throttle = 0;
@@ -150,6 +157,7 @@ export class Vehicle {
     this.bodyRoll = 0;
     this.bodyPitch = 0;
     this.heave = 0;
+    this.hoodOpen = 0;
     this.y = 0;
     this.vy = 0;
     this.airborne = false;
@@ -210,6 +218,10 @@ export class Vehicle {
 
   /** Returns the condition points actually removed (0 at full wreck). */
   applyDamage(amount) {
+    if (this.damageLocked) {
+      this.damage = 0;
+      return 0;
+    }
     if (!(amount > 0) || this.damage >= 100) return 0;
     const before = this.damage;
     this.damage = clamp(this.damage + amount, 0, 100);
@@ -406,27 +418,27 @@ export class Vehicle {
     // a bend, or the car already angled, before the rear lets go — a handbrake
     // yank with the wheel straight is now just a brake, which is what "don't
     // drift when going straight" asks for.
-    const turning = Math.abs(steerIn) > 0.3;
-    const brakeAsked = (handbrake && (turning || Math.abs(this.slipAngle) > 0.09))
-      || (brake > 0.42 && turning && speed > 13);
+    const turning = Math.abs(steerIn) > 0.45;
+    const brakeAsked = (handbrake && (turning || Math.abs(this.slipAngle) > 0.12))
+      || (brake > 0.62 && turning && speed > 13);
     if (brakeAsked) {
-      this.driftHold = handbrake ? 0.9 : 2.2;
+      this.driftHold = handbrake ? 0.9 : 1.2;
       if (handbrake) this.hbLeash = 1.15;
     }
     const leashed = this.hbLeash > 0;
-    const stillSliding = speed > 13 && Math.abs(this.slipAngle) > 0.14;
+    const stillSliding = speed > 13 && Math.abs(this.slipAngle) > 0.19;
     const driftIntent = this.isPlayer && !wrecked
       && (brakeAsked || (this.driftHold > 0 && stillSliding));
     // Slide grip stays high: a drift is meant to rotate the car, not scrub its
     // speed. Killing momentum turned every slide into a brake test.
-    const gripTarget = handbrake ? 0.8 : driftIntent ? (leashed ? 0.94 : 0.9) : 1;
+    const gripTarget = handbrake ? 0.85 : driftIntent ? (leashed ? 0.96 : 0.955) : 1;
     this.rearGrip = damp(this.rearGrip, gripTarget, gripTarget < this.rearGrip ? 6.5 : 5.2, dt);
     this.driftBlend = damp(this.driftBlend, driftIntent ? 1 : 0, driftIntent ? 7 : 4.6, dt);
     this.driftTime = driftIntent ? this.driftTime + dt : 0;
 
     // ── steering ────────────────────────────────────────────
     const speedSteer = 0.58 / (1 + Math.pow(speed / 12, 1.35));
-    const maxSteer = speedSteer * this.stats.handling * (1 + 0.45 * this.driftBlend) * (1 - 0.42 * this.controlLoss);
+    const maxSteer = speedSteer * this.stats.handling * (1 + 0.28 * this.driftBlend) * (1 - 0.42 * this.controlLoss);
     const steerTarget = steerIn * maxSteer;
     const steerRate = Math.abs(steerIn) > 0.05 ? 7.5 : 11;
     this.steerAngle = damp(this.steerAngle, steerTarget, steerRate, dt);
@@ -592,7 +604,7 @@ export class Vehicle {
         * (1 - 0.6 * this.driftBlend);
     }
 
-    this.fuel = Math.max(0, this.fuel - (0.035 + throttle * 0.085 + absLong * 0.0017 + (this.boosting ? 0.3 : 0) + (this.rpm / 7500) * 0.02) * dt);
+    this.fuel = Math.max(0, this.fuel - (0.035 + throttle * 0.085 + absLong * 0.0017 + (this.boosting ? 0.3 : 0) + (this.rpm / 7500) * 0.02) * this.fuelBurnScale * dt);
 
     let brakeForce = 0;
     if (brake > 0.02) {
@@ -666,7 +678,7 @@ export class Vehicle {
     // countersteer and recovery stay in the driver's hands.
     if (this.isPlayer) {
       if (brake > 0.4 && Math.abs(steerIn) > 0.45 && speed > 11 && !handbrake) {
-        this.yawRate += steerIn * clamp((speed - 11) / 20, 0, 1) * 1.2 * dt;
+        this.yawRate += steerIn * clamp((speed - 11) / 20, 0, 1) * 0.8 * dt;
       }
     }
 
@@ -677,20 +689,22 @@ export class Vehicle {
     const slipNow = Math.atan2(this.vLat, Math.max(4, absLong));
     const sliding = this.driftBlend > 0.05;
     if (sliding && !this.airborne) {
-      const slipTarget = (0.16 + 0.16 * this.driftBlend) * (leashed ? 0.72 : 1);
+      const slipTarget = (0.12 + 0.11 * this.driftBlend) * (leashed ? 0.78 : 1);
       const over = Math.abs(slipNow) - slipTarget;
-      if (over > 0) this.yawRate += Math.sign(slipNow) * over * (leashed ? 19 : 14) * dt;
+      if (over > 0) this.yawRate += Math.sign(slipNow) * over * (leashed ? 21 : 17) * dt;
     }
 
-    const maxYaw = (absLong / this.wheelbase) * Math.tan(Math.max(0.1, maxSteer)) * (1.3 + 0.2 * this.driftBlend);
-    const yawSlack = Math.min(0.42, absLong * 0.035);
+    const maxYaw = (absLong / this.wheelbase) * Math.tan(Math.max(0.1, maxSteer)) * (1.3 + 0.1 * this.driftBlend);
+    // Rivals ride the non-sliding limit, so only a player's slide gets the
+    // shorter allowance. Trimming both was a quiet nerf to race AI turn-in.
+    const yawSlack = Math.min(sliding ? 0.34 : 0.42, absLong * 0.035);
     // A drift needs enough rotation authority to point the car through a
     // 90° junction at speed. Capped at 0.8 rad/s the nose could barely turn
     // faster than the tyres could push the car, so every corner ended on the
     // barrier. The slide now gets a yaw budget of its own — but a handbrake
     // slide spends less of it, so the lever cannot spin the car on its own.
     const yawLimit = sliding
-      ? Math.min(maxYaw + yawSlack, (0.85 + 0.95 * this.driftBlend) * (leashed ? 0.74 : 1))
+      ? Math.min(maxYaw + yawSlack, (0.70 + 0.55 * this.driftBlend) * (leashed ? 0.74 : 1))
       : maxYaw + yawSlack;
     this.yawRate = clamp(this.yawRate, -yawLimit, yawLimit);
 
@@ -711,7 +725,7 @@ export class Vehicle {
     if (this.isPlayer && this.driftBlend > 0.2 && !this.airborne) {
       const spd = Math.hypot(this.vLong, this.vLat);
       if (spd > 7 && absLong > 2) {
-        const targetSlip = (0.19 + 0.10 * clamp(throttle, 0, 1)) * this.driftBlend;
+        const targetSlip = (0.14 + 0.08 * clamp(throttle, 0, 1)) * this.driftBlend;
         const latWant = targetSlip * absLong;
         const excess = Math.abs(this.vLat) - latWant;
         if (excess > 0) {
@@ -725,6 +739,16 @@ export class Vehicle {
         // back — about 6% a second at full slide — is what lets the car turn in
         // on the way out instead of running wide through the corner.
         this.vLong *= 1 - 0.06 * this.driftBlend * dt;
+      }
+    }
+
+    if (this.boosting) {
+      const boostedSpeed = Math.hypot(this.vLong, this.vLat);
+      const boostedLimit = this.topSpeedMs * 1.06;
+      if (boostedSpeed > boostedLimit) {
+        const scale = boostedLimit / boostedSpeed;
+        this.vLong *= scale;
+        this.vLat *= scale;
       }
     }
 
@@ -981,23 +1005,35 @@ export class Vehicle {
       const cz = this.pos.z + f.z * off;
       const c = { x: cx, z: cz };
       const res = world.collideCircle(c, r, vel, atY);
+      this.pos.x += c.x - cx;
+      this.pos.z += c.z - cz;
       if (res) {
         hardest = Math.max(hardest, res.impact);
         hit = res;
-        this.pos.x += c.x - cx;
-        this.pos.z += c.z - cz;
         if (this.effects) this.effects.sparkBurst(c.x, 0.7, c.z, 10 + Math.min(14, res.impact * 1.4), res.nx, res.nz, Math.min(1.8, 0.6 + res.impact * 0.08));
       }
     }
     if (hardest > 0) {
-      // The world has already removed the velocity into the wall. Only the
-      // momentum along it is scrubbed here, in proportion to how hard the car
-      // actually hit: a barrier brush mid-drift costs a few km/h instead of
-      // stopping the car dead, so the slide survives the corner.
-      const scrub = clamp(1 - hardest * 0.024, 0.58, 0.97);
+      // The world has already taken the velocity into the wall out of `vel`, so
+      // writing the body-frame components back is what stops the car ploughing
+      // through the facade — that part runs on every contact. The PENALTY must
+      // not, because `impact` is an approach speed and a car scrubbing along a
+      // barrier re-creates a small one every single frame: the tyres push it in,
+      // the resolver pushes it out, forever. Measured on a slide down a building
+      // face, 150 of 150 frames reported a contact and the peak was 0.07 m/s —
+      // a fortieth of the 2.5 the camera shake and the damage already refuse to
+      // fire below — yet each one cut yaw rate by 28%. Rotation was gone in 0.3 s
+      // and the car pinned itself to the wall. That pulse, landing exactly where
+      // a drift ends up, is the shudder the driver calls shaking.
+      //
+      // The bite therefore ramps in over the same range the rest of the game
+      // treats as a real hit, so a graze keeps the slide alive and anything at
+      // 2.5 or above behaves exactly as it did before.
+      const bite = clamp((hardest - 0.4) / 2.1, 0, 1);
+      const scrub = 1 - (1 - clamp(1 - hardest * 0.024, 0.58, 0.97)) * bite;
       this.vLong = (vel.x * f.x + vel.z * f.z) * scrub;
       this.vLat = (vel.x * l.x + vel.z * l.z) * scrub;
-      this.yawRate *= 0.72;
+      this.yawRate *= 1 - 0.28 * bite;
     }
     if (hit && this.collisionCooldown <= 0) {
       this.collisionCooldown = 0.4;
@@ -1037,6 +1073,16 @@ export class Vehicle {
       const settle = Math.abs(Math.sin(this.wheelSpin * 0.7)) * clamp(this.speedKmh / 260, 0, 1) * 0.004;
       this.heave = damp(this.heave, -settle, 8, dt);
       body.position.y = 0.5 + this.visual.rideHeight + this.heave;
+    }
+
+    // At zero condition the engine is done, and the bonnet goes up with it. The
+    // hinge is damped rather than thrown so the panel lifts over about a second;
+    // the assembly is switched off entirely until then, so a healthy car — and
+    // every traffic car — pays nothing for it.
+    if (this.visual.hood) {
+      this.hoodOpen = damp(this.hoodOpen, this.damage >= 99.5 ? 1 : 0, 2.6, dt);
+      this.visual.hood.group.visible = this.hoodOpen > 0.015;
+      this.visual.hood.hinge.rotation.z = this.hoodOpen * 0.44;
     }
 
     if (!this.effects) return;

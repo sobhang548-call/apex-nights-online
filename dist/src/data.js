@@ -355,6 +355,76 @@ export const CARS = [
       exhaust: 2, arch: 0.5, wing: 'gt',
     },
   },
+  {
+    id: 'velocita',
+    brand: 'MARANELLO', name: 'VELOCITA 812', cls: 'AUTOMATIC V12 GT',
+    price: 198000, tagline: 'A grand-tourer with paddle-free lightning shifts.',
+    power: 805, mass: 1540, drive: 'RWD', grip: 1.24, brake: 1.22, handling: 1.18,
+    topSpeed: 354, accel: 2.8, shift: 1.62, automatic: true, transmission: '7-SPEED DCT',
+    color: '#8c1020', unlockWins: 6,
+    shape: {
+      type: 'coupe', length: 4.72, width: 1.97, height: 1.25, wheelbase: 2.7,
+      track: 1.66, wheelR: 0.37, belt: 0.9, hood: 0.84, roof: 1.25,
+      cabin: [0.62, 0.04, -0.76, -1.28], grille: 'mesh', lights: 'blade',
+      exhaust: 4, arch: 0.47, wing: 'lip',
+    },
+  },
+  {
+    id: 'eclipsegt',
+    brand: 'ZUFFEN', name: 'ECLIPSE GT', cls: 'AUTOMATIC AWD SUPER',
+    price: 245000, tagline: 'All-wheel-drive precision with seamless launch control.',
+    power: 780, mass: 1490, drive: 'AWD', grip: 1.3, brake: 1.26, handling: 1.27,
+    topSpeed: 362, accel: 2.5, shift: 1.7, automatic: true, transmission: '8-SPEED PDK',
+    color: '#d9b25f', unlockWins: 8,
+    shape: {
+      type: 'super', length: 4.62, width: 1.98, height: 1.2, wheelbase: 2.65,
+      track: 1.68, wheelR: 0.37, belt: 0.87, hood: 0.8, roof: 1.2,
+      cabin: [0.55, 0.0, -0.7, -1.2], grille: 'blade', lights: 'laser',
+      exhaust: 4, arch: 0.48, wing: 'gt',
+    },
+  },
+  {
+    id: 'nightdrive',
+    brand: 'AERO', name: 'NIGHTDRIVE X', cls: 'AUTOMATIC HYPERCAR',
+    price: 318000, tagline: 'Hybrid torque, active aero and zero hesitation.',
+    power: 940, mass: 1320, drive: 'AWD', grip: 1.35, brake: 1.34, handling: 1.32,
+    topSpeed: 386, accel: 2.2, shift: 1.8, automatic: true, transmission: '9-SPEED DCT',
+    color: '#23c8d9', unlockWins: 10,
+    shape: {
+      type: 'hyper', length: 4.88, width: 2.04, height: 1.12, wheelbase: 2.74,
+      track: 1.71, wheelR: 0.38, belt: 0.84, hood: 0.75, roof: 1.12,
+      cabin: [0.48, -0.02, -0.63, -1.16], grille: 'blade', lights: 'laser',
+      exhaust: 2, arch: 0.5, wing: 'gt',
+    },
+  },
+  {
+    id: 'royalawd',
+    brand: 'STUTTGAR', name: 'ROYAL AWD', cls: 'AUTOMATIC EXECUTIVE GT',
+    price: 276000, tagline: 'Executive comfort hiding a four-digit launch.',
+    power: 735, mass: 1870, drive: 'AWD', grip: 1.2, brake: 1.25, handling: 1.1,
+    topSpeed: 338, accel: 2.9, shift: 1.5, automatic: true, transmission: '9-SPEED AUTO',
+    color: '#1b4b3f', unlockWins: 9,
+    shape: {
+      type: 'sedan', length: 5.08, width: 1.98, height: 1.43, wheelbase: 2.98,
+      track: 1.68, wheelR: 0.38, belt: 1.0, hood: 0.98, roof: 1.43,
+      cabin: [0.98, 0.28, -0.94, -1.7], grille: 'panamericana', lights: 'slash',
+      exhaust: 4, arch: 0.48, wing: 'lip',
+    },
+  },
+  {
+    id: 'monarchx',
+    brand: 'DETROIT', name: 'MONARCH X', cls: 'AUTOMATIC ELECTRIC GT',
+    price: 365000, tagline: 'Instant electric thrust with an intelligent single-speed box.',
+    power: 1100, mass: 2140, drive: 'AWD', grip: 1.28, brake: 1.3, handling: 1.12,
+    topSpeed: 345, accel: 2.0, shift: 1.9, automatic: true, transmission: 'SINGLE-SPEED AUTO',
+    color: '#7d8d9c', unlockWins: 12,
+    shape: {
+      type: 'coupe', length: 5.0, width: 2.02, height: 1.3, wheelbase: 2.92,
+      track: 1.7, wheelR: 0.39, belt: 0.94, hood: 0.86, roof: 1.3,
+      cabin: [0.78, 0.1, -0.98, -1.66], grille: 'ev', lights: 'bar',
+      exhaust: 0, arch: 0.5, wing: 'gt',
+    },
+  },
 ];
 
 export const CAR_BY_ID = Object.fromEntries(CARS.map((c) => [c.id, c]));
@@ -387,6 +457,42 @@ export function emptyCosmetics(color) {
 export function upgradeCost(up, level) {
   if (level >= up.max) return 0;
   return Math.round((up.base * Math.pow(up.grow, level)) / 100) * 100;
+}
+
+// The wardrobe a split-screen driver may wear: only what the career save has
+// already bought for that car, plus the stock parts it shipped with and
+// whatever is hanging on it now. Purchases are recorded on the owned-car entry
+// (paints hold hexes, the rest hold ids); a car that was never styled has no
+// lists, so stock is the whole wardrobe. Nothing here charges money, and
+// nothing here writes to the save.
+export function ownedStyle(save, carId) {
+  const cos = purchasedCosmetics(save, carId);
+  const st = (save && save.owned && save.owned[carId]) || null;
+  // Paints are recorded as hexes, and a hex can differ from the catalogue only
+  // in case, so every comparison here is the case-blind one the garage uses.
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  const pick = (list, catalog, worn, key = 'id') => {
+    const wanted = new Set((Array.isArray(list) ? list : []).filter((v) => catalog.some((c) => same(c[key], v))).map((v) => String(v).toLowerCase()));
+    wanted.add(String(catalog.some((c) => same(c[key], worn)) ? worn : catalog[0][key]).toLowerCase());
+    return catalog.filter((c) => wanted.has(String(c[key]).toLowerCase())).map((c) => c[key]);
+  };
+  return {
+    paints: pick(st && st.paints, PAINTS, cos.paint, 'hex'),
+    rims: pick(st && st.rims, RIMS, cos.rimStyle),
+    spoilers: pick(st && st.spoilers, SPOILERS, cos.spoiler),
+    neons: pick(st && st.neons, NEONS, cos.neon),
+  };
+}
+
+// The cosmetics a career car wears, with the stock defaults underneath so the
+// entry can be partial. Rebuilding a session body from this makes it look the
+// way the same car looks in single player.
+export function purchasedCosmetics(save, carId, paint) {
+  const def = CAR_BY_ID[carId] || CAR_BY_ID.sp320;
+  const st = (save && save.owned && save.owned[carId]) || null;
+  const cos = { ...emptyCosmetics(def.color), ...((st && st.cosmetics) || {}) };
+  if (paint) cos.paint = paint;
+  return cos;
 }
 
 export function computeStats(def, up = {}) {
@@ -516,24 +622,6 @@ export const RACES = [
     rivals: ['sp440', 's43', 'venom'],
     tip: 'Long straights, heavy braking zones. Use the handbrake to rotate.',
     blurb: 'Warehouse district circuit with long full-throttle runs.',
-  },
-  {
-    id: 'airfield',
-    name: 'AIRFIELD ATTACK',
-    district: 'SOUTH AIRFIELD',
-    type: 'sprint',
-    laps: 1,
-    start: { x: 80, z: 560 },
-    gates: [
-      { x: 80, z: 880 }, { x: 400, z: 880 }, { x: 400, z: 560 },
-      { x: 720, z: 560 }, { x: 720, z: 880 },
-    ],
-    payout: [34000, 11000, 4200],
-    requires: 'industrial',
-    difficulty: 2.8,
-    rivals: ['venom', 'nightfall', 'gtm'],
-    tip: 'Wide open tarmac — but the walls at the airfield gate are waiting.',
-    blurb: 'Blast past the south airfield with two 90-degree switchbacks.',
   },
   {
     id: 'coast',

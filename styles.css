@@ -12,6 +12,13 @@
   --green: #4dffa6;
   --danger: #ff3b4e;
   --orange: #ff6b35;
+  /* A fifth chart hue: the average reference must not read as another data series,
+     so it takes a violet none of the four driver marks use. */
+  --violet: #b98cff;
+  --chart-weekend: rgba(185, 140, 255, .07);
+  --chart-weekend-key: rgba(185, 140, 255, .3);
+  --chart-pin: rgba(255, 176, 32, .13);
+  --chart-pin-line: rgba(255, 176, 32, .5);
   /* Dark-only surfaces the dashboard used to hard-code. They live here so the
      light theme has one place to flip instead of one rule per widget. */
   --row-text: #d8e0ea;
@@ -101,6 +108,15 @@ kbd {
     radial-gradient(ellipse at 50% 45%, rgba(4, 6, 9, .58) 0%, rgba(3, 5, 8, .86) 68%, rgba(2, 3, 6, .94) 100%);
 }
 .screen.hidden { display: none !important; }
+/* The pause card and the settings dialog are both full-bleed `.screen` layers at
+   z 40, and the pause markup comes later in the document, so the pause menu
+   paints over the very controls the driver opened settings to reach. One step
+   above the lobby rail puts the dialog on top of every layer it can be called
+   from. */
+#settingsScreen { z-index: 46; }
+/* A parked layer keeps its layout, so closing hands focus back to the button
+   that opened it; it just stops covering the screen. */
+.screen.parked { visibility: hidden; }
 
 /* ============ HUD ============ */
 #hud { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
@@ -251,6 +267,7 @@ kbd {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
 }
 .gear-label { font-size: 7px; letter-spacing: .24em; color: var(--muted); }
+.gear-box.auto .gear-label { color: var(--cyan); text-shadow: 0 0 10px rgba(37,224,255,.45); }
 #gearValue { font-size: 21px; font-weight: 700; color: var(--accent); line-height: 1; transition: color .18s, text-shadow .18s; }
 #gearValue.shift { color: #fff; text-shadow: 0 0 16px rgba(255,255,255,.9); }
 .rpm-bar { position: absolute; bottom: 24px; left: 78px; right: 78px; height: 3px; background: rgba(255,255,255,.09); border-radius: 2px; overflow: hidden; }
@@ -508,6 +525,103 @@ kbd {
 .modal-head h2 { margin: 4px 0 0; font-size: 28px; letter-spacing: .04em; font-weight: 800; font-style: italic; }
 .kicker { font-size: 9px; letter-spacing: .28em; color: var(--accent); font-weight: 700; }
 
+/* ============ Public leaderboards ============ */
+#leaderboardScreen { z-index: 120; }
+.leaderboard-modal { width: min(720px, 94vw); padding: 24px 28px 22px; }
+.leaderboard-modal .modal-head { margin-bottom: 16px; }
+.leaderboard-modal h2 { font-size: clamp(22px, 4vw, 30px); }
+.leaderboard-tabs { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); }
+.leaderboard-tab {
+  min-height: 42px; padding: 10px 14px; border: 0; border-right: 1px solid var(--line);
+  background: rgba(255,255,255,.02); color: var(--muted); font: inherit; font-size: 10px;
+  font-weight: 800; letter-spacing: .16em; cursor: pointer;
+}
+.leaderboard-tab:last-child { border-right: 0; }
+.leaderboard-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
+.leaderboard-tab:focus-visible, .leaderboard-history-open:focus-visible, .leaderboard-history-nav .btn:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+.leaderboard-board-note { margin: 12px 1px 0; color: var(--cyan); font-size: 8px; line-height: 1.6; letter-spacing: .13em; }
+.leaderboard-columns, .leaderboard-entry {
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+}
+.leaderboard-columns.race-board, .leaderboard-entry.race-board {
+  grid-template-columns: 44px minmax(0, 1fr) 92px 78px;
+}
+.leaderboard-columns { padding: 16px 13px 8px; color: var(--muted); font-size: 8px; font-weight: 700; letter-spacing: .2em; }
+.leaderboard-columns span:last-child { text-align: right; }
+.leaderboard-rows {
+  list-style: none; margin: 0; padding: 0 6px 0 0;
+  max-height: min(42vh, 390px); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--cyan-line) transparent;
+}
+.leaderboard-entry {
+  min-height: 47px; padding: 8px 13px; border-bottom: 1px solid var(--line);
+  background: rgba(255,255,255,.018); transition: background .15s;
+}
+.leaderboard-entry:hover { background: var(--row-hover); }
+.leaderboard-rank { color: var(--muted); font-size: 16px; font-weight: 800; font-style: italic; font-variant-numeric: tabular-nums; }
+.leaderboard-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 800; letter-spacing: .1em; }
+.leaderboard-time { color: var(--text); text-align: right; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.leaderboard-history-open { justify-self: end; min-width: 68px; }
+.leaderboard-entry.rank-1 { border-left: 2px solid var(--accent); background: var(--accent-soft); }
+.leaderboard-entry.rank-1 .leaderboard-rank, .leaderboard-entry.rank-1 .leaderboard-name { color: var(--accent); }
+.leaderboard-entry.rank-2 { border-left: 2px solid var(--cyan); }
+.leaderboard-entry.rank-2 .leaderboard-rank { color: var(--cyan); }
+.leaderboard-entry.rank-3 { border-left: 2px solid var(--green); }
+.leaderboard-entry.rank-3 .leaderboard-rank { color: var(--green); }
+.leaderboard-state {
+  min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 9px; padding: 24px; text-align: center; color: var(--muted);
+  font-size: 11px; line-height: 1.6; letter-spacing: .05em;
+}
+.leaderboard-state strong { color: var(--text); font-size: 11px; letter-spacing: .16em; }
+.leaderboard-state .btn { margin-top: 5px; }
+.leaderboard-history { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.leaderboard-history-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.leaderboard-history-head h3 { margin: 0; color: var(--text); font-size: 12px; letter-spacing: .12em; }
+.leaderboard-history-summary { margin: 6px 0 0; color: var(--cyan); font-size: 8px; line-height: 1.6; letter-spacing: .1em; }
+.leaderboard-history-columns, .leaderboard-history-entry { grid-template-columns: minmax(0, 1fr) 88px 42px 128px; }
+.leaderboard-history-rows {
+  list-style: none; margin: 0; padding: 0 6px 0 0; max-height: 300px;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  scrollbar-color: var(--cyan-line) transparent;
+}
+.leaderboard-history-entry {
+  display: grid; align-items: center; gap: 10px; min-height: 42px; padding: 7px 11px;
+  border-bottom: 1px solid var(--line); background: rgba(255,255,255,.018);
+  font-size: 10px; transition: background .15s;
+}
+.leaderboard-history-entry:hover { background: var(--row-hover); }
+.leaderboard-history-race { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; letter-spacing: .05em; }
+.leaderboard-history-place { color: var(--cyan); font-weight: 800; text-align: center; }
+.leaderboard-history-date { color: var(--muted); font-size: 9px; text-align: right; }
+.leaderboard-history-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.leaderboard-history-status { flex: 1; color: var(--cyan); text-align: center; font-size: 8px; font-weight: 700; letter-spacing: .14em; }
+.leaderboard-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.leaderboard-updated, .leaderboard-schedule { color: var(--muted); font-size: 8px; letter-spacing: .1em; }
+.leaderboard-status { flex: 1; color: var(--cyan); font-size: 8px; font-weight: 700; letter-spacing: .16em; }
+.leaderboard-foot .btn { flex: 0 0 auto; }
+.leaderboard-modal:not(.hidden) { animation: leaderboardIn .18s ease-out; }
+@keyframes leaderboardIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (max-width: 560px) {
+  .leaderboard-modal { padding: 20px 14px 18px; }
+  .leaderboard-board-note { font-size: 7px; }
+  .leaderboard-columns, .leaderboard-entry { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 7px; padding-left: 8px; padding-right: 8px; }
+  .leaderboard-columns.race-board, .leaderboard-entry.race-board { grid-template-columns: 32px minmax(0, 1fr) 76px 64px; }
+  .leaderboard-name { font-size: 10px; letter-spacing: .04em; }
+  .leaderboard-time { font-size: 11px; }
+  .leaderboard-history-open { min-width: 58px; padding-left: 7px; padding-right: 7px; font-size: 8px; }
+  .leaderboard-history-head { gap: 8px; }
+  .leaderboard-history-head h3 { font-size: 10px; }
+  .leaderboard-history-columns { display: none; }
+  .leaderboard-history-entry { grid-template-columns: minmax(0, 1fr) 78px 34px; gap: 7px; }
+  .leaderboard-history-date { grid-column: 1 / -1; text-align: left; font-size: 8px; }
+  .leaderboard-updated { display: none; }
+  .leaderboard-schedule { flex-basis: 100%; order: 3; }
+  .leaderboard-status { font-size: 7px; }
+}
+
 .guide-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
 .guide-col h3 { font-size: 10px; letter-spacing: .28em; color: var(--muted); margin: 0 0 14px; }
 .guide-col h3.guide-sub { margin-top: 20px; color: var(--cyan); }
@@ -532,6 +646,11 @@ kbd {
 .seg button.active { background: var(--accent); color: #17110a; }
 input[type=range] { -webkit-appearance: none; width: 160px; height: 3px; background: rgba(255,255,255,.15); border-radius: 2px; outline: none; }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px rgba(255,176,32,.6); }
+.advanced-settings { display: grid; gap: 12px; margin-top: 2px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); }
+.advanced-heading { display: flex; justify-content: space-between; align-items: baseline; color: var(--cyan); font-size: 9px; letter-spacing: .2em; font-weight: 700; }
+.advanced-heading small { color: var(--muted); font-size: 8px; letter-spacing: .14em; font-weight: 500; }
+.setting-row select { min-width: 132px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 2px; background: #0b1119; color: var(--text); font: inherit; font-size: 9px; letter-spacing: .12em; }
+.setting-row output { min-width: 42px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
 
 /* ============ Garage / Dealer ============ */
 .garage-screen {
@@ -690,6 +809,13 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px;
 .result-rows { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 0; margin-bottom: 18px; }
 .result-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 4px; font-size: 10px; letter-spacing: .18em; color: var(--muted); }
 .result-row b { font-size: 15px; color: var(--text); letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+.result-field { margin: -4px 0 18px; }
+.result-field-title { padding: 8px 4px; color: var(--muted); font-size: 9px; letter-spacing: .18em; }
+.result-field-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 7px 4px; border-top: 1px solid var(--line); }
+.result-field-row b { color: var(--accent); font-size: 12px; font-style: italic; }
+.result-field-row span { overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 800; letter-spacing: .08em; white-space: nowrap; }
+.result-field-row time { font-size: 12px; font-variant-numeric: tabular-nums; }
+.result-field-row small { grid-column: 2 / 4; color: var(--muted); font-size: 8px; letter-spacing: .12em; }
 .unlock-banner {
   display: flex; align-items: center; gap: 12px; text-align: left;
   border: 1px solid rgba(37,224,255,.3); background: rgba(37,224,255,.06);
@@ -786,6 +912,100 @@ body.in-split #minimapWrap, body.in-split #gaugeWrap { display: none; }
 .split-cell.compact .split-car { display: none; }
 
 /* Free-roam prompt over the split view, e.g. "F · START HARBOR SPRINT". */
+
+/* The garage counter: the single player customise page itself, drawn inside
+   every driver's own cell so all of them shop at the same time. It is laid out
+   at the page's own 1000x560 (720x430 once a cell gets small) and scaled to
+   fit, which is what keeps a 2-player and a 4-player cell reading as the same
+   room instead of a different one. The middle column is left clear: the cell is
+   already rendering that driver's car and the camera is orbiting it, so no
+   second preview and no blur pass is added per cell — an integrated GPU pays
+   for neither. Nothing here takes money: unbought chips keep their price and
+   go sg-lock, and the cycle skips past them. */
+.sg-panel {
+  position: absolute; inset: 0; z-index: 6;
+  overflow: hidden; pointer-events: none;
+}
+.sg-shop {
+  position: absolute; top: 0; left: 0;
+  width: 1000px; height: 560px;
+  transform-origin: 0 0;
+  color: var(--text);
+}
+.sg-shop.sg-mini { width: 720px; height: 430px; }
+/* The three surfaces are scrims, not the page background: whatever the cell is
+   drawing stays visible behind them, and the car column stays untouched. */
+.sg-shop .shop-topbar {
+  height: 74px; padding: 0 22px; gap: 16px;
+  background: linear-gradient(180deg, rgba(8, 11, 16, .95), rgba(8, 11, 16, .7));
+}
+.sg-shop .shop-title .kicker { font-size: 8px; letter-spacing: .3em; color: var(--cyan); }
+.sg-shop .shop-title h2 { font-size: 19px; margin: 2px 0 0; }
+.sg-shop .shop-money { font-size: 21px; }
+.sg-shop .shop-money .cur { font-size: 13px; }
+.sg-shop .close-btn { width: 30px; height: 30px; font-size: 18px; }
+.sg-shop .shop-body {
+  inset: 74px 0 0 0;
+  grid-template-columns: 330px 1fr 252px;
+}
+.sg-shop .shop-left {
+  padding: 12px 16px 16px 20px; overflow-y: auto;
+  background: linear-gradient(90deg, rgba(7, 10, 14, .93), rgba(7, 10, 14, .84));
+}
+.sg-shop .shop-right {
+  padding: 14px 18px; overflow-y: auto;
+  background: linear-gradient(270deg, rgba(7, 10, 14, .93), rgba(7, 10, 14, .84));
+}
+.sg-shop .shop-preview { background: transparent; }
+.sg-shop.sg-mini .shop-topbar { height: 58px; padding: 0 14px; }
+.sg-shop.sg-mini .shop-title h2 { font-size: 15px; }
+.sg-shop.sg-mini .shop-money { font-size: 16px; }
+.sg-shop.sg-mini .shop-money .cur { font-size: 10px; }
+.sg-shop.sg-mini .close-btn { width: 24px; height: 24px; font-size: 15px; }
+.sg-shop.sg-mini .shop-body { inset: 58px 0 0 0; grid-template-columns: 236px 1fr 190px; }
+.sg-shop.sg-mini .shop-left { padding: 8px 10px 10px 12px; }
+.sg-shop.sg-mini .shop-right { padding: 10px 12px; }
+.sg-shop .panel-section-title { margin: 9px 0 3px; }
+.sg-shop .swatches { gap: 7px; margin: 5px 0 17px; }
+.sg-shop .swatch { width: 34px; height: 34px; }
+.sg-shop .option { padding: 6px 8px; font-size: 9px; }
+.sg-shop .fleet-row { padding: 8px 10px; }
+.sg-shop .invested { font-size: 16px; }
+.sg-shop .stat-row { grid-template-columns: 54px 1fr 48px; gap: 6px; font-size: 8px; letter-spacing: .04em; }
+.sg-shop .garage-actions { margin-top: 14px; }
+.sg-shop .btn-sm { padding: 8px 12px; font-size: 9px; }
+.sg-shop .hintline { font-size: 8px; }
+.sg-shop .lock-note { font-size: 8px; }
+/* Cursor marks: the row the driver is on, and the chips it can change. A
+   focused option grid gets an inset rail so the column position survives the
+   scaled-down type. */
+.sg-shop .sg-on { color: var(--cyan); background: rgba(37,224,255,.1); box-shadow: inset 2px 0 0 var(--cyan); }
+.sg-shop .sg-row { box-shadow: inset 0 0 0 1px rgba(37,224,255,.34); border-radius: 3px; }
+.sg-shop .btn.sg-on, .sg-shop .close-btn.sg-on {
+  color: var(--cyan); background: rgba(37,224,255,.16); border-color: rgba(37,224,255,.5);
+}
+.sg-shop .sg-lock { opacity: .38; }
+.sg-shop .sg-health { height: 100%; border-radius: 3px; background: var(--green); }
+.sg-shop .sg-health.bad { background: #ff6a55; }
+.sg-shop .sg-mt { margin-top: 16px; }
+.sg-notice {
+  position: absolute; left: 14px; bottom: 34px;
+  padding: 5px 10px; border-radius: 2px;
+  border: 1px solid rgba(77,255,166,.34); background: rgba(6, 12, 10, .9);
+  font-size: 11px; font-weight: 800; letter-spacing: .14em; color: var(--green);
+}
+.sg-shop.sg-mini .sg-notice { bottom: 26px; font-size: 9px; }
+.sg-foot {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 5px 14px; text-align: center;
+  background: rgba(6, 9, 13, .92); border-top: 1px solid rgba(37,224,255,.16);
+  font-size: 10px; letter-spacing: .14em; color: var(--muted);
+}
+.sg-shop.sg-mini .sg-foot { font-size: 8px; padding: 4px 8px; }
+.sg-foot kbd { color: var(--accent); font-weight: 800; }
+/* The counter holds the cell: the speed stack and the minimap would only be
+   read by nobody, since the page fills the same corners. */
+.split-cell.garage .split-panel, .split-cell.garage .split-map { display: none; }
 .split-prompt {
   position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
   z-index: 25; display: flex; align-items: center; gap: 10px;
@@ -864,8 +1084,90 @@ body.in-split #minimapWrap, body.in-split #gaugeWrap { display: none; }
 .lobby-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
 .lobby-foot .btn { flex: 1; min-width: 0; justify-content: center; }
 .lobby-foot .btn[disabled] { opacity: .45; }
+.lobby-parkour-entry {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 12px; border: 1px solid var(--cyan-line); border-left: 2px solid var(--cyan);
+  background: rgba(37, 224, 255, .055);
+}
+.lobby-parkour-entry p { margin: 4px 0 0; color: var(--muted); font-size: 8px; letter-spacing: .06em; }
+.lobby-parkour-entry .btn { flex: 0 0 auto; white-space: nowrap; }
+.parkour-picker {
+  position: absolute; inset: 0; z-index: 46; display: flex; align-items: center; justify-content: center;
+  padding: 20px; pointer-events: auto; background: rgba(3, 6, 10, .66);
+}
+.parkour-picker.hidden { display: none !important; }
+.parkour-panel { width: min(720px, 94vw); max-height: calc(100% - 24px); margin: 0; background: rgba(6, 10, 15, .97); }
+.parkour-course-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 12px; }
+.parkour-course {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 126px;
+  padding: 18px; text-align: left; white-space: normal;
+}
+.parkour-course .kicker { color: var(--cyan); }
+.parkour-course strong { font-size: 18px; font-style: italic; letter-spacing: .025em; }
+.parkour-course small { color: var(--muted); font-size: 10px; line-height: 1.5; }
+.parkour-course[disabled] { opacity: .4; cursor: not-allowed; }
+.parkour-controls { color: var(--muted); font-size: 9px; line-height: 1.6; letter-spacing: .07em; text-align: center; }
 .hintline.ok { color: var(--green); }
 .hintline.err { color: var(--danger); }
+
+.online-panel { width: min(500px, 54vw); background: rgba(6, 10, 15, .94); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.online-gate { display: flex; flex-direction: column; gap: 14px; }
+.gate-heading { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--cyan-line); background: linear-gradient(110deg, rgba(37,224,255,.11), rgba(37,224,255,.02)); }
+.gate-heading .kicker { color: var(--cyan); }
+.gate-heading h3 { margin: 3px 0 0; font-size: 17px; font-weight: 800; letter-spacing: .035em; }
+.gate-number { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border: 1px solid var(--cyan-line); color: var(--cyan); font-size: 23px; font-weight: 800; font-style: italic; }
+.gate-readout { display: grid; gap: 6px; padding: 10px 12px; border-left: 2px solid var(--cyan); background: rgba(255,255,255,.025); }
+.gate-readout span { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 8px; font-weight: 700; letter-spacing: .16em; }
+.gate-readout .gate-local { color: var(--accent); }
+.gate-lamp { width: 5px; height: 5px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px rgba(77,255,166,.55); }
+.gate-local .gate-lamp { background: var(--accent); box-shadow: 0 0 8px rgba(255,176,32,.5); }
+.gate-ready { width: 100%; min-height: 46px; letter-spacing: .12em; }
+.gate-note { margin: -4px 0 0; color: var(--hint); font-size: 9px; line-height: 1.5; text-align: center; }
+#onlineEntry { display: flex; flex-direction: column; gap: 10px; }
+.online-create { width: 100%; }
+.online-code-label { margin-top: 4px; color: var(--muted); font-size: 8px; font-weight: 700; letter-spacing: .18em; }
+.online-join-row { display: flex; gap: 8px; }
+.online-code {
+  flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 2px;
+  background: rgba(255,255,255,.04); color: var(--accent); font: inherit; font-size: 18px; font-weight: 800;
+  letter-spacing: .28em; text-transform: uppercase; outline: none;
+}
+.online-code:focus { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(255,176,32,.2); }
+.online-code::placeholder { color: var(--muted); opacity: .55; }
+.online-room-code { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid rgba(255,176,32,.4); background: var(--accent-soft); }
+.online-room-code span { color: var(--muted); font-size: 8px; font-weight: 700; letter-spacing: .2em; }
+.online-room-code strong { color: var(--accent); font-size: 22px; font-weight: 800; letter-spacing: .24em; }
+.online-car-select { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 2px; background: #0b1119; color: var(--text); font: inherit; font-size: 11px; font-weight: 700; }
+.online-ready-foot { margin-top: 0; }
+.online-status { min-height: 28px; margin: 2px 0 0; color: var(--cyan); font-size: 9px; font-weight: 700; line-height: 1.5; letter-spacing: .1em; }
+#onlineRematch { width: 100%; }
+.voice-dock {
+  position: fixed; right: 18px; bottom: 18px; z-index: 38; width: min(330px, calc(100vw - 36px));
+  padding: 10px 12px; border: 1px solid rgba(37,224,255,.34); border-radius: 4px;
+  background: linear-gradient(135deg, rgba(11,17,25,.94), rgba(7,11,17,.88));
+  box-shadow: 0 12px 34px rgba(0,0,0,.34); backdrop-filter: blur(10px);
+}
+.voice-dock-head { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 8px; font-weight: 800; letter-spacing: .18em; }
+.voice-lamp { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.22); }
+.voice-dock.talking .voice-lamp { background: var(--green); box-shadow: 0 0 12px rgba(77,255,166,.75); }
+.voice-dock-controls { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 6px; margin-top: 8px; }
+.voice-dock-controls .btn { min-width: 0; padding: 8px 6px; font-size: 9px; letter-spacing: .08em; }
+.voice-dock-controls .btn.on { border-color: rgba(255,176,32,.65); color: var(--accent); background: var(--accent-soft); }
+.voice-dock-state { margin-top: 7px; min-height: 12px; color: var(--cyan); font-size: 8px; font-weight: 700; line-height: 1.4; letter-spacing: .08em; }
+@media (max-width: 720px) {
+  .online-panel { width: calc(100% - 20px); margin: 10px; max-height: calc(100% - 20px); }
+  .online-room-code strong { font-size: 19px; }
+  .gate-heading { padding: 10px; }
+  .gate-heading h3 { font-size: 15px; }
+  .gate-number { width: 38px; height: 38px; flex-basis: 38px; font-size: 20px; }
+  .voice-dock { right: 10px; bottom: 10px; width: calc(100vw - 20px); }
+  .lobby-parkour-entry { align-items: flex-start; flex-direction: column; }
+  .lobby-parkour-entry .btn { width: 100%; }
+  .parkour-picker { padding: 10px; }
+  .parkour-panel { max-height: calc(100% - 12px); }
+  .parkour-course-grid { grid-template-columns: 1fr; }
+  .parkour-course { min-height: 104px; }
+}
 
 /* ============ Split-screen race vote (after the finish) ============ */
 #raceVote {
@@ -1041,17 +1343,36 @@ body.pad-ps .pd-view::after { content: 'CREATE' } body.pad-ps .pd-menu::after { 
    exists yet, so this screen costs one composited layer and nothing per frame. */
 #authGate {
   z-index: 110;
-  /* The last layer is opaque: the menu screen sits behind this and must not
-     bleed through the coloured radials. */
+  /* Column so the Bale channel sits at the foot of the screen on every tab.
+     Auto margins centre the form in the height that is left; on a viewport too
+     short for both they collapse and the gate scrolls, so the channel can never
+     land on top of the form. */
+  flex-direction: column;
+  padding: clamp(14px, 3.5vh, 36px) 0 clamp(12px, 2.5vh, 26px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(77, 255, 166, .5) rgba(255, 255, 255, .05);
+  /* The opaque floor is a plain colour instead of a fourth full-viewport
+     gradient image: same pixels, one less layer to rasterise. It still sits
+     under the radials, so the menu behind cannot bleed through. */
   background:
     radial-gradient(ellipse at 22% 78%, rgba(255, 107, 53, .13), transparent 46%),
     radial-gradient(ellipse at 78% 18%, rgba(37, 224, 255, .11), transparent 48%),
-    radial-gradient(ellipse at 50% 45%, rgba(4, 6, 9, .72) 0%, #04060a 62%, #020306 100%),
-    linear-gradient(#04060a, #04060a);
+    radial-gradient(ellipse at 50% 45%, rgba(4, 6, 9, .72) 0%, #04060a 62%, #020306 100%)
+    #04060a;
 }
+#authGate::-webkit-scrollbar { width: 10px; }
+#authGate::-webkit-scrollbar-track { background: rgba(255, 255, 255, .05); }
+#authGate::-webkit-scrollbar-thumb {
+  background: linear-gradient(var(--green), var(--cyan));
+  border: 2px solid transparent; background-clip: padding-box; border-radius: 6px;
+}
+#authGate::-webkit-scrollbar-thumb:hover { background: linear-gradient(var(--cyan), var(--green)); background-clip: padding-box; }
 .gate-inner {
   width: 100%; max-width: 860px; padding: 0 6vw;
   display: flex; flex-direction: column; align-items: flex-start; gap: 26px;
+  margin: auto 0;
 }
 .gate-inner .brand { text-align: left; }
 .gate-inner .brand-title { font-size: clamp(46px, 7vw, 104px); }
@@ -1093,17 +1414,138 @@ body.pad-ps .pd-view::after { content: 'CREATE' } body.pad-ps .pd-menu::after { 
 }
 .gate-input::placeholder { color: var(--placeholder); font-weight: 400; letter-spacing: .06em; }
 .gate-input:focus { border-color: var(--accent); background: var(--field-bg-focus); }
+.gate-turnstile { display: flex; justify-content: center; min-height: 65px; }
+.gate-turnstile iframe { max-width: 100%; }
 .gate-submit { margin-top: 4px; width: 100%; }
 .gate-msg { min-height: 15px; font-size: 11px; letter-spacing: .05em; line-height: 1.45; color: var(--muted); }
 .gate-msg.is-bad { color: var(--danger); }
 .gate-msg.is-good { color: var(--green); }
 .gate-retry { align-self: flex-start; margin-top: -6px; }
+/* One-account-per-browser confirmation. Red because the choice destroys a career. */
+.gate-ask {
+  display: flex; flex-direction: column; gap: 9px; padding: 11px 12px;
+  border: 1px solid rgba(255, 59, 78, .42); border-radius: 8px; background: rgba(255, 59, 78, .07);
+}
+.gate-ask-text { margin: 0; font-size: 11px; letter-spacing: .04em; line-height: 1.5; color: var(--text); }
+.gate-ask-row { display: flex; gap: 8px; }
+.gate-ask-yes { color: var(--danger); border-color: rgba(255, 59, 78, .5); }
+.gate-ask-yes:hover { color: #fff; background: var(--danger); border-color: var(--danger); }
+
+/* ============ Gate help desk ============ */
+/* Pushed to the right end of the tab row so it reads as a separate affordance,
+   not a fourth mode. Height matches the tabs it sits beside. */
+.gate-help {
+  appearance: none; background: transparent; border: 0; margin-left: auto;
+  align-self: center; margin-bottom: -1px; padding: 9px 4px;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--font); font-size: 9px; font-weight: 700; letter-spacing: .18em;
+  color: var(--muted); transition: color .16s;
+}
+.gate-help:hover { color: var(--cyan); }
+.gate-help[aria-expanded='true'] { color: var(--cyan); }
+.gate-help:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+/* Only max-height, opacity and translate animate; the log itself never filters or
+   blurs, which keeps this off the cost path on an integrated GPU. */
+.gate-helper {
+  display: flex; flex-direction: column; gap: 9px; margin-top: 14px;
+  padding: 12px 13px; overflow: hidden;
+  border: 1px solid var(--line-strong); border-radius: 8px;
+  background: rgba(37, 224, 255, .05);
+  animation: gateHelperIn .22s ease-out both;
+}
+.gate-helper.hidden { display: none; }
+@keyframes gateHelperIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.gate-helper-head { display: flex; align-items: center; gap: 10px; }
+.gate-helper-title { font-size: 9px; font-weight: 800; letter-spacing: .24em; color: var(--cyan); }
+.gate-helper-state { flex: 1 1 auto; min-width: 0; font-size: 10px; letter-spacing: .05em; color: var(--muted); }
+.gate-helper-state.is-bad { color: var(--danger); }
+.gate-helper-state.is-wait { color: var(--cyan); }
+.gate-helper-close {
+  appearance: none; flex: 0 0 auto; width: 22px; height: 22px; padding: 0;
+  background: transparent; border: 1px solid var(--line); border-radius: 4px;
+  color: var(--muted); font-size: 15px; line-height: 1;
+}
+.gate-helper-close:hover { color: var(--text); border-color: var(--line-strong); }
+.gate-helper-close:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+/* A bounded scroll box rather than an open-ended one: the card must not grow past
+   the viewport while a driver is still trying to reach the ENTER button. */
+.gate-helper-log {
+  display: flex; flex-direction: column; gap: 7px;
+  max-height: 172px; overflow-y: auto; overscroll-behavior: contain;
+  font-size: 11.5px; line-height: 1.5; letter-spacing: .03em;
+}
+.gate-helper-line { padding: 7px 9px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gate-helper-me { align-self: flex-end; max-width: 88%; color: var(--text); background: rgba(37, 224, 255, .12); }
+.gate-helper-bot { align-self: flex-start; max-width: 96%; color: var(--text); background: rgba(255, 255, 255, .05); }
+.gate-helper-form { display: flex; align-items: flex-end; gap: 8px; }
+.gate-helper-input {
+  flex: 1 1 auto; min-width: 0; resize: none; padding: 9px 11px;
+  background: var(--field-bg); color: var(--text);
+  border: 1px solid var(--line-strong); border-radius: 4px;
+  font-family: var(--font); font-size: 12.5px; letter-spacing: .03em; line-height: 1.45;
+  user-select: text; -webkit-user-select: text; cursor: text;
+}
+.gate-helper-input::placeholder { color: var(--placeholder); }
+.gate-helper-input:focus { border-color: var(--cyan); background: var(--field-bg-focus); }
+.gate-helper-send { flex: 0 0 auto; }
+
 .gate-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 18px;
   width: min(400px, 86vw); font-size: 9px; letter-spacing: .18em; color: var(--link-dim);
 }
 .gate-link { color: var(--link-dim); text-decoration: none; border-bottom: 1px solid transparent; }
 .gate-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* ============ Bale channel strip (gate only) ============ */
+/* Messenger green against the near-black gate: the one thing on this screen that
+   is not amber or cyan, so it reads as its own destination rather than another
+   control. Only opacity and transform animate, so it never repaints the strip. */
+/* Shares .gate-inner's horizontal metrics so the strip starts on the same left
+   rail as the brand and the form card. */
+.gate-channel-row {
+  flex: 0 0 auto; width: 100%; max-width: 860px;
+  padding: 0 6vw; margin-top: 22px;
+}
+.gate-channel {
+  display: flex; align-items: center; gap: 14px;
+  width: min(560px, 100%); padding: 12px 16px;
+  text-decoration: none; color: var(--text);
+  background: linear-gradient(100deg, rgba(77, 255, 166, .18), rgba(37, 224, 255, .10) 56%, rgba(6, 10, 14, .94));
+  border: 1px solid rgba(77, 255, 166, .58);
+  box-shadow: inset 0 0 24px rgba(77, 255, 166, .12), inset 3px 0 0 var(--green);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+  animation: gateChannelIn .5s .3s both cubic-bezier(.2, .7, .3, 1);
+}
+@keyframes gateChannelIn { from { opacity: 0; } to { opacity: 1; } }
+.gate-channel:hover {
+  border-color: var(--green); transform: translateY(-1px);
+  box-shadow: inset 0 0 30px rgba(77, 255, 166, .2), inset 3px 0 0 var(--green);
+}
+.gate-channel:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.gate-channel-badge {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; color: #04120b;
+  background: linear-gradient(150deg, var(--green), var(--cyan));
+  border-radius: 3px; box-shadow: 0 0 18px rgba(77, 255, 166, .45);
+  /* Three beats on arrival to catch the eye, then it stops: no permanent
+     compositor ticker while a driver is still typing their password. */
+  animation: channelBeat 2.4s .6s ease-in-out 3;
+}
+@keyframes channelBeat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+.gate-channel-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gate-channel-kicker { font-size: 9px; font-weight: 800; letter-spacing: .24em; color: var(--green); }
+.gate-channel-title { font-size: 14px; font-weight: 700; letter-spacing: .03em; line-height: 1.25; color: #f3fbf7; }
+.gate-channel-sub { font-size: 10.5px; letter-spacing: .06em; line-height: 1.35; color: rgba(214, 240, 228, .74); }
+.gate-channel-go {
+  flex: 0 0 auto; margin-left: auto; display: inline-flex; align-items: center; gap: 5px;
+  padding: 8px 12px; border-radius: 2px;
+  font-size: 10px; font-weight: 800; letter-spacing: .18em;
+  color: #04120b; background: var(--green);
+  transition: background .16s ease;
+}
+.gate-channel-arrow { font-size: 14px; line-height: 1; }
+.gate-channel:hover .gate-channel-go { background: var(--cyan); }
 
 /* ============ Signed-in driver card ============ */
 .player-card { padding: 8px 12px; }
@@ -1217,7 +1659,7 @@ body.admin-page {
 .chart-num { fill: var(--muted); font-size: 9px; text-anchor: end; font-variant-numeric: tabular-nums; }
 .chart-bar.is-drivers { fill: var(--accent); }
 .chart-bar.is-returning { fill: var(--cyan); opacity: .78; }
-.chart-player-line { fill: none; stroke: var(--green); stroke-width: 1.8; stroke-linejoin: miter; }
+.chart-player-line { fill: none; stroke: var(--green); stroke-width: 1.8; stroke-linejoin: miter; pointer-events: none; }
 .chart-player-dot { fill: var(--green); stroke: var(--panel-solid); stroke-width: 1; }
 .chart-last-dot { fill: var(--orange); stroke: var(--panel-solid); stroke-width: 1; }
 .chart-hover { fill: transparent; pointer-events: all; }
@@ -1234,12 +1676,150 @@ body.admin-page {
 .chart-swatch.is-returning { background: var(--cyan); opacity: .78; }
 .chart-swatch.is-players { background: var(--green); height: 3px; border-radius: 0; }
 .chart-swatch.is-last { background: var(--orange); transform: rotate(45deg) scale(.75); }
-
-/* Online now, row actions and the live game control */
-.online-dot {
-  display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%;
-  background: var(--green); box-shadow: 0 0 8px rgba(77, 255, 166, .55); vertical-align: 1px;
+.chart-swatch.is-avg {
+  background: none; height: 0; border-top: 2px dashed var(--violet); border-radius: 0;
 }
+/* The plot band is a 7% wash over a whole column; at 10px that reads as nothing,
+   so the key carries the same hue at a strength you can actually see. */
+.chart-swatch.is-weekend { background: var(--chart-weekend-key); border: 1px solid var(--line); }
+
+/* ── detailed chart: tools, analytics strip, hover card, pinned day ───────── */
+.chart-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.chart-tool {
+  appearance: none; background: transparent; border: 1px solid var(--line-strong); border-radius: 2px;
+  padding: 6px 10px; font-family: inherit; font-size: 8px; font-weight: 700; letter-spacing: .16em;
+  color: var(--muted); cursor: pointer; transition: color .14s, border-color .14s, background .14s;
+}
+.chart-tool:hover { color: var(--accent); border-color: var(--accent-line); }
+.chart-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chart-tool.is-on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.chart-tool.chart-tool-act:hover { color: var(--cyan); border-color: var(--cyan-line); }
+.chart-tool:disabled { opacity: .38; cursor: default; }
+.chart-tool:disabled:hover { color: var(--muted); border-color: var(--line-strong); }
+
+.chart-summary {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 1px; margin-bottom: 12px; background: var(--line);
+  border: 1px solid var(--line); border-radius: 3px; overflow: hidden;
+}
+.chart-chip {
+  display: flex; flex-direction: column; gap: 3px; padding: 9px 11px;
+  background: linear-gradient(160deg, var(--card-top), var(--card-bottom));
+}
+.chart-chip b {
+  font-size: 16px; font-weight: 700; letter-spacing: .02em; color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.chart-chip span { font-size: 8px; letter-spacing: .15em; color: var(--muted); }
+.chart-chip.is-peak b { color: var(--green); }
+.chart-chip.is-hour b { color: var(--cyan); }
+.chart-chip.is-up b { color: var(--green); }
+.chart-chip.is-down b { color: var(--orange); }
+
+.chart-stage { position: relative; }
+.chart-weekend { fill: var(--chart-weekend); }
+.chart-pin { fill: var(--chart-pin); stroke: var(--chart-pin-line); stroke-width: 1; }
+.chart-month { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 2 3; }
+.chart-avg { stroke: var(--violet); stroke-width: 1.4; stroke-dasharray: 5 4; opacity: .85; }
+.chart-avg-num {
+  fill: var(--violet); font-size: 8px; letter-spacing: .1em; text-anchor: end;
+  font-variant-numeric: tabular-nums; pointer-events: none;
+  paint-order: stroke fill; stroke: var(--panel-solid); stroke-width: 3px; stroke-linejoin: round;
+}
+/* A halo, not a background box: the label sits over bars and gridlines, and the
+   panel-coloured stroke keeps it legible on both themes without a plate. */
+.chart-value {
+  fill: var(--text); font-size: 8.5px; font-weight: 700; text-anchor: middle;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke fill; stroke: var(--panel-solid); stroke-width: 3px; stroke-linejoin: round;
+}
+.chart-tick.is-weekend { fill: var(--violet); }
+.chart-tick.is-pinned { fill: var(--accent); font-weight: 700; }
+.chart:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chart-hover { cursor: pointer; }
+
+.chart-tip {
+  position: absolute; z-index: 6; width: 232px; pointer-events: none;
+  padding: 10px 12px 11px; border: 1px solid var(--line-strong); border-radius: 3px;
+  background: linear-gradient(160deg, var(--card-top), var(--card-bottom));
+  box-shadow: 0 12px 30px var(--card-shadow); backdrop-filter: blur(7px);
+}
+.chart-tip-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.chart-tip-head b { font-size: 11px; letter-spacing: .06em; color: var(--text); }
+.chart-tip-head span { font-size: 8px; letter-spacing: .16em; color: var(--muted); text-transform: uppercase; }
+.chart-tip-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  padding: 2.5px 0; font-size: 10px; letter-spacing: .04em; color: var(--muted);
+}
+.chart-tip-row b { font-size: 11px; color: var(--row-text); font-variant-numeric: tabular-nums; }
+.chart-tip-row b.is-players { color: var(--green); }
+.chart-tip-row b.is-drivers { color: var(--accent); }
+.chart-tip-row b.is-returning { color: var(--cyan); }
+.chart-tip-row b.is-last { color: var(--orange); }
+.chart-tip-foot {
+  margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line);
+  font-size: 8px; letter-spacing: .14em; color: var(--hint); text-transform: uppercase;
+}
+
+/* Hour cells are flex children so the strip reflows at any width; --h carries the
+   height so a redraw never has to touch layout code. */
+.chart-tip-hours, .chart-day-hours { display: flex; align-items: flex-end; gap: 2px; }
+.chart-tip-hours { height: 26px; margin-top: 9px; }
+.chart-day-hours { height: 84px; margin-top: 8px; }
+.chart-hour {
+  position: relative; flex: 1 1 0; min-width: 0; height: 100%;
+  display: flex; align-items: flex-end;
+  background: var(--veil); border-radius: 1px;
+}
+.chart-hour::before {
+  content: ''; display: block; width: 100%; height: var(--h, 0%);
+  min-height: 1px; background: var(--cyan); opacity: .72; border-radius: 1px;
+}
+.chart-hour.has-new::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: var(--h, 0%);
+  height: 3px; background: var(--accent); border-radius: 1px;
+}
+.chart-day-hours .chart-hour { cursor: default; }
+.chart-day-hours .chart-hour:hover::before { opacity: 1; }
+
+.chart-hint { margin: 9px 0 0; font-size: 8.5px; letter-spacing: .13em; color: var(--hint); }
+.chart-day {
+  margin-top: 12px; padding: 13px 14px 15px;
+  border: 1px solid var(--accent-line); border-radius: 3px;
+  background: linear-gradient(160deg, var(--card-top), var(--card-bottom));
+}
+.chart-day-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
+}
+.chart-day-head b { display: block; font-size: 12px; letter-spacing: .08em; color: var(--accent); }
+.chart-day-head span { display: block; margin-top: 3px; font-size: 9px; letter-spacing: .1em; color: var(--muted); }
+.chart-day-nav { display: flex; gap: 6px; }
+.chart-day-stats {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 3px;
+  overflow: hidden; margin-bottom: 14px;
+}
+.chart-day-hours-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; gap: 6px;
+}
+.chart-day-hours-head span:first-child { font-size: 9px; letter-spacing: .18em; color: var(--row-text); }
+.chart-day-hours-head span:last-child { font-size: 8.5px; letter-spacing: .1em; color: var(--muted); }
+.chart-day-axis {
+  display: flex; justify-content: space-between; margin-top: 6px;
+  font-size: 8px; letter-spacing: .08em; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+@media (max-width: 620px) {
+  .chart-tip { width: 200px; }
+  .chart-day-head { flex-direction: column; }
+  .chart-day-nav { width: 100%; }
+  .chart-day-nav .chart-tool { flex: 1 1 0; }
+  .chart-day-hours { height: 64px; }
+  .chart-day-axis span:nth-child(even) { display: none; }
+}
+
+/* Row actions and the live game control */
 .admin-table td.state { font-size: 9px; letter-spacing: .16em; color: var(--muted); }
 .admin-table td.state.is-bad { color: var(--danger); }
 .admin-act {
@@ -1364,6 +1944,11 @@ html[data-theme='light'] {
   --green: #0b7a4f;
   --danger: #c02438;
   --orange: #c2461b;
+  --violet: #6b3fa0;
+  --chart-weekend: rgba(107, 63, 160, .07);
+  --chart-weekend-key: rgba(107, 63, 160, .3);
+  --chart-pin: rgba(163, 90, 0, .12);
+  --chart-pin-line: rgba(163, 90, 0, .45);
   --row-text: #24313f;
   --stat-top: rgba(255, 255, 255, 0.95);
   --stat-bottom: rgba(235, 240, 246, 0.9);
@@ -1388,10 +1973,7 @@ html[data-theme='light'] body.admin-page {
     radial-gradient(ellipse at 88% 8%, rgba(10, 111, 140, .08), transparent 44%),
     #eef2f7;
 }
-/* The mint glow is a dark-surface trick — on paper it only blurs the dot. */
-html[data-theme='light'] .online-dot { box-shadow: none; }
-
-/* The roster's seven nowrap columns need 665px. Below that the table overflowed
+/* The roster's eight nowrap columns need 758px. Below that the table overflowed
    its scroll box and the ACTIONS column sat outside the viewport, where no click
    could reach it — with or without the platform badge on top. So the rows stop
    being rows: each driver becomes a card and every control stays in normal flow.
@@ -1401,7 +1983,9 @@ html[data-theme='light'] .online-dot { box-shadow: none; }
   .admin-roster, .admin-roster tbody { display: block; width: 100%; }
   .admin-roster thead { display: none; }
   .admin-roster tr {
-    display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px;
+    /* 12 lanes, not 6: the four numeric cells now share one row at span 3 each,
+       which a 6-lane grid could only do by ragging the last one onto row two. */
+    display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px;
     padding: 14px; margin-bottom: 10px;
     border: 1px solid var(--line); border-left: 2px solid var(--accent-line);
     border-radius: 3px; background: var(--panel);
@@ -1415,13 +1999,13 @@ html[data-theme='light'] .online-dot { box-shadow: none; }
     font-size: 8px; font-weight: 700; letter-spacing: .18em; color: var(--hint);
   }
   .admin-roster td.name {
-    grid-column: 1 / 5; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 8px;
+    grid-column: 1 / 8; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 8px;
   }
-  .admin-roster td.state { grid-column: 5 / 7; align-items: flex-end; }
-  .admin-roster td.admin-ts { grid-column: 1 / 7; }
-  .admin-roster td.num { grid-column: span 2; }
+  .admin-roster td.state { grid-column: 8 / 13; align-items: flex-end; }
+  .admin-roster td.admin-ts { grid-column: 1 / 13; }
+  .admin-roster td.num { grid-column: span 3; }
   .admin-roster td.acts {
-    grid-column: 1 / 7; flex-direction: row; flex-wrap: wrap; gap: 8px;
+    grid-column: 1 / 13; flex-direction: row; flex-wrap: wrap; gap: 8px;
     padding-right: var(--badge-lane, 0px);
   }
   .admin-roster td.name::before, .admin-roster td.state::before, .admin-roster td.acts::before { content: none; }
@@ -1435,6 +2019,14 @@ html[data-theme='light'] .online-dot { box-shadow: none; }
 
 @media (max-width: 720px) {
   .gate-inner { padding: 0 7vw; gap: 20px; }
+  .gate-channel-row { padding: 0 7vw; margin-top: 16px; }
+  .gate-channel { width: min(440px, 100%); gap: 10px; padding: 10px 12px; }
+  .gate-channel-badge { width: 32px; height: 32px; }
+  .gate-channel-badge svg { width: 17px; height: 17px; }
+  .gate-channel-kicker { font-size: 8px; letter-spacing: .18em; }
+  .gate-channel-title { font-size: 12.5px; }
+  .gate-channel-sub { font-size: 9.5px; }
+  .gate-channel-go { padding: 7px 9px; font-size: 9px; letter-spacing: .12em; }
   .admin-head { flex-direction: column; align-items: flex-start; }
   /* The five header controls need 443px in a row. On a phone that pushed SIGN OUT
      and GAME past the right edge, where no tap could reach them. */
@@ -1446,6 +2038,121 @@ html[data-theme='light'] .online-dot { box-shadow: none; }
   .admin-head-actions .admin-back { padding: 11px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gate-tab, .btn, .player-out, .admin-refresh { transition: none; }
+  .gate-tab, .btn, .player-out, .admin-refresh, .leaderboard-entry, .leaderboard-history-entry { transition: none; }
+  .leaderboard-modal { animation: none; }
+  .gate-channel, .gate-channel-badge { animation: none; }
+  .gate-channel, .gate-channel-go { transition: none; }
+  .gate-channel:hover { transform: none; }
 }
 
+/* ============ OWNER LEADERBOARD DASHBOARD · appended block ============ */
+.leaderboard-dashboard-times {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px; margin: 0 0 16px; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 3px; background: var(--line);
+}
+.leaderboard-dashboard-times > div {
+  min-width: 0; padding: 11px 13px;
+  background: linear-gradient(160deg, var(--card-top), var(--card-bottom));
+}
+.leaderboard-dashboard-times dt {
+  font-size: 8px; font-weight: 700; letter-spacing: .18em; color: var(--muted);
+}
+.leaderboard-dashboard-times dd {
+  margin: 5px 0 0; font-size: 13px; font-weight: 700; letter-spacing: .05em;
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+.leaderboard-dashboard-schedule {
+  display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 16px;
+}
+.leaderboard-dashboard-schedule .ctl { flex: 1 1 260px; min-width: 0; }
+.leaderboard-dashboard-schedule input[type="datetime-local"] {
+  width: 100%; min-height: 38px; padding: 8px 10px;
+  background: var(--panel-solid); border: 1px solid var(--line-strong); border-radius: 2px;
+  font-family: var(--font); font-size: 13px; letter-spacing: .04em; color: var(--text);
+}
+.leaderboard-dashboard-schedule input[type="datetime-local"]:focus-visible {
+  outline: 1px solid var(--accent); outline-offset: 2px;
+}
+.leaderboard-dashboard-schedule input[type="datetime-local"]:disabled { opacity: .5; cursor: progress; }
+.leaderboard-dashboard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.leaderboard-dashboard-actions .admin-refresh { min-height: 38px; }
+.leaderboard-dashboard-actions .admin-refresh:disabled { opacity: .4; cursor: default; }
+.leaderboard-dashboard-actions .admin-refresh:disabled:hover {
+  color: var(--muted); border-color: var(--line-strong);
+}
+#leaderboardTimezoneNote { margin: 12px 0 0; line-height: 1.7; }
+#leaderboardScheduleStatus { min-height: 16px; margin: 8px 0 0; line-height: 1.6; }
+#leaderboardScheduleStatus.admin-error { color: var(--danger); }
+
+.leaderboard-dashboard-periods {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px;
+}
+.leaderboard-dashboard-period {
+  min-width: 0; padding: 12px 11px 10px;
+  border: 1px solid var(--line); border-radius: 3px;
+  background: linear-gradient(160deg, var(--card-top), var(--card-bottom));
+}
+.leaderboard-dashboard-period > h4 {
+  margin: 0 0 10px; font-size: 11px; letter-spacing: .12em; color: var(--text);
+}
+.leaderboard-dashboard-board + .leaderboard-dashboard-board {
+  margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line);
+}
+.leaderboard-dashboard-board > h5 {
+  margin: 0 0 5px; font-size: 8px; letter-spacing: .17em; color: var(--muted);
+}
+.leaderboard-dashboard-board.is-play > h5 { color: var(--accent); }
+.leaderboard-dashboard-board.is-average > h5 { color: var(--cyan); }
+.leaderboard-dashboard-board ol { list-style: none; margin: 0; padding: 0; }
+.leaderboard-dashboard-row {
+  position: relative; display: grid; grid-template-columns: 17px minmax(0, 1fr) auto;
+  align-items: center; gap: 7px; min-height: 45px; overflow: hidden;
+  padding: 7px 4px 9px; border-bottom: 1px solid var(--line);
+}
+.leaderboard-dashboard-row:last-child { border-bottom: 0; }
+.leaderboard-dashboard-row:hover { background: var(--row-hover); }
+.leaderboard-dashboard-row:focus-visible {
+  outline: 1px solid var(--accent); outline-offset: 1px; background: var(--row-hover);
+}
+.leaderboard-dashboard-rank {
+  font-size: 9px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.leaderboard-dashboard-row.is-play .leaderboard-dashboard-rank { color: var(--accent); }
+.leaderboard-dashboard-row.is-average .leaderboard-dashboard-rank { color: var(--cyan); }
+.leaderboard-dashboard-name {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11px; font-weight: 700; letter-spacing: .03em; color: var(--text);
+}
+.leaderboard-dashboard-value {
+  min-width: 0; text-align: right; font-variant-numeric: tabular-nums;
+}
+.leaderboard-dashboard-value b {
+  display: block; font-size: 11px; letter-spacing: .02em; color: var(--row-text);
+}
+.leaderboard-dashboard-value small {
+  display: block; margin-top: 2px; font-size: 7.5px; letter-spacing: .04em; color: var(--muted);
+}
+.leaderboard-dashboard-bar {
+  position: absolute; left: 0; bottom: 0; width: var(--leaderboard-bar, 0%); height: 2px;
+  background: var(--accent); opacity: .8; transition: width .18s ease;
+}
+.leaderboard-dashboard-row.is-average .leaderboard-dashboard-bar { background: var(--cyan); }
+.leaderboard-dashboard-no-data {
+  margin: 8px 0 4px; font-size: 9px; line-height: 1.6; letter-spacing: .05em; color: var(--hint);
+}
+#leaderboardEmpty { margin-top: 14px; }
+
+@media (max-width: 1100px) {
+  .leaderboard-dashboard-periods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .leaderboard-dashboard-times { grid-template-columns: 1fr; }
+  .leaderboard-dashboard-head { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .leaderboard-dashboard-periods { grid-template-columns: 1fr; }
+  .leaderboard-dashboard-actions { width: 100%; }
+  .leaderboard-dashboard-actions .admin-refresh { flex: 1 1 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .leaderboard-dashboard-bar { transition: none; }
+}

@@ -1,26 +1,72 @@
-const BLOCK_DEFAULT = new Set([
-  'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab',
-]);
+const BLOCK_DEFAULT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const FIXED_KEYS = new Set(['Enter', 'NumpadEnter', 'Escape', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
-// Standard-layout gamepad (Xbox Series X|S, PS5 DualSense, most XInput pads).
-// Button indices follow the W3C "standard" mapping Chrome exposes.
-const PAD_BUTTONS = [
-  [0, 'Space'],        // A / ✕  handbrake
-  [1, 'KeyC'],         // B / ○  camera
-  [2, 'ShiftLeft'],    // X / □  nitrous
-  [3, 'KeyF'],         // Y / △  interact
-  [4, 'KeyQ'],         // LB     gear down
-  [5, 'KeyE'],         // RB     gear up
-  [8, 'KeyR'],         // View   reset car
-  [9, 'Escape'],       // Menu   pause
-  [12, 'KeyM'],        // D-up   map
-  [13, 'KeyC'],        // D-down camera cycle
-  [14, 'Digit3'],      // D-left camera left
-  [15, 'Digit4'],      // D-right camera right
+// Gameplay still consumes these canonical codes. Physical bindings stop here.
+export const ACTIONS = [
+  { id: 'throttle', label: 'Throttle', code: 'KeyW', key: 'KeyW', pad: 7 },
+  { id: 'brake', label: 'Brake / reverse', code: 'KeyS', key: 'KeyS', pad: 6 },
+  { id: 'left', label: 'Steer left', code: 'KeyA', key: 'KeyA', pad: -1 },
+  { id: 'right', label: 'Steer right', code: 'KeyD', key: 'KeyD', pad: -1 },
+  { id: 'handbrake', label: 'Handbrake', code: 'Space', key: 'Space', pad: 0 },
+  { id: 'boost', label: 'Nitrous', code: 'ShiftLeft', key: 'ShiftLeft', pad: 2 },
+  { id: 'shiftDown', label: 'Gear down', code: 'KeyQ', key: 'KeyQ', pad: 4 },
+  { id: 'shiftUp', label: 'Gear up', code: 'KeyE', key: 'KeyE', pad: 5 },
+  { id: 'interact', label: 'Interact / split race', code: 'KeyF', key: 'KeyF', pad: 3 },
+  { id: 'camera', label: 'Cycle camera', code: 'KeyC', key: 'KeyC', pad: 1 },
+  { id: 'reset', label: 'Reset car', code: 'KeyR', key: 'KeyR', pad: 8 },
+  { id: 'map', label: 'City map', code: 'KeyM', key: 'KeyM', pad: 12 },
+  { id: 'chase', label: 'Chase camera', code: 'Digit1', key: 'Digit1', pad: -1 },
+  { id: 'hood', label: 'Bonnet camera', code: 'Digit2', key: 'Digit2', pad: -1 },
+  { id: 'cameraLeft', label: 'Left camera', code: 'Digit3', key: 'Digit3', pad: 14 },
+  { id: 'cameraRight', label: 'Right camera', code: 'Digit4', key: 'Digit4', pad: 15 },
+  { id: 'rear', label: 'Rear camera', code: 'Digit5', key: 'Digit5', pad: -1 },
+  { id: 'vote', label: 'Next-race vote', code: 'KeyV', key: 'KeyV', pad: -1 },
+  { id: 'cameraAlt', label: 'Cycle camera (alternate)', code: 'KeyC', key: null, pad: 13 },
 ];
+export const PAD_LABELS = ['A / Cross', 'B / Circle', 'X / Square', 'Y / Triangle', 'LB / L1', 'RB / R1', 'LT / L2', 'RT / R2', 'View / Share', 'Menu / Options (fixed)', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Home', 'Touchpad'];
 const PAD_TRIGGER = 0.28;
 const PAD_STICK_DEAD = 0.16;
-const PAD_DIGITAL_STEER = 0.55;
+const MENU_DPAD = [[12, 'ArrowUp'], [13, 'ArrowDown'], [14, 'ArrowLeft'], [15, 'ArrowRight']];
+const SLOT_EDGES = ['confirm', 'back', 'submit', 'start', 'vote', 'up', 'down', 'left', 'right', 'shiftUp', 'shiftDown'];
+const CANONICAL = new Set(ACTIONS.map((a) => a.code));
+
+export function validKey(code) {
+  return typeof code === 'string' && !FIXED_KEYS.has(code)
+    && /^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight|AltLeft|AltRight|Backspace|CapsLock|Comma|Period|Slash|Semicolon|Quote|BracketLeft|BracketRight|Backslash|Minus|Equal|Backquote|Insert|Delete|Home|End|PageUp|PageDown)$/.test(code);
+}
+
+export function keyLabel(code) {
+  return code ? code.replace(/^Key|^Digit/, '').replace('Arrow', '').replace(/(Left|Right)$/, ' $1').toUpperCase() : 'UNBOUND';
+}
+
+export function defaultControls() {
+  return {
+    keyboard: Object.fromEntries(ACTIONS.filter((a) => a.key).map((a) => [a.id, a.key])),
+    pad: Object.fromEntries(ACTIONS.map((a) => [a.id, a.pad])),
+    sensitivity: 1,
+  };
+}
+
+// Swapping means every valid physical input has one owner, including triggers.
+export function swapBinding(bindings, id, value) {
+  const other = Object.keys(bindings).find((k) => k !== id && bindings[k] === value && value !== -1);
+  if (other) bindings[other] = bindings[id];
+  bindings[id] = value;
+  return other;
+}
+
+export function normalizeControls(value) {
+  const out = defaultControls();
+  for (const a of ACTIONS) {
+    const key = value?.keyboard?.[a.id];
+    if (a.key && validKey(key)) swapBinding(out.keyboard, a.id, key);
+    const pad = value?.pad?.[a.id];
+    if (Number.isInteger(pad) && pad >= -1 && pad < PAD_LABELS.length && pad !== 9 && pad !== 16) swapBinding(out.pad, a.id, pad);
+  }
+  const sensitivity = value?.sensitivity;
+  if (typeof sensitivity === 'number' && Number.isFinite(sensitivity)) out.sensitivity = Math.max(0.5, Math.min(2, sensitivity));
+  return out;
+}
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -31,9 +77,19 @@ function stickDead(v) {
 }
 
 export class Input {
-  constructor(canvas) {
+  constructor(canvas, controls) {
+    this.controls = normalizeControls(controls);
+    this.physicalDown = new Set();
+    this.blockedKeys = new Set();
+    this.capture = null;
+    this.keyMap = new Map();
+    this._rebuildKeyMap();
     this.down = new Set();
     this.edge = new Set();
+    // Gear changes are action pulses, not held controls. Keep them queued until
+    // the next driving simulation step so a render frame with no fixed step
+    // cannot swallow the first press.
+    this._shiftQueue = 0;
     this.padDown = new Set();
     this.padEdge = new Set();
     this.pad = null;
@@ -47,7 +103,6 @@ export class Input {
     this.padConfirm = false;
     this.padBack = false;
     this.menuMode = false;
-    this._padRaw = new Set();
     this.pads = [];
     this.padSlots = [];
     this.padClaims = new Map();
@@ -64,19 +119,40 @@ export class Input {
 
   _bind() {
     window.addEventListener('keydown', (e) => {
-      if (!this.down.has(e.code)) this.edge.add(e.code);
-      this.down.add(e.code);
-      if (BLOCK_DEFAULT.has(e.code)) e.preventDefault();
-    }, { passive: false });
+      this.physicalDown.add(e.code);
+      if (this.capture) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) this.capture(e.code, 'keyboard');
+        return;
+      }
+      if (!this.blockedKeys.has(e.code) && this.enabled) {
+        const code = this.canonicalKey(e.code);
+          if (code) {
+            if (!this.down.has(code)) this.edge.add(code);
+            if (!this.down.has(code) && code === 'KeyE') this._shiftQueue |= 1;
+            if (!this.down.has(code) && code === 'KeyQ') this._shiftQueue |= 2;
+            this.down.add(code);
+        }
+      }
+      // Native menu controls (Tab, range/select arrows and Space) stay usable.
+      if (!this.menuMode && (BLOCK_DEFAULT.has(e.code) || this.keyMap.has(e.code))) e.preventDefault();
+    }, { passive: false, capture: true });
 
     window.addEventListener('keyup', (e) => {
-      this.down.delete(e.code);
+      this.physicalDown.delete(e.code);
+      this.blockedKeys.delete(e.code);
+      this.down.clear();
+      for (const key of this.physicalDown) {
+        const code = this.canonicalKey(key);
+        if (code && !this.blockedKeys.has(key) && !this.capture && this.enabled) this.down.add(code);
+      }
     });
 
     window.addEventListener('blur', () => {
-      this.down.clear();
-      this.padDown.clear();
-      this.dragging = false;
+      this.releaseAll();
+      this.physicalDown.clear();
+      this.blockedKeys.clear();
     });
 
     window.addEventListener('gamepadconnected', (e) => {
@@ -103,145 +179,171 @@ export class Input {
     window.addEventListener('pointercancel', end);
   }
 
-  // Called once per frame before anything reads input.
+  _rebuildKeyMap() {
+    this.keyMap.clear();
+    for (const a of ACTIONS) if (a.key) this.keyMap.set(this.controls.keyboard[a.id], a.code);
+    if (this.controls.keyboard.boost === 'ShiftLeft' && !this.keyMap.has('ShiftRight')) this.keyMap.set('ShiftRight', 'ShiftLeft');
+  }
+
+  canonicalKey(code) {
+    if (this.menuMode || FIXED_KEYS.has(code)) return code;
+    return this.keyMap.get(code) || (CANONICAL.has(code) || code === 'ShiftRight' ? null : code);
+  }
+
+  configure(controls) {
+    this.controls = normalizeControls(controls);
+    this._rebuildKeyMap();
+    this.releaseAll();
+  }
+
+  setCapture(handler) {
+    this.capture = handler;
+    this.releaseAll();
+  }
+
+  // Quarantine held physical inputs until release, not just for one frame.
+  releaseAll() {
+    for (const key of this.physicalDown) this.blockedKeys.add(key);
+    this.down.clear();
+    this.edge.clear();
+    this._shiftQueue = 0;
+    this.padDown.clear();
+    this.padEdge.clear();
+    this.padConfirm = this.padBack = false;
+    this.padThrottle = this.padBrake = this.padSteer = this.padLookX = this.padLookY = 0;
+    this.mouseDX = this.mouseDY = 0;
+    this.dragging = false;
+    for (const s of this._slotCache.values()) {
+      for (const i of s.prev) s.blocked.add(i);
+      s.sticksBlocked = true;
+      s.keys.clear();
+      s.edge.clear();
+      s.rawEdge.clear();
+      s.throttle = s.brake = s.steer = s.lookX = s.lookY = 0;
+      s.handbrake = s.boost = false;
+      for (const field of SLOT_EDGES) s[field] = false;
+    }
+  }
+
+  // Read each pad once; snapshots may be new objects every frame. Identity is
+  // index + id, and the same slot/sets are reused until a device disconnects.
   pollGamepad() {
     const list = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : null;
-    const pads = [];
-    if (list) {
-      for (let i = 0; i < list.length; i++) {
-        if (list[i] && list[i].connected) pads.push(list[i]);
-      }
+    this.pads.length = 0;
+    this.padSlots.length = 0;
+    let primary = null;
+    if (list) for (let i = 0; i < list.length; i++) {
+      const g = list[i];
+      if (!g || !g.connected) continue;
+      this.pads.push(g);
+      const s = this._readSlot(g);
+      this.padSlots.push(s);
+      if (!primary && !this.padClaims.has(g.index)) primary = s;
     }
-    this.pads = pads;
-    this.padSlots = pads.map((p) => this._readSlot(p));
-    // Pads claimed by a split-screen driver are hidden from the keyboard
-    // player, so a keyboard and a controller can be used at the same time.
-    const g = pads.find((p) => !this.padClaims.has(p.index)) || null;
-    if (g !== this.pad) {
-      this.padDown.clear();
-      this._padRaw.clear();
-      if (g) this.padName = g.id || 'gamepad';
+    for (const index of this._slotCache.keys()) {
+      if (!list?.[index]?.connected) this._slotCache.delete(index);
     }
-    this.pad = g;
-    this.padConnected = !!g;
-    this.padConfirm = false;
-    this.padBack = false;
-    if (!g || !this.enabled) {
-      this.padSteer = 0;
-      this.padThrottle = 0;
-      this.padBrake = 0;
-      this.padLookX = 0;
-      this.padLookY = 0;
-      this.padDown.clear();
-      this._padRaw.clear();
-      return;
-    }
-
-    const btns = g.buttons || [];
-    const axes = g.axes || [];
-    const btn = (i) => btns[i] || { pressed: false, value: 0 };
-    const edgeOf = (i) => {
-      const b = btn(i);
-      const on = !!(b.pressed || (b.value || 0) > 0.5);
-      const was = this._padRaw.has(i);
-      if (on) this._padRaw.add(i); else this._padRaw.delete(i);
-      return on && !was;
-    };
-
-    this.padConfirm = edgeOf(0);
-    this.padBack = edgeOf(1) || edgeOf(9);
+    this.pad = primary ? list[primary.index] : null;
+    this.padConnected = this.pads.length > 0;
+    if (this.pads.length) this.padName = (this.pad || this.pads[0]).id || 'gamepad';
+    this.padDown.clear();
+    this.padConfirm = this.padBack = false;
+    this.padThrottle = this.padBrake = this.padSteer = this.padLookX = this.padLookY = 0;
+    if (!this.enabled || this.capture) return;
 
     if (this.menuMode) {
-      // Menus are driven by MenuNav; keep the driving codes out of the way.
-      this.padSteer = 0;
-      this.padThrottle = 0;
-      this.padBrake = 0;
-      this.padLookX = 0;
-      this.padLookY = 0;
-      this.padDown.clear();
-      const dpad = [[12, 'ArrowUp'], [13, 'ArrowDown'], [14, 'ArrowLeft'], [15, 'ArrowRight']];
-      for (const [i, code] of dpad) {
-        const b = btn(i);
-        if (b.pressed || (b.value || 0) > 0.5) {
-          if (!this.padDown.has(code)) { this.padDown.add(code); this.padEdge.add(code); }
-        } else {
-          this.padDown.delete(code);
+      // All pads can operate pause/settings, including claimed split pads.
+      for (const s of this.padSlots) {
+        this.padConfirm ||= s.confirm;
+        this.padBack ||= s.back || s.start;
+        for (const [i, code] of MENU_DPAD) {
+          if (s.prev.has(i) && !s.blocked.has(i)) this.padDown.add(code);
+          if (s.rawEdge.has(i)) this.padEdge.add(code);
         }
       }
       return;
     }
-
-    for (const [i, code] of PAD_BUTTONS) {
-      const b = btn(i);
-      const on = !!(b.pressed || (b.value || 0) > 0.5);
-      if (on) {
-        if (!this.padDown.has(code)) { this.padDown.add(code); this.padEdge.add(code); }
-      } else {
-        this.padDown.delete(code);
-      }
-    }
-
-    const rt = btn(7).value || 0;
-    const lt = btn(6).value || 0;
-    this.padThrottle = rt > PAD_TRIGGER ? clamp((rt - PAD_TRIGGER) / (1 - PAD_TRIGGER), 0, 1) : 0;
-    this.padBrake = lt > PAD_TRIGGER ? clamp((lt - PAD_TRIGGER) / (1 - PAD_TRIGGER), 0, 1) : 0;
-
-    let steer = stickDead(axes[0] || 0);
-    if (Math.abs(steer) < 0.08) steer = 0;
-    this.padSteer = -steer;
-    if (steer < -PAD_DIGITAL_STEER) this.padDown.add('KeyA');
-    else this.padDown.delete('KeyA');
-    if (steer > PAD_DIGITAL_STEER) this.padDown.add('KeyD');
-    else this.padDown.delete('KeyD');
-
-    this.padLookX = stickDead(axes[2] || 0);
-    this.padLookY = stickDead(axes[3] || 0);
-    if (this.padLookX || this.padLookY) {
-      this.mouseDX += this.padLookX * 8;
-      this.mouseDY += this.padLookY * 8;
-    }
+    if (!primary || this.padClaims.size > 0) return;
+    for (const code of primary.keys) this.padDown.add(code);
+    for (const code of primary.edge) this.padEdge.add(code);
+    if (primary.edge.has('KeyE')) this._shiftQueue |= 1;
+    if (primary.edge.has('KeyQ')) this._shiftQueue |= 2;
+    this.padThrottle = primary.throttle;
+    this.padBrake = primary.brake;
+    this.padSteer = primary.steer;
+    this.padLookX = primary.lookX;
+    this.padLookY = primary.lookY;
+    this.mouseDX += this.padLookX * 8;
+    this.mouseDY += this.padLookY * 8;
   }
 
-  // Per-pad state used by split-screen players (index 0 is also player 1).
+  _buttonValue(g, s, i) {
+    if (i < 0 || s.blocked.has(i)) return 0;
+    const b = g.buttons[i];
+    if (!b) return 0;
+    const v = Number.isFinite(b.value) ? b.value : (b.pressed ? 1 : 0);
+    return i === 6 || i === 7 ? clamp((v - PAD_TRIGGER) / (1 - PAD_TRIGGER), 0, 1) : (b.pressed || v > 0.5 ? 1 : 0);
+  }
+
   _readSlot(g) {
     let s = this._slotCache.get(g.index);
-    if (!s) {
-      s = { index: g.index, name: g.id || 'gamepad', prev: new Set() };
+    if (!s || s.name !== g.id) {
+      s = { index: g.index, name: g.id, prev: new Set(), rawEdge: new Set(),
+        blocked: new Set(), keys: new Set(), edge: new Set(), next: new Set(), values: {}, sticksBlocked: false };
       this._slotCache.set(g.index, s);
     }
-    const btn = (i) => g.buttons[i] || { pressed: false, value: 0 };
-    const on = (i) => {
-      const b = btn(i);
-      return !!(b.pressed || (b.value || 0) > 0.5);
-    };
-    const rt = btn(7).value || 0;
-    const lt = btn(6).value || 0;
-    const axes = g.axes || [];
-    s.name = g.id || 'gamepad';
-    s.throttle = rt > PAD_TRIGGER ? clamp((rt - PAD_TRIGGER) / (1 - PAD_TRIGGER), 0, 1) : 0;
-    s.brake = lt > PAD_TRIGGER ? clamp((lt - PAD_TRIGGER) / (1 - PAD_TRIGGER), 0, 1) : 0;
-    s.steer = -stickDead(axes[0] || 0);
-    s.handbrake = on(0);
-    s.boost = on(2);
-    const up = on(5);
-    const dn = on(4);
-    s.shiftUp = up && !s.prev.has(5);
-    s.shiftDown = dn && !s.prev.has(4);
-    // Lobby navigation: D-pad, face buttons and Start as edges.
-    const held = [0, 1, 2, 3, 4, 5, 9, 10, 12, 13, 14, 15].filter((i) => on(i));
-    s.confirm = held.includes(0) && !s.prev.has(0);
-    s.back = held.includes(1) && !s.prev.has(1);
-    // Xbox X / DualSense square: toggle READY in the lobby.
-    s.submit = held.includes(2) && !s.prev.has(2);
-    s.start = held.includes(9) && !s.prev.has(9);
-    // Xbox Y / DualSense triangle: vote for the next race after a race.
-    s.vote = held.includes(3) && !s.prev.has(3);
-    s.up = held.includes(12) && !s.prev.has(12);
-    s.down = held.includes(13) && !s.prev.has(13);
-    s.left = held.includes(14) && !s.prev.has(14);
-    s.right = held.includes(15) && !s.prev.has(15);
-    s.prev.clear();
-    for (const i of held) s.prev.add(i);
+    for (let i = 0; i < g.buttons.length; i++) {
+      const b = g.buttons[i];
+      const on = !!(b.pressed || b.value > ((i === 6 || i === 7) ? PAD_TRIGGER : 0.5));
+      if (on) {
+        if (!s.prev.has(i) && !s.blocked.has(i)) s.rawEdge.add(i);
+        s.prev.add(i);
+      } else {
+        s.prev.delete(i);
+        s.blocked.delete(i);
+      }
+    }
+    if (this.capture) {
+      for (const i of s.rawEdge) {
+        if (!this.capture) break;
+        this.capture(i, 'pad');
+        break;
+      }
+    }
+    const active = this.enabled && !this.capture;
+    s.next.clear();
+    for (const a of ACTIONS) {
+      const v = active ? this._buttonValue(g, s, this.controls.pad[a.id]) : 0;
+      s.values[a.id] = v;
+      if (v > 0) s.next.add(a.code);
+    }
+    if (active && s.prev.has(9) && !s.blocked.has(9)) s.next.add('Escape');
+    for (const code of s.next) if (!s.keys.has(code)) s.edge.add(code);
+    const old = s.keys;
+    s.keys = s.next;
+    s.next = old;
+    const axes = g.axes;
+    if (Math.abs(axes[0] || 0) < PAD_STICK_DEAD && Math.abs(axes[2] || 0) < PAD_STICK_DEAD && Math.abs(axes[3] || 0) < PAD_STICK_DEAD) s.sticksBlocked = false;
+    const gain = active && !s.sticksBlocked ? this.controls.sensitivity : 0;
+    s.throttle = s.values.throttle;
+    s.brake = s.values.brake;
+    s.steer = s.values.left - s.values.right || -clamp(stickDead(axes[0] || 0) * gain, -1, 1);
+    s.lookX = clamp(stickDead(axes[2] || 0) * gain, -1, 1);
+    s.lookY = clamp(stickDead(axes[3] || 0) * gain, -1, 1);
+    s.handbrake = s.keys.has('Space');
+    s.boost = s.keys.has('ShiftLeft');
+    s.shiftUp = s.edge.has('KeyE');
+    s.shiftDown = s.edge.has('KeyQ');
+    // These are deliberately physical in lobby/menus, mapped during driving.
+    s.confirm = active && s.rawEdge.has(0);
+    s.back = active && s.rawEdge.has(1);
+    s.submit = active && s.rawEdge.has(2);
+    s.start = active && s.rawEdge.has(9);
+    s.vote = active && (this.menuMode ? s.rawEdge.has(3) : s.edge.has('KeyF') || s.edge.has('KeyV'));
+    s.up = active && s.rawEdge.has(12);
+    s.down = active && s.rawEdge.has(13);
+    s.left = active && s.rawEdge.has(14);
+    s.right = active && s.rawEdge.has(15);
     return s;
   }
 
@@ -262,8 +364,7 @@ export class Input {
   setMenuMode(on) {
     if (on === this.menuMode) return;
     this.menuMode = on;
-    this.padDown.clear();
-    this.padEdge.clear();
+    this.releaseAll();
   }
 
   isDown(...codes) {
@@ -275,17 +376,17 @@ export class Input {
   }
 
   get throttle() {
-    if (this.isDown('KeyW', 'ArrowUp')) return Math.max(1, this.padThrottle);
+    if (this.down.has('KeyW') || this.down.has('ArrowUp')) return 1;
     return this.padThrottle;
   }
   get brake() {
-    if (this.isDown('KeyS', 'ArrowDown')) return Math.max(1, this.padBrake);
+    if (this.down.has('KeyS') || this.down.has('ArrowDown')) return 1;
     return this.padBrake;
   }
   get steer() {
     let s = 0;
-    if (this.isDown('KeyA', 'ArrowLeft')) s += 1;
-    if (this.isDown('KeyD', 'ArrowRight')) s -= 1;
+    if (this.down.has('KeyA') || this.down.has('ArrowLeft')) s += 1;
+    if (this.down.has('KeyD') || this.down.has('ArrowRight')) s -= 1;
     if (s !== 0) return s;
     return this.padSteer;
   }
@@ -300,6 +401,14 @@ export class Input {
   }
   get shiftDown() {
     return this.pressed('KeyQ');
+  }
+
+  consumeShift() {
+    const pulse = this._shiftQueue | (this.edge.has('KeyE') ? 1 : 0)
+      | (this.edge.has('KeyQ') ? 2 : 0) | (this.padEdge.has('KeyE') ? 1 : 0)
+      | (this.padEdge.has('KeyQ') ? 2 : 0);
+    this._shiftQueue = 0;
+    return { up: !!(pulse & 1), down: !!(pulse & 2) };
   }
 
   rumble(strong = 0.5, weak = 0.3, ms = 180) {
@@ -333,5 +442,11 @@ export class Input {
   endFrame() {
     this.edge.clear();
     this.padEdge.clear();
+    this.padConfirm = this.padBack = false;
+    for (const s of this.padSlots) {
+      s.edge.clear();
+      s.rawEdge.clear();
+      for (const field of SLOT_EDGES) s[field] = false;
+    }
   }
 }

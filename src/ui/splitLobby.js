@@ -15,8 +15,11 @@ export class SplitLobby {
     this.grid = $('lobbySlots');
     this.hint = $('multiPads');
     this.startBtn = $('lobbyStart');
+    this.parkourOpenBtn = $('splitParkourOpen');
+    this.parkourScreen = $('splitParkour');
     this.roster = [];
     this.open_ = false;
+    this.parkourOpen_ = false;
     this._sig = '';
     this._notice = '';
     this._wire();
@@ -24,6 +27,15 @@ export class SplitLobby {
 
   _wire() {
     this.startBtn?.addEventListener('click', () => this.enterCity());
+    this.parkourOpenBtn?.addEventListener('click', () => this.openParkour());
+    this.parkourScreen?.addEventListener('click', (e) => {
+      const course = e.target.closest('[data-parkour-course]');
+      if (course) {
+        this.startParkour(course.dataset.parkourCourse);
+        return;
+      }
+      if (e.target.closest('[data-close="splitParkour"]')) this.closeParkour();
+    });
     this.grid?.addEventListener('click', (e) => {
       const kick = e.target.closest('[data-kick]');
       if (kick) {
@@ -63,6 +75,7 @@ export class SplitLobby {
     this.open_ = true;
     this._sig = '';
     this._notice = '';
+    this.closeParkour();
     this.screen?.classList.remove('hidden');
     const multi = this.game.multi;
     // Coming back from the city the cars are still out there — rebuild
@@ -74,7 +87,49 @@ export class SplitLobby {
 
   close() {
     this.open_ = false;
+    this.closeParkour();
     this.screen?.classList.add('hidden');
+  }
+
+  openParkour() {
+    if (!this.open_) return false;
+    this.parkourOpen_ = true;
+    this.parkourScreen?.classList.remove('hidden');
+    this.updateParkourCourses();
+    this.game.audio.ui();
+    return true;
+  }
+
+  closeParkour() {
+    this.parkourOpen_ = false;
+    this.parkourScreen?.classList.add('hidden');
+  }
+
+  handleEscape() {
+    if (!this.open_ || !this.parkourOpen_) return false;
+    this.closeParkour();
+    return true;
+  }
+
+  updateParkourCourses() {
+    const buttons = this.parkourScreen?.querySelectorAll('[data-parkour-course]') || [];
+    for (const button of buttons) button.disabled = this.roster.length < 2;
+  }
+
+  startParkour(courseId) {
+    const multi = this.game.multi;
+    if (!this.open_ || this.roster.length < 2 || !multi?.players.length) {
+      this._notice = 'SEQUENTIAL PARKOUR NEEDS AT LEAST 2 DRIVERS';
+      this.render();
+      return false;
+    }
+    this.closeParkour();
+    const started = this.game.startSplitParkour(courseId);
+    if (!started) {
+      this._notice = 'PARKOUR COULD NOT START — CHECK THE LOCAL SESSION';
+      this.render();
+    }
+    return !!started;
   }
 
   // ── drivers ───────────────────────────────────────────────
@@ -248,6 +303,7 @@ export class SplitLobby {
           : `WAITING FOR ${pending.join(', ')}`;
     }
     this.renderHint();
+    this.updateParkourCourses();
   }
 
   _keyHint(r) {
@@ -286,8 +342,12 @@ export class SplitLobby {
 
   // ── per-frame input ───────────────────────────────────────
   update() {
-    if (!this.open_) return;
+    if (!this.open_ || this.parkourOpen_) return;
     const input = this.game.input;
+    if (input.pressed('KeyP') || input.padSlots.some((s) => s.start)) {
+      this.openParkour();
+      return;
+    }
     const free = this.roster.length < MAX_DRIVERS;
     const kbIndex = this.roster.findIndex((r) => r.device === 'keyboard');
     const enter = input.pressed('Enter') || input.pressed('NumpadEnter');

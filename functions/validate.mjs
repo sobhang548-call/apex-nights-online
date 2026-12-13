@@ -21,15 +21,20 @@ export function canonicalUsername(raw) {
   return canonical;
 }
 
-// The name on the racing pass, not a login: optional at sign-up, so an existing
-// driver is never blocked by a field that did not exist when they joined. Any
-// script is accepted; control characters and runs of spaces are not, and the value
-// is capped so nothing unbounded reaches the dashboard.
+// A name picked today is letters and digits only, so the roster has no look-alike
+// spellings. Sign-in keeps the wider form above: an account created before this rule
+// still gets in with the name it was given.
+export function validateNewUsername(canonical) {
+  if (!/^[a-z0-9]{3,24}$/.test(canonical)) throw new AppError('invalid_username', 400);
+  return canonical;
+}
+
+// The name on the racing pass, and every new account gets one: it is what the owner's
+// roster is really listing. Control characters and runs of spaces are folded away and
+// the value is capped so nothing unbounded reaches the dashboard.
 export function validateRealName(raw) {
-  if (raw === undefined || raw === null) return '';
   if (typeof raw !== 'string') throw new AppError('invalid_realname', 400);
   const clean = raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (clean === '') return '';
   if ([...clean].length < REALNAME_MIN_CHARS || [...clean].length > REALNAME_MAX_CHARS) {
     throw new AppError('invalid_realname', 400);
   }
@@ -51,7 +56,8 @@ export function describeDevice(raw) {
 }
 
 export function validateEvent(raw) {
-  if (raw === 'open' || raw === 'tick' || raw === 'race') return raw;
+  // enter and leave are the ends of one in-game session; tick proves it is open.
+  if (raw === 'open' || raw === 'tick' || raw === 'race' || raw === 'enter' || raw === 'leave') return raw;
   throw new AppError('invalid_event', 400);
 }
 

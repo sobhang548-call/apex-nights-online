@@ -6,7 +6,10 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { CAR_BY_ID } from './data.js';
-import { loadSave, newSave, hasSave, clearSave } from './storage.js';
+import { loadSave, newSave, preparePlayerSave, setSavePlayer, writeSave, onSaveWritten } from './storage.js';
+import { ProgressSync } from './cloud-save.js';
+import { request } from './portal-api.js';
+import { reportClientError } from './client-error.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
 import { SkySystem } from './world/sky.js';
@@ -18,6 +21,7 @@ import { PhysicsWorld } from './physics.js';
 import { ChaseCamera } from './game/camera.js';
 import { Hud, MiniMap, BigMap } from './ui/hud.js';
 import { MenuNav } from './ui/menuNav.js';
+import { SettingsUI } from './ui/settings.js';
 import { padTip, padUi } from './ui/padLabels.js';
 import { Game } from './game/game.js';
 import { Nav } from './game/nav.js';
@@ -26,8 +30,14 @@ import { Traffic } from './game/traffic.js';
 import { GarageUI } from './ui/garage.js';
 import { DealerUI } from './ui/dealer.js';
 import { SplitLobby } from './ui/splitLobby.js';
+import { SplitGarage } from './ui/splitGarage.js';
 import { SplitVote } from './ui/splitVote.js';
-import { gate, onSessionEnd, portalTuning, reportRace } from './auth.js';
+import { OnlineLobby } from './online-lobby.js';
+import { crossedTowerEntry, getTowerEntryPose, shouldRearmTowerEntry, shouldReopenTowerEntry } from './world/apex-tower.js';
+import { gate, onSessionEnd, onTuningChange, portalTuning, reportRace } from './auth-open.js';
+import { AdaptivePerformance, effectiveRenderScale, effectiveTrafficCount, shadowInterval } from './adaptive-quality.js';
+import { msaaSamples } from './adaptive-quality.js';
+import { LeaderboardDialog } from './leaderboard-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((resolve) => {
@@ -90,6 +100,7 @@ async function boot() {
   // is plain HTML over a black canvas, so the renderer, the city build and the
   // whole post chain now wait for the driver to commit rather than warming up
   // behind a form nobody has filled in yet.
+  const leaderboardUI = new LeaderboardDialog({ request, document });
   const driver = await gate();
 
   const canvas = $('scene');
@@ -106,9 +117,38 @@ async function boot() {
   renderer.toneMappingExposure = 1.02;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
+  preparePlayerSave(driver.id);
+  setSavePlayer(driver.id);
   let save = loadSave();
   const returning = !!save;
-  if (!save) save = newSave();
+  let game = null;
+  let storageWarningShown = false;
+  const warnStorageFailure = () => {
+    if (storageWarningShown) return;
+    storageWarningShown = true;
+    window.alert('Your career could not be stored in this browser. Cloud saving will keep trying, but this session may be lost if you leave before it syncs.');
+  };
+  const progress = new ProgressSync({
+    request,
+    loadLocal: () => game?.save || save,
+    persistLocal: (next) => {
+      save = next;
+      if (game) game.save = next;
+      const stored = writeSave(next, { touch: false });
+      if (!stored) warnStorageFailure();
+      return stored;
+    },
+    createLocal: newSave,
+    onRemoteRestore: () => window.location.reload(),
+  });
+  onSaveWritten((_save, touch, stored) => {
+    if (!stored) warnStorageFailure();
+    if (touch) progress.changed();
+  });
+  setLoading(24, 'RESTORING CAREER');
+  await progress.initialize();
+  save = save || newSave();
+  if (progress.persistenceFailed) warnStorageFailure();
   // The preset follows the GPU on a fresh career. A machine that boots straight
   // into a browser can hand WebGL a software rasteriser until the driver is
   // ready — that is the "everything is slow the morning after" case, and low is
@@ -130,27 +170,24 @@ async function boot() {
   // shares system memory and lives on fill bandwidth, so for it the preset may
   // only change what happens *inside* the pixels already being drawn.
   const leanGpu = integrated || softwareGL;
+  const adaptiveQuality = new AdaptivePerformance();
   // A software rasteriser on a cold boot is a per-session accident, not a
   // preference, so it parks in a runtime flag instead of the save. Writing the
   // degraded preset into localStorage is what made every later session start
   // soft and slow — the morning after always looked worse than the night before.
   let parkedLow = softwareGL;
   if (!returning) {
-    // The 4K preset is the boot default on any real GPU; only the software
-    // fallback starts lower, because there the pixels are the whole cost.
-    save.settings.quality = softwareGL ? 'medium' : 'ultra';
+    // Balanced is the neutral boot default; software rendering starts in
+    // Performance mode because pixels are its dominant cost.
+    save.settings.quality = softwareGL ? 'low' : 'medium';
   } else if (save.settings.hwQuality) {
     // One-time repair of saves an older build poisoned with quality 'low'.
     if (save.settings.quality === 'low') save.settings.quality = save.settings.hwQuality;
     delete save.settings.hwQuality;
   }
-  // A save from before the preset existed carries whatever the older build
-  // picked, so promote it once instead of waiting for the player to find the
-  // button. A hand-set LOW is left alone — that is a machine that asked for
-  // fewer frames — and the flag makes the promotion a one-off so it can never
-  // undo a choice made afterwards.
+  // Mark older saves as having passed through the three-mode selector without
+  // changing a graphics choice the player already made.
   if (!save.settings.q4k) {
-    if (save.settings.quality === 'medium' || save.settings.quality === 'high') save.settings.quality = 'ultra';
     save.settings.q4k = true;
   }
   const effQuality = () => (parkedLow ? 'low' : (save.settings.quality || 'medium'));
@@ -161,7 +198,7 @@ async function boot() {
   // touches no pixels, so it never makes the picture softer. An iGPU gets a
   // leaner target at every preset; discrete hardware keeps the busy city.
   const trafficBase = (q) => (q === 'ultra'
-    ? (leanGpu ? 30 : 64)
+    ? (leanGpu ? 48 : 64)
     : q === 'high'
       ? (leanGpu ? 42 : 56)
       : q === 'low'
@@ -170,7 +207,11 @@ async function boot() {
   // The owner's traffic control scales this preset's own number rather than
   // replacing it, so an integrated GPU still starts from its lean target and only
   // ever gets thinner or thicker around it.
-  const trafficTarget = (q) => Math.max(0, Math.round(trafficBase(q) * (portalTuning.trafficScale ?? 1)));
+  const trafficTarget = (q) => effectiveTrafficCount(trafficBase(q)
+    * (portalTuning.trafficScale ?? 1) * ((save.settings.trafficDensity ?? 100) / 100), adaptiveQuality.profile);
+  const renderScaleFactor = () => effectiveRenderScale(save.settings.renderScale ?? 100, adaptiveQuality.profile);
+  const effectsFactor = () => save.settings.effectsQuality === 'low' ? 0.78
+    : save.settings.effectsQuality === 'high' ? 1.12 : 1;
   // Soft PCF is sixteen taps per fragment instead of four, and on this class of
   // GPU that filter is the single largest line in the frame: measured back to
   // back at 1080p, 55.6 ms per render with the soft disk against 34.0 ms with
@@ -181,13 +222,6 @@ async function boot() {
   // thirty-one texels per metre, the sixteen taps are interpolating a step that
   // is already that wide, and plain PCF leaves the contact shadow crisper.
   renderer.shadowMap.type = leanGpu || quality === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-  // Shadows are the first performance valve. If they have already been relaxed
-  // and a machine is still missing its frame budget, the renderer can then trim
-  // a small amount of supersampling. This preserves native detail for as long as
-  // possible, avoids a binary jump to a blurry preset, and restores the full
-  // image once the frame rate has held steady again.
-  let shadowRelief = 0;
-  let renderRelief = 0;
   // 4K is the ceiling for the internal buffer: high quality supersamples on
   // smaller displays, but a 4K panel is never pushed to 8K where the extra
   // pixels cost frames and buy nothing back.
@@ -202,20 +236,20 @@ async function boot() {
     // real edge detail on any panel, since the browser then downsamples the
     // buffer — and on an iGPU it renders exactly the native pixel count of the
     // panel and buys its 4K look from the texture and filtering work below
-    // instead. Neither branch ever renders below native: a preset cannot make
-    // the picture softer in exchange for frames, that is the shadow ladder's job.
-    if (q === 'ultra') return leanGpu ? Math.max(1, dpr) : Math.min(2, Math.max(1.5, dpr));
-    if (q === 'high') return Math.min(2, Math.max(1, dpr));
+    // instead. The adaptive governor may then reduce this runtime buffer when
+    // sustained frame times show that the selected preset is too expensive.
+    if (q === 'ultra') return (leanGpu ? Math.max(1, dpr) : Math.min(2, Math.max(1.5, dpr))) * renderScaleFactor();
+    if (q === 'high') return Math.min(2, Math.max(1, dpr)) * renderScaleFactor();
     // The low preset used to render at CSS resolution and let the browser
     // stretch it, which on any scaled panel (Windows 125%, retina) is a
     // deliberately blurry picture. A real GPU buys its frames from traffic,
     // shadows and bloom instead, so the buffer stays native. Only the software
     // fallback, where pixels are the whole cost, still keeps the downscale.
-    if (q === 'low') return parkedLow ? Math.min(1, dpr) : Math.min(1.5, Math.max(1, dpr));
-    return Math.min(1.5, Math.max(1, dpr));
+    if (q === 'low') return (parkedLow ? Math.min(1, dpr) : Math.min(1.5, Math.max(1, dpr))) * renderScaleFactor();
+    return Math.min(1.5, Math.max(1, dpr)) * renderScaleFactor();
   };
   const pixelRatio = () => {
-    const raw = baseRatio() * (1 - renderRelief * 0.12);
+    const raw = baseRatio();
     const px = window.innerWidth * window.innerHeight * raw * raw;
     return px > MAX_PIXELS ? Math.sqrt(MAX_PIXELS / (window.innerWidth * window.innerHeight)) : raw;
   };
@@ -229,6 +263,7 @@ async function boot() {
   setLoading(8, 'Calibrating sky and atmosphere…');
   await nextFrame();
   const sky = new SkySystem(scene, renderer, quality, leanGpu);
+  sky.setShadowDetail(save.settings.shadowQuality || 'auto');
   sky.setHour(save.timeOfDay ?? 18.35);
 
   setLoading(26, 'Paving 40 kilometres of road…');
@@ -249,8 +284,7 @@ async function boot() {
   const owned = save.owned[save.active] || save.owned.sp320;
   const def = CAR_BY_ID[save.active] || CAR_BY_ID.sp320;
   const audio = new GameAudio();
-  audio.volume = (save.settings.volume ?? 70) / 100;
-  audio.setVolume(audio.volume);
+  audio.applySettings(save.settings);
   const player = new Vehicle(scene, def, owned.upgrades, owned.cosmetics, {
     isPlayer: true,
     effects,
@@ -265,7 +299,7 @@ async function boot() {
   player.setNight(sky.night);
 
   const chase = new ChaseCamera(camera, world);
-  const input = new Input(canvas);
+  const input = new Input(canvas, save.settings.controls);
 
   const hud = new Hud();
   const minimap = new MiniMap();
@@ -277,32 +311,28 @@ async function boot() {
   });
   traffic.setNight(sky.night);
 
-  // Nothing in this pipeline anti-aliases the frame: the canvas asks for no
-  // MSAA, and an EffectComposer that is handed no render target builds one with
-  // zero samples. By night that reads as atmosphere; in daylight the skyline is
-  // hundreds of high-contrast edges against a bright sky, so every kerb, window
-  // mullion and wire crawls and sparkles as the car moves, and the unsharp pass
-  // below sharpens the sparkles along with the detail. Multisampling fixes it at
-  // the source, and it only pays for the scene pass — the bloom and grade chain
-  // keeps running at their reduced sizes.
-  const msaaSamples = () => {
-    const q = effQuality();
-    if (q === 'low') return 0;
-    // Multisampling is bandwidth, the scarcest resource on an integrated GPU, so
-    // an iGPU samples lightly. What it must not do is sample *once*: one sample
-    // is not multisampling at all, it is a plain buffer, and the scene is full of
-    // half-metre paint quads and three-pixel mullions that then crawl and
-    // scramble across the frame every time the camera turns. Two samples is the
-    // count this machine already ran acceptably on the high preset, so the 4K
-    // preset takes it here and buys the rest of its look from textures and edges.
-    if (leanGpu) return q === 'medium' ? 1 : 2;
-    return q === 'high' || q === 'ultra' ? 4 : 2;
-  };
+  // A dashboard change reaches a driver who is already out on the city. The purse
+  // reads the tuning itself on every payout; traffic density and the sky live in
+  // these two objects, so the heartbeat hands them here. The sky eases in the way
+  // the scheduler's own change does rather than snapping, and traffic thins or
+  // fills out as cars despawn, so neither interrupts the drive.
+  onTuningChange((tuning) => {
+    if (traffic && traffic.setCount) traffic.setCount(trafficTarget(effQuality()));
+    if (tuning.weather && weather.type !== tuning.weather) weather.set(tuning.weather, false);
+  });
+
+  const sceneMsaaSamples = () => msaaSamples(effQuality(), {
+    lean: leanGpu,
+    relief: adaptiveQuality.level,
+  });
   const sceneTarget = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
-    samples: msaaSamples(),
+    samples: sceneMsaaSamples(),
   });
   const composer = new EffectComposer(renderer, sceneTarget);
+  // OutputPass and grade swap twice, so target 1 only holds fullscreen postprocessing.
+  composer.renderTarget1.samples = 0;
+  composer.renderTarget1.depthBuffer = false;
   composer.setPixelRatio(pixelRatio());
   composer.setSize(window.innerWidth, window.innerHeight);
   composer.addPass(new RenderPass(scene, camera));
@@ -414,6 +444,31 @@ async function boot() {
   composer.addPass(new OutputPass());
   composer.addPass(grade);
 
+  function syncMsaa() {
+    const want = sceneMsaaSamples();
+    const rt = composer.renderTarget2;
+    if (rt.samples !== want) {
+      rt.samples = want;
+      rt.dispose();
+    }
+  }
+
+  function applyPostLook() {
+    syncMsaa();
+    const dpr = window.devicePixelRatio || 1;
+    const upscaled = effQuality() === 'low' && pixelRatio() < dpr - 0.01;
+    sharpenBase = upscaled ? 0 : (effQuality() === 'ultra' ? 1.02 : 0.85) * effectsFactor();
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const ratio = pixelRatio();
+    const q = effQuality();
+    const bloomScale = (q === 'low' ? 0.34
+      : q === 'ultra' && !leanGpu ? 0.6
+        : q === 'medium' ? 0.42 : 0.5) * effectsFactor() * adaptiveQuality.profile.bloomScale;
+    bloom.setSize(Math.round(w * ratio * bloomScale), Math.round(h * ratio * bloomScale));
+    grade.uniforms.resolution.value.set(Math.max(1, w * ratio), Math.max(1, h * ratio));
+  }
+
   function applyRes() {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -422,56 +477,18 @@ async function boot() {
     renderer.setSize(w, h);
     composer.setPixelRatio(ratio);
     composer.setSize(w, h);
-    // Bloom is a wide glow — rendering its blur chain below CSS resolution is
-    // visually identical but much cheaper for integrated GPUs. The mip chain
-    // only ever feeds soft haloes back into the frame, so even the high preset
-    // never needs a full-resolution copy of it.
-    const q = effQuality();
-    // The glow chain is a blur by construction, so its size is a cost dial
-    // rather than a quality one — except at 4K on a discrete GPU, where the
-    // halo around a neon sign is the thing a supersampled frame is judged on
-    // and the extra buffer is affordable. An integrated GPU stays on the medium
-    // size even in the 4K preset: same soft glow, same bandwidth.
-    const bloomScale = q === 'low' ? 0.34
-      : q === 'ultra' && !leanGpu ? 0.6
-        : q === 'medium' ? 0.42 : 0.5;
-    // Device pixels, not CSS: composer.setSize had already handed the pass the
-    // framebuffer size, and sizing it from innerWidth instead put the glow
-    // chain a whole pixel-ratio narrower than intended, which on a 125% panel
-    // stretched every halo 25% wider across the frame.
-    bloom.setSize(Math.round(w * ratio * bloomScale), Math.round(h * ratio * bloomScale));
-    grade.uniforms.resolution.value.set(Math.max(1, w * ratio), Math.max(1, h * ratio));
+    applyPostLook();
   }
   let sharpenBase = 0.85;
   function applyQualityPost() {
-    // Sharpening an upscaled buffer only magnifies the upscale, so the taper
-    // switches off on that one case — which since the low preset stopped
-    // downscaling real GPUs now means the software fallback alone. The higher
-    // base is affordable because the detail term is limited, not flatly gained.
-    const dpr = window.devicePixelRatio || 1;
-    const upscaled = effQuality() === 'low' && pixelRatio() < dpr - 0.01;
-    // The 4K preset presses the unsharp a little harder. On a supersampled
-    // buffer this is nearly free because the detail it amplifies was never
-    // there to begin with — the blur comes from the browser's downsample. On an
-    // integrated GPU it is the whole preset: the picture is native-resolution,
-    // so the only place a 4K look can come from is the edge contrast already in
-    // those pixels. It has to stay modest, though: this gain multiplies the
-    // dither in the darks, so night already tapers it.
-    sharpenBase = upscaled ? 0 : (effQuality() === 'ultra' ? 1.02 : 0.85);
     // Multisampling lives in the framebuffer's layout, so a preset change has to
     // throw the scene target away for it to take effect on the next frame.
-    const want = msaaSamples();
-    for (const rt of [composer.renderTarget1, composer.renderTarget2]) {
-      if (rt.samples !== want) {
-        rt.samples = want;
-        rt.dispose();
-      }
-    }
+    syncMsaa();
     applyRes();
   }
   applyQualityPost();
 
-  const game = new Game({
+  game = new Game({
     scene, renderer, camera: chase, cameraObject: camera, composer, bloom,
     sky, world, effects, player, input, audio, hud, minimap, bigmap, save, nav, traffic,
     physics, weather,
@@ -482,6 +499,7 @@ async function boot() {
     guideScreen: $('guideScreen'),
     volumeRange: $('volumeRange'),
   });
+  game.adaptiveQuality = adaptiveQuality;
 
   setLoading(86, 'Unlocking the garage…');
   await nextFrame();
@@ -491,16 +509,26 @@ async function boot() {
   // The owner can end this session from the dashboard while the car is moving.
   // The heartbeat hears it on the next tick; the career is written first so being
   // signed out never costs the driver the distance they just drove.
-  onSessionEnd(() => game.saveNow());
+  onSessionEnd(async () => {
+    game.saveNow();
+    await progress.flush();
+  });
   game.portalRace = (ms, raceId, position) => reportRace(ms, raceId, position);
-  // The race payout reads this live object, so a reward change made on the
-  // dashboard is in the next finished race of a session that started after it.
+  // Every prize purse reads this live object, and the heartbeat refreshes the
+  // multiplier while the driver is out on the city, so a reward change made on the
+  // dashboard is in the next payout rather than the next page load.
   game.portalTuning = portalTuning;
   game.garageUI = new GarageUI(game);
   game.dealerUI = new DealerUI(game);
   game.multi = new LocalMulti(game);
   game.splitLobby = new SplitLobby(game);
+  game.splitGarage = new SplitGarage(game);
   game.vote = new SplitVote(game);
+  game.onlineLobby = new OnlineLobby(game);
+  game.flushOnlineSave = async () => {
+    game.saveNow();
+    return progress.flush();
+  };
   if (save.nav && isFinite(save.nav.x) && isFinite(save.nav.z)) {
     nav.setDestination(
       save.nav.x,
@@ -643,22 +671,28 @@ async function boot() {
     game.openSplitLobby();
   });
 
-  $('btnResetProgress').addEventListener('click', () => {
-    if (window.confirm('Erase your career, cars and money? This cannot be undone.')) {
-      clearSave();
-      window.location.reload();
+  $('btnResetProgress').addEventListener('click', async () => {
+    if (!window.confirm('Erase your career, cars and money? This cannot be undone.')) return;
+    const reset = await progress.reset();
+    if (!reset) {
+      window.alert('Your career could not be reset. Your progress is still here; check your connection and try again.');
+      return;
     }
+    window.location.reload();
   });
 
   document.querySelectorAll('[data-close]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.close;
       if (id === 'mapScreen') game.closeMap();
+      else if (id === 'settingsScreen') settingsUI.close();
       else if (id === 'pauseScreen') game.closePause();
       else if (id === 'guideScreen') $('guideScreen').classList.add('hidden');
       else if (id === 'garageScreen' && game.garageUI) game.garageUI.close();
       else if (id === 'dealerScreen' && game.dealerUI) game.dealerUI.close();
       else if (id === 'multiScreen') game.cancelSplitLobby();
+      else if (id === 'onlineScreen') game.onlineLobby.leave();
+      else if (id === 'leaderboardScreen') leaderboardUI.close();
       else $(id)?.classList.add('hidden');
     });
   });
@@ -678,18 +712,10 @@ async function boot() {
   $('btnSplitVote').addEventListener('click', () => game.vote.open());
   $('btnSplitFree').addEventListener('click', () => game.splitFreeRoam());
 
-  // Every preset change lands here: the button and the boot-time repair both
-  // drive the same re-apply, so nothing can half-change.
-  function applyQuality(q) {
-    sky.setQuality(q);
-    // Fewer or more steered cars, applied live so a preset change takes effect
-    // on the frame budget without a reload.
-    if (traffic && traffic.setCount) traffic.setCount(trafficTarget(q));
-    // Shadow filtering is baked into every compiled program, so only the presets
-    // above the cheapest get the soft 4-tap PCF — and the swap needs a material
-    // refresh. An integrated GPU never gets it at any preset: see the boot note
-    // on the tap count, where the soft disk costs a fifth of a second per frame.
-    const soft = (q === 'high' || q === 'ultra') && !leanGpu;
+  function applyShadowFilter(q = effQuality()) {
+    const shadowPref = save.settings.shadowQuality || 'auto';
+    const soft = shadowPref !== 'low'
+      && (shadowPref === 'high' || q === 'high' || q === 'ultra') && !leanGpu;
     if (renderer.shadowMap.type !== (soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap)) {
       renderer.shadowMap.type = soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
       scene.traverse((o) => {
@@ -697,28 +723,42 @@ async function boot() {
         (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; });
       });
     }
+  }
+
+  // Every preset change lands here: the button and the boot-time repair both
+  // drive the same re-apply, so nothing can half-change.
+  function applyQuality(q) {
+    sky.setQuality(q, save.settings.shadowQuality || 'auto');
+    world.quality = q;
+    if (traffic && traffic.setCount) traffic.setCount(trafficTarget(q));
+    applyShadowFilter(q);
     applyQualityPost();
     renderer.shadowMap.needsUpdate = true;
   }
 
-  const qualitySeg = $('qualitySeg');
-  qualitySeg.querySelectorAll('button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      save.settings.quality = btn.dataset.q;
-      // Choosing a preset by hand ends any software-rendering park.
-      parkedLow = false;
-      qualitySeg.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
-      applyQuality(effQuality());
-      game.autosave();
-      audio.ui();
-    });
-  });
+  function applyAdvanced(settings = save.settings, section = 'all') {
+    save.settings = settings;
+    if (section === 'all' || section === 'traffic') {
+      if (traffic && traffic.setCount) traffic.setCount(trafficTarget(effQuality()));
+    }
+    if (section === 'all' || section === 'shadow') {
+      sky.setShadowDetail(save.settings.shadowQuality || 'auto');
+      applyShadowFilter();
+      renderer.shadowMap.needsUpdate = true;
+    }
+    if (section === 'all' || section === 'effects') applyPostLook();
+    if (section === 'all' || section === 'renderScale') applyRes();
+  }
 
-  $('volumeRange').addEventListener('input', (e) => {
-    const v = Number(e.target.value) / 100;
-    audio.setVolume(v);
-    save.settings.volume = Number(e.target.value);
-  });
+  // Settings owns the quality/volume controls now; a manual preset ends the
+  // software park only when it asks for more than the parked low-cost path.
+  const settingsUI = new SettingsUI(game, input, menuNav, (q) => {
+    if (q !== 'low') parkedLow = false;
+    applyQuality(effQuality());
+  }, applyAdvanced);
+  game.settingsUI = settingsUI;
+  $('btnSettings').addEventListener('click', () => { audio.ui(); settingsUI.open(); });
+  $('btnPauseSettings').addEventListener('click', () => { audio.ui(); settingsUI.open(); });
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
@@ -732,8 +772,10 @@ async function boot() {
         game.garageUI?.close();
       } else if (game.state === 'dealer') {
         game.dealerUI?.close();
+      } else if (!$('onlineScreen').classList.contains('hidden')) {
+        game.onlineLobby?.leave();
       } else if (game.state === 'lobby') {
-        game.cancelSplitLobby();
+        if (!game.splitLobby?.handleEscape()) game.cancelSplitLobby();
       } else if (game.state === 'play' || game.state === 'split') {
         if (game.vote && game.vote.isOpen) game.vote.close();
         else game.openPause();
@@ -745,29 +787,7 @@ async function boot() {
   let last = performance.now();
   let rawDt = 1 / 60;
   let shadowT = 0;
-  let perfT = 0;
-  let perfFrames = 0;
-  let perfSq = 0;
-  let perfOnStep = 0;
-  let perfCooldown = 3;
-  // Slowing the shadow pass down costs nothing but shadow freshness, so it can
-  // react sooner than a framebuffer rebuild. Resolution only moves after that
-  // lane is exhausted, in two small steps instead of a disruptive preset swap.
-  const RELIEF_DWELL = 4;
-  let slowWindows = 0;
-  let fastWindows = 0;
-  let warmT = 0;
-  let capHintShown = false;
   let cellView = false;
-  // Laptops throttle WebGL as soon as the charger is off, so the power state is
-  // worth knowing before the scaler is blamed for the lost frames.
-  let onBattery = false;
-  if (navigator.getBattery) {
-    navigator.getBattery().then((b) => {
-      onBattery = !b.charging;
-      b.addEventListener('chargingchange', () => { onBattery = !b.charging; });
-    }).catch(() => {});
-  }
 
   // Coming back from sleep or a long tab switch can leave the frame budget stale
   // even though the machine is healthy again. Reset the shadow ladder to native.
@@ -779,15 +799,11 @@ async function boot() {
       game._flushSave();
       return;
     }
-    warmT = 0;
-    perfT = 0;
-    perfFrames = 0;
-    perfCooldown = 2.5;
-    slowWindows = 0;
-    fastWindows = 0;
-    shadowRelief = 0;
-    renderRelief = 0;
-    applyRes();
+    adaptiveQuality.reset();
+    sky.setShadowRelief(0);
+    world.performanceRelief = 0;
+    applyQualityPost();
+    traffic.setCount(trafficTarget(effQuality()));
     renderer.shadowMap.needsUpdate = true;
   });
 
@@ -797,8 +813,13 @@ async function boot() {
   // slow" rather than "the game is laggy" — and a small step is also what keeps
   // a fast car from tunnelling a 0.5 m wall.
   const SIM_STEP = 1 / 60;
-  const SIM_MAX = 4;
+  const SIM_MAX = 12;
   let simAcc = 0;
+  let towerPrevX = game.player.pos.x;
+  let towerPrevZ = game.player.pos.z;
+  let towerPrevYaw = game.player.yaw;
+  let towerEntryLatched = false;
+  let towerOnlineOpened = false;
 
   function animate(now) {
     requestAnimationFrame(animate);
@@ -808,15 +829,54 @@ async function boot() {
 
     input.setMenuMode(game.state !== 'play' && game.state !== 'split');
     input.pollGamepad();
-    menuNav.update(input);
-    simAcc = Math.min(simAcc + Math.min(rawDt, 0.12), SIM_STEP * SIM_MAX);
+    settingsUI.update();
+    simAcc = Math.min(simAcc + Math.min(rawDt, SIM_STEP * SIM_MAX), SIM_STEP * SIM_MAX);
     let simSteps = 0;
-    while (simAcc >= SIM_STEP && simSteps < SIM_MAX) {
-      game.update(SIM_STEP);
+    const plannedSteps = Math.min(SIM_MAX, Math.floor((simAcc + 1e-9) / SIM_STEP));
+    if (plannedSteps > 0) menuNav.update(input);
+    const presentationDt = plannedSteps * SIM_STEP;
+    // Cumulative rAF timestamps can land a few ulps short of an exact tick.
+    while (simAcc + 1e-9 >= SIM_STEP && simSteps < SIM_MAX) {
+      const present = simSteps === plannedSteps - 1;
+      game.update(SIM_STEP, { presentation: present, presentationDt });
+
+      // APEX Tower is the only entry to online play. Check each fixed step so a
+      // fast frame cannot carry the car through the doorway and back out before
+      // the segment is tested. Watch the lobby's session lifetime rather than
+      // its visible overlay: transport setup can hide the panel while active.
+      if (shouldReopenTowerEntry(towerOnlineOpened, game.onlineLobby)) {
+        world.setTowerEntryOpen(true);
+        towerOnlineOpened = false;
+      }
+      if (game._towerEntryRearm) {
+        towerEntryLatched = false;
+        game._towerEntryRearm = false;
+      }
+      const towerPlayer = game.player;
+      const towerPos = towerPlayer.pos;
+      if (game.state === 'play' && !game.raceManager?.active && !game.parkourBusy() && !towerOnlineOpened) {
+        if (!towerEntryLatched && crossedTowerEntry(towerPrevX, towerPrevZ, towerPos.x, towerPos.z)) {
+          towerEntryLatched = true;
+          const pose = getTowerEntryPose();
+          const returnPose = { x: towerPrevX, z: towerPrevZ, yaw: towerPrevYaw };
+          towerPlayer.setPose(pose.x, pose.z, pose.yaw);
+          game.camera.snap(towerPlayer);
+          towerOnlineOpened = true;
+          game.openTowerGate(returnPose);
+        } else if (shouldRearmTowerEntry(towerEntryLatched, towerPos.x, towerPos.z)) {
+          // One visit activates once. Any exit from the bounded approach rearms
+          // it, including a sideways departure without crossing z = 42.
+          towerEntryLatched = false;
+        }
+      }
+      towerPrevX = towerPos.x;
+      towerPrevZ = towerPos.z;
+      towerPrevYaw = towerPlayer.yaw;
+
       // Action edges belong to the first step of the frame; without this a
       // shift, a gear change or a menu press would fire once per substep.
       if (simSteps === 0) input.endFrame();
-      simAcc -= SIM_STEP;
+      simAcc = Math.max(0, simAcc - SIM_STEP);
       simSteps++;
     }
 
@@ -824,7 +884,7 @@ async function boot() {
     // blooms white lane paint, pale facades and the sky into a milky veil, so
     // daytime keeps only a trace of it for the sun and headlights.
     const night = sky.night;
-    bloom.strength = 0.08 + 0.26 * night;
+    bloom.strength = (0.08 + 0.26 * night) * effectsFactor() * adaptiveQuality.profile.bloomScale;
     bloom.threshold = 0.95 - 0.09 * night;
 
     // The grade follows the light, not the clock. Daylight wants bite: full
@@ -888,8 +948,6 @@ async function boot() {
     // cost no measurable time (12.05 ms against 13.76 ms skipped, 671 casters
     // into the 1792 px map), so the extra refreshes are free and the freshness
     // stays.
-    const shadowStep = (moving && night < 0.7 && !aloft ? 1 / 60 : aloft ? 1 / 15 : 0.25)
-      * (1 + shadowRelief);
     // The focus is snapped to the shadow map's own texel grid and traffic is not
     // a caster, so a driver parked at a lights or creeping through a jam is
     // asking for a depth pass whose output is the map already holding. Only a
@@ -897,97 +955,24 @@ async function boot() {
     // the map is centred on the host's car while the other drivers roll through
     // it, so a still host does not mean a still picture and the pass stays on.
     const splitDriving = !!game.multi && game.multi.active;
-    if (shadowT >= shadowStep && (splitDriving || sky.shadowFocusMoved !== false)) {
+    const shadowStep = shadowInterval({ moving, night, aloft, leanGpu, splitDriving, relief: adaptiveQuality.profile.shadowRelief });
+    if (shadowT >= shadowStep && (splitDriving || sky.shadowFocusMoved !== false || physics.hasMovingProps)) {
       renderer.shadowMap.needsUpdate = true;
       shadowT = 0;
     }
 
-    // A two-window confirmation keeps the performance ladder from pumping up
-    // and down around the 60 fps target. Shadows give up freshness first; only a
-    // sustained shortfall then gives back a little supersampling.
-    // A machine that just booted spends its first seconds compiling shaders and
-    // reading the world off a cold disk, so those windows are ignored: counting
-    // them used to slow the shadows for the whole session.
-    // The big map is an almost opaque panel across the whole viewport, so every
-    // pixel the 3D pass puts under it is thrown away. Not drawing the city while
-    // it is open is the single biggest saving available and changes nothing the
-    // player can see; those frames are also left out of the budget check, which
-    // would otherwise read the free frames as headroom and restore the shadow
-    // pass right before the map closes.
-    const hidden3d = game.state === 'map';
+    // Shops use their own renderers over opaque screens; the hidden city needs no GPU work.
+    const hidden3d = game.state === 'map' || game.state === 'garage' || game.state === 'dealer';
     const measured = hidden3d ? 0 : rawDt;
-    perfT += measured;
-    perfFrames += hidden3d ? 0 : 1;
-    perfSq += measured * measured;
-    if (measured > 0.0295 && measured < 0.0375) perfOnStep++;
-    perfCooldown -= measured;
-    warmT += measured;
-    if (perfT >= 1.15) {
-      const avg = perfT / perfFrames;
-      const spread = Math.sqrt(Math.max(0, perfSq / perfFrames - avg * avg));
-      // A frame limiter (battery saver, browser power mode, a 30 Hz panel)
-      // paces frames like a metronome; a GPU that cannot keep up jitters. Slower
-      // shadows cannot beat a cap, so on detection the ladder stands down.
-      const capped = perfFrames > 30 && avg > 0.029
-        && perfOnStep / perfFrames > 0.7 && spread < 0.0035;
-      // One long stall (alt-tab, a disk read, a shader compile) is not a load
-      // signal either — it says nothing about the steady-state frame budget.
-      const hitch = avg > 0.09;
-      if (capped) {
-        slowWindows = 0;
-        if (!capHintShown && game.state === 'play') {
-          capHintShown = true;
-          game.toast('FRAME RATE LIMITED',
-            onBattery ? 'Laptop is running on battery' : 'Browser power saving is active',
-            onBattery ? 'Plug in the charger, and turn off Windows Battery Saver, for full speed.'
-              : 'Turn off Chrome efficiency mode / battery saver to unlock the frame rate.',
-            '');
-        }
-      } else if (hitch) {
-        slowWindows = 0;
-        fastWindows = 0;
-      } else if (warmT > 6) {
-        if (avg > 0.030) { slowWindows++; fastWindows = 0; }
-        else if (avg < 0.0195) { fastWindows++; slowWindows = 0; }
-        else { slowWindows = 0; fastWindows = 0; }
-      }
-      // One window averaging under 18 fps is not jitter, and waiting for a second
-      // confirmation kept a struggling machine stuttering for three seconds more.
-      const urgent = avg > 0.055 && warmT > 9;
-      if (warmT > (urgent ? 9 : 6) && !capped && !hitch && perfCooldown <= 0) {
-        if (slowWindows >= (urgent ? 1 : 2) && shadowRelief < 3) {
-          // The only lever left: slow the shadow pass. Each step multiplies the
-          // shadow cadence, trading shadow freshness for frames without ever
-          // touching the resolution.
-          shadowRelief++;
-          perfCooldown = RELIEF_DWELL;
-          slowWindows = 0;
-        } else if (slowWindows >= (urgent ? 1 : 2) && renderRelief < 2) {
-          // At this point the depth pass is already on its cheapest cadence.
-          // Reduce only the supersampling overhead, never the user's selected
-          // preset, and keep the change small enough that UI and road detail
-          // remain stable while the browser catches up.
-          renderRelief++;
-          applyRes();
-          perfCooldown = RELIEF_DWELL;
-          slowWindows = 0;
-        } else if (fastWindows >= 4 && (shadowRelief > 0 || renderRelief > 0)) {
-          // Headroom is back and has held for a few windows. Restore image
-          // detail before asking the shadow map to refresh more often.
-          if (renderRelief > 0) {
-            renderRelief--;
-            applyRes();
-          } else {
-            shadowRelief = 0;
-          }
-          fastWindows = 0;
-          perfCooldown = RELIEF_DWELL;
-        }
-      }
-      perfT = 0;
-      perfFrames = 0;
-      perfSq = 0;
-      perfOnStep = 0;
+    const priorPixelRatio = pixelRatio();
+    const changed = adaptiveQuality.observe(measured, { active: !hidden3d });
+    if (changed) {
+      sky.setShadowRelief(adaptiveQuality.profile.shadowRelief);
+      world.performanceRelief = adaptiveQuality.profile.shadowRelief;
+      if (pixelRatio() !== priorPixelRatio) applyQualityPost();
+      else applyPostLook();
+      traffic.setCount(trafficTarget(effQuality()));
+      renderer.shadowMap.needsUpdate = true;
     }
 
     // Split races and the 3D lobby render one viewport per driver (the lobby
@@ -1022,13 +1007,16 @@ async function boot() {
       }
       if (!hidden3d) composer.render();
     }
-    input.endFrame();
+    // A zero-step high-refresh frame must leave action edges intact until the
+    // next fixed step can consume them.
+    if (plannedSteps > 0) input.endFrame();
   }
   requestAnimationFrame(animate);
 }
 
 boot().catch((err) => {
   console.error('Boot failed', err);
+  void reportClientError(err, 'boot');
   setLoading(100, 'FAILED TO START — see console');
   if (loading.tip) loading.tip.textContent = String(err && err.message ? err.message : err);
 });

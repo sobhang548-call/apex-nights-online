@@ -1,0 +1,108 @@
+import { isUser, MESSAGES, request } from './portal-api.js';
+
+export const portalTuning = { rewardMultiplier: 1, trafficScale: 1, weather: null };
+let player = null;
+let mode = 'signin';
+
+const $ = (id) => document.getElementById(id);
+const bounded = (value, min, max, fallback) => (
+  typeof value === 'number' && Number.isFinite(value) ? Math.min(Math.max(value, min), max) : fallback);
+
+function applyTuning(raw) {
+  if (!raw || typeof raw !== 'object') return;
+  portalTuning.rewardMultiplier = bounded(raw.rewardMultiplier, 0, 5, 1);
+  portalTuning.trafficScale = bounded(raw.trafficScale, 0, 2, 1);
+  portalTuning.weather = ['clear', 'rain', 'snow'].includes(raw.weather) ? raw.weather : null;
+}
+
+function setMessage(text, kind = '') {
+  const node = $('gateMsg');
+  if (!node) return;
+  node.textContent = text || '';
+  node.classList.toggle('is-bad', kind === 'bad');
+  node.classList.toggle('is-good', kind === 'good');
+}
+
+function setMode(next) {
+  mode = next;
+  for (const tab of [$('tabSignIn'), $('tabJoin'), $('tabOwner')]) {
+    if (!tab) continue;
+    const selected = tab.dataset.mode === mode;
+    tab.classList.toggle('is-on', selected);
+    tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+  }
+  $('gateRealField')?.classList.toggle('hidden', mode === 'signin');
+  const label = $('gateSubmitLabel');
+  if (label) label.textContent = mode === 'signin' ? 'SIGN IN' : mode === 'join' ? 'CREATE ACCOUNT' : 'CLAIM OWNER SEAT';
+}
+
+async function authenticate(input) {
+  const path = input.mode === 'join' ? '/api/register'
+    : input.mode === 'owner' ? '/api/claim-owner' : '/api/login';
+  const body = { username: input.username, password: input.password };
+  if (input.mode !== 'signin') body.realName = input.realName;
+  const out = await request(path, body);
+  if (!out.ok) return out;
+  if (!isUser(out.data.user)) return { ok: false, message: MESSAGES.server };
+  const admin = out.data.admin === true || out.data.user.admin === true;
+  if (input.mode === 'owner' && !admin) return { ok: false, message: MESSAGES.owner_claimed };
+  return { ok: true, user: { id: out.data.user.id, username: out.data.user.username, admin } };
+}
+
+export async function gate() {
+  const gate = $('authGate');
+  const form = $('gateForm');
+  const submit = $('gateSubmit');
+  const label = $('gateSubmitLabel');
+  const user = $('gateUser');
+  const pass = $('gatePass');
+  const real = $('gateReal');
+  const count = $('gateCount');
+  if (!gate || !form || !user || !pass) throw new Error('Open account gate markup is missing.');
+
+  gate.classList.remove('hidden');
+  setMode('signin');
+  const status = await request('/api/status');
+  if (status.ok) {
+    applyTuning(status.data.tuning);
+    if (count) count.textContent = Number.isSafeInteger(status.data.playersTotal)
+      ? `${status.data.playersTotal.toLocaleString('en-US')} drivers registered`
+      : 'Create an account to keep your career.';
+    if ($('tabJoin')) $('tabJoin').hidden = status.data.access?.signupsOpen === false;
+    if ($('tabOwner')) $('tabOwner').hidden = status.data.ownerClaimed !== false;
+  }
+
+  for (const tab of [$('tabSignIn'), $('tabJoin'), $('tabOwner')]) {
+    tab?.addEventListener('click', () => { setMode(tab.dataset.mode); setMessage(''); });
+  }
+
+  return new Promise((resolve) => {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const username = user.value.trim();
+      const password = pass.value;
+      const realName = real?.value.trim() || '';
+      if (!username || !password) return setMessage('Enter your name and password.', 'bad');
+      if (mode !== 'signin' && (username.length < 3 || username.length > 24 || realName.length < 2)) {
+        return setMessage('Enter a valid driver name and real name.', 'bad');
+      }
+      submit.disabled = true;
+      if (label) label.textContent = 'WORKING…';
+      const out = await authenticate({ mode, username, password, realName });
+      pass.value = '';
+      submit.disabled = false;
+      setMode(mode);
+      if (!out.ok) return setMessage(out.message || MESSAGES.server, 'bad');
+      player = out.user;
+      gate.classList.add('hidden');
+      $('loading')?.classList.remove('hidden');
+      setMessage('Welcome to the grid.', 'good');
+      resolve(player);
+    }, { once: false });
+  });
+}
+
+export function onSessionEnd() {}
+export function onTuningChange() {}
+export function currentPlayer() { return player; }
+export function reportRace() {}

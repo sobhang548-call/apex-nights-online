@@ -113,7 +113,7 @@ export class DealerUI {
           <div>
             <div class="dealer-brand">${car.brand} · ${(BRANDS[car.brand] || {}).country || ''}</div>
             <div class="dealer-name">${car.name}</div>
-            <div class="dealer-tag">${car.cls} · ${car.drive}</div>
+            <div class="dealer-tag">${car.cls} · ${car.drive} · ${car.automatic ? 'AUTO' : 'MANUAL'}</div>
           </div>
           <div class="dealer-cost${owned ? ' owned' : locked ? ' locked' : ''}">${cost}</div>
         </div>`;
@@ -131,7 +131,7 @@ export class DealerUI {
 
     this.titleEl.textContent = car.name;
     this.moneyEl.textContent = formatMoney(save.money);
-    this.tagEl.textContent = `${car.brand} · ${car.cls}`;
+    this.tagEl.textContent = `${car.brand} · ${car.cls} · ${car.automatic ? 'AUTO' : 'MANUAL'}`;
 
     const priceRow = this.priceEl.parentElement;
     this.priceEl.textContent = owned ? 'OWNED' : formatMoney(car.price);
@@ -150,7 +150,9 @@ export class DealerUI {
     this.selectBtn.disabled = active;
     this.selectBtn.textContent = active ? 'CURRENT CAR' : 'DRIVE THIS CAR';
 
-    let hint = 'Cars are delivered to your garage instantly.';
+    let hint = car.automatic
+      ? 'Automatic transmission shifts for you. Cars are delivered to your garage instantly.'
+      : 'Cars are delivered to your garage instantly.';
     if (owned) {
       hint = active
         ? 'You are driving this car. Tune it at the APEX GARAGE.'

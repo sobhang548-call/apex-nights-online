@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>APEX NIGHTS — Open World Street Racing</title>
+  <meta name="description" content="Play APEX NIGHTS, a free open-world street racing game with career mode, online multiplayer, car customization, leaderboards, and room voice chat." />
+  <meta name="keywords" content="open-world racing, street racing, online multiplayer, car customization, racing leaderboards, voice chat" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="styles.css" />
   <script type="importmap">
     {
@@ -141,7 +144,7 @@
           <div id="speedValue">0</div>
           <div class="speed-unit">KM/H</div>
         </div>
-        <div class="gear-box"><span class="gear-label">GEAR</span><span id="gearValue">N</span></div>
+        <div class="gear-box"><span id="gearLabel" class="gear-label">GEAR</span><span id="gearValue">N</span></div>
         <div class="rpm-bar"><div id="rpmFill"></div></div>
         <div id="shiftHint">SHIFT UP</div>
       </div>
@@ -228,18 +231,30 @@
             <button type="button" id="tabSignIn" class="gate-tab is-on" data-mode="signin" role="tab" aria-selected="true">SIGN IN</button>
             <button type="button" id="tabJoin" class="gate-tab" data-mode="join" role="tab" aria-selected="false">CREATE ACCOUNT</button>
             <button type="button" id="tabOwner" class="gate-tab gate-tab-owner" data-mode="owner" role="tab" aria-selected="false" hidden>OWNER</button>
+            <!-- The helper lives with the tabs it explains, and its label is the icon's
+                 only text so the row keeps the same height as the tabs beside it. -->
+            <button type="button" id="gateHelp" class="gate-help" aria-expanded="false" aria-controls="gateHelper"
+                    title="Ask for help with signing in">
+              <svg viewBox="0 0 24 24" width="18" height="18" focusable="false" aria-hidden="true">
+                <path d="M4 14v-2a8 8 0 0 1 16 0v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                <rect x="2.6" y="13.4" width="4.4" height="6.2" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                <rect x="17" y="13.4" width="4.4" height="6.2" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                <path d="M19.2 19.6v.6a2.2 2.2 0 0 1-2.2 2.2h-2.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <span class="gate-help-label">HELP</span>
+            </button>
           </div>
 
           <form id="gateForm" class="gate-form" novalidate>
             <label class="gate-field">
               <span class="gate-label">Driver name</span>
-              <input id="gateUser" class="gate-input" type="text" name="username" maxlength="24"
-                     autocomplete="username" spellcheck="false" autocapitalize="none" placeholder="night_rider" />
+              <input id="gateUser" class="gate-input" type="text" name="username" maxlength="24" data-clean="alnum"
+                     autocomplete="username" spellcheck="false" autocapitalize="none" placeholder="letters and numbers only" />
             </label>
             <label class="gate-field hidden" id="gateRealField">
               <span class="gate-label">Real name</span>
               <input id="gateReal" class="gate-input" type="text" name="realName" maxlength="60"
-                     autocomplete="name" spellcheck="false" placeholder="for your racing pass (optional)" />
+                     autocomplete="name" spellcheck="false" placeholder="who this account belongs to" />
             </label>
             <label class="gate-field">
               <span class="gate-label">Password</span>
@@ -251,13 +266,62 @@
             </button>
             <div class="gate-msg" id="gateMsg" role="status" aria-live="polite"></div>
             <button id="gateRetry" class="btn btn-tiny gate-retry hidden" type="button">TRY AGAIN</button>
+            <div id="gateAsk" class="gate-ask hidden" role="alert">
+              <p class="gate-ask-text" id="gateAskText"></p>
+              <div class="gate-ask-row">
+                <button id="gateAskYes" class="btn btn-tiny gate-ask-yes" type="button">REPLACE IT</button>
+                <button id="gateAskNo" class="btn btn-tiny" type="button">KEEP IT</button>
+              </div>
+            </div>
           </form>
+
+          <button id="btnGateLeaderboard" class="btn btn-ghost gate-leaderboard" type="button">
+            <span class="btn-tag">ONLINE</span>LEADERBOARDS<span class="btn-arrow">›</span>
+          </button>
+
+          <!-- Closed by default and never wider than the card. Every string inside is
+               set through textContent, so a reply cannot become markup. -->
+          <div id="gateHelper" class="gate-helper hidden" role="region" aria-label="Help assistant">
+            <div class="gate-helper-head">
+              <span class="gate-helper-title">HELP DESK</span>
+              <span class="gate-helper-state" id="gateHelperState" role="status" aria-live="polite"></span>
+              <button type="button" id="gateHelperClose" class="gate-helper-close" title="Close" aria-label="Close help">&times;</button>
+            </div>
+            <div class="gate-helper-log" id="gateHelperLog"></div>
+            <form id="gateHelperForm" class="gate-helper-form" novalidate>
+              <textarea id="gateHelperText" class="gate-helper-input" rows="2" maxlength="1200"
+                        placeholder="what is going wrong?" aria-label="Describe your problem"></textarea>
+              <button type="submit" id="gateHelperSend" class="btn btn-tiny gate-helper-send">ASK</button>
+            </form>
+          </div>
         </div>
 
         <div class="gate-foot">
           <span id="gateCount">Connecting…</span>
           <a class="gate-link" href="./admin.html">Owner dashboard</a>
         </div>
+      </div>
+
+      <!-- Lives inside #authGate, which is display:none for the whole session once
+           a driver is in, so this never reaches the track. -->
+      <div class="gate-channel-row">
+        <a class="gate-channel" href="https://ble.ir/apexnights101"
+           target="_blank" rel="noopener noreferrer">
+          <span class="gate-channel-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" focusable="false">
+              <path d="M21.2 3.3 2.9 10.4c-1 .4-1 1.8.1 2.1l4.6 1.4 1.7 5c.3 1 1.6 1.2 2.2.4l2.4-2.9 4.6 3.4c.8.6 1.9.1 2.1-.8l2.3-14c.2-1.1-.8-1.9-1.7-1.7z"
+                    fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+              <path d="m7.6 13.9 10.6-7.6-7.2 8.6-.3 3.4" fill="none" stroke="currentColor"
+                    stroke-width="1.7" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <span class="gate-channel-copy">
+            <span class="gate-channel-kicker">OFFICIAL CHANNEL ON BALE</span>
+            <span class="gate-channel-title">This is the APEX NIGHTS channel on Bale</span>
+            <span class="gate-channel-sub">Follow it for race nights, updates and new drops.</span>
+          </span>
+          <span class="gate-channel-go">OPEN<span class="gate-channel-arrow">›</span></span>
+        </a>
       </div>
     </div>
 
@@ -286,61 +350,156 @@
         </div>
         <div class="menu-actions">
           <button id="btnStart" class="btn btn-primary"><span class="btn-tag">CAREER</span><span id="btnStartLabel">START ENGINE</span><span class="btn-arrow">›</span></button>
+          <button id="btnMenuLeaderboard" class="btn btn-ghost"><span class="btn-tag">ONLINE</span>LEADERBOARDS</button>
           <button id="btnLocal" class="btn btn-ghost"><span class="btn-tag">LOCAL</span>SPLIT-SCREEN · UP TO 4</button>
+          <button id="btnSettings" class="btn btn-ghost"><span class="btn-tag">OPTIONS</span>SETTINGS</button>
           <button id="btnResetProgress" class="btn btn-tiny">RESET PROGRESS</button>
         </div>
         <div class="menu-saveinfo" id="menuSaveInfo">No career yet — a starter BAVARIS is waiting in the garage.</div>
-        <div class="menu-footer">
-          <div class="foot-item"><span class="kb-only"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> DRIVE</span><span class="pad-only"><span class="pd pd-rt"></span><span class="pd pd-lt"></span><span class="pd pd-g"><svg viewBox="0 0 24 24"><use href="#i-stick" /></svg></span> DRIVE</span></div>
-          <div class="foot-item"><span class="kb-only"><kbd>Q</kbd><kbd>E</kbd> GEARS</span><span class="pad-only"><span class="pd pd-lb"></span><span class="pd pd-rb"></span> GEARS</span></div>
-          <div class="foot-item"><span class="kb-only"><kbd>SHIFT</kbd> NOS</span><span class="pad-only"><span class="pd pd-btn pd-x"></span> NOS</span></div>
-          <div class="foot-item"><span class="kb-only"><kbd>SPACE</kbd> HANDBRAKE</span><span class="pad-only"><span class="pd pd-btn pd-a"></span> HANDBRAKE</span></div>
-          <div class="foot-item"><span class="kb-only"><kbd>C</kbd> / <kbd>1</kbd>-<kbd>5</kbd> CAMERA</span><span class="pad-only"><span class="pd pd-btn pd-b"></span> / <span class="pd pd-g"><svg viewBox="0 0 24 24"><use href="#i-dpad" /></svg></span> CAMERA</span></div>
-          <div class="foot-item"><span class="kb-only"><kbd>F</kbd> INTERACT</span><span class="pad-only"><span class="pd pd-btn pd-y"></span> INTERACT</span></div>
-          <div class="foot-item"><span class="kb-only"><kbd>R</kbd> RESET CAR</span><span class="pad-only"><span class="pd pd-view"></span> RESET CAR</span></div>
-        </div>
+        <div class="menu-footer" id="menuControlHints" aria-label="Current driving controls"></div>
       </div>
       <div class="menu-version">BUILD 2.3 · DAMAGE &amp; MULTIPLAYER GRAND PRIX</div>
     </div>
 
-    <!-- ============ Controls guide ============ -->
-    <div id="guideScreen" class="screen hidden">
-      <div class="modal wide">
+    <!-- ============ Public leaderboards ============ -->
+    <div id="leaderboardScreen" class="screen hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboardTitle">
+      <div class="modal leaderboard-modal">
         <div class="modal-head">
-          <div><div class="kicker">DRIVER MANUAL</div><h2>HOW TO PLAY</h2></div>
-          <button class="close-btn" data-close="guideScreen">×</button>
+          <div><div class="kicker">PUBLIC · FROZEN SNAPSHOTS</div><h2 id="leaderboardTitle">LEADERBOARDS</h2></div>
+          <button type="button" id="leaderboardClose" class="close-btn" data-close="leaderboardScreen" aria-label="Close leaderboards">×</button>
         </div>
+        <div id="leaderboardTabs" class="leaderboard-tabs" role="tablist" aria-label="Leaderboards">
+          <button type="button" id="leaderboardTabPlay" class="leaderboard-tab" role="tab" data-board="play_time" aria-selected="true" aria-controls="leaderboardPanel" tabindex="0">PLAY TIME</button>
+          <button type="button" id="leaderboardTabRace" class="leaderboard-tab" role="tab" data-board="best_times" aria-selected="false" aria-controls="leaderboardPanel" tabindex="-1">BEST RACE TIMES</button>
+          <button type="button" id="leaderboardTabParkour" class="leaderboard-tab" role="tab" data-board="parkour" aria-selected="false" aria-controls="leaderboardPanel" tabindex="-1">PARKOUR</button>
+        </div>
+        <p id="leaderboardBoardNote" class="leaderboard-board-note">ACTIVE ACCOUNTS · GREATEST TOTAL PLAY TIME FIRST · TOP 20</p>
+        <div id="leaderboardPanel" role="tabpanel" aria-labelledby="leaderboardTabPlay">
+          <div id="leaderboardColumns" class="leaderboard-columns" aria-hidden="true"><span>POS</span><span>DRIVER</span><span>PLAY TIME</span></div>
+          <ol id="leaderboardRows" class="leaderboard-rows hidden" aria-label="Play Time leaders"></ol>
+          <div id="leaderboardLoading" class="leaderboard-state" role="status" aria-live="polite">LOADING THE GRID…</div>
+          <div id="leaderboardEmpty" class="leaderboard-state hidden" role="status">
+            <strong>THE GRID IS OPEN.</strong>
+            <span>No active drivers have reached this board yet.</span>
+          </div>
+          <div id="leaderboardError" class="leaderboard-state hidden" role="alert">
+            <strong>THE LEADERBOARD IS NOT ANSWERING.</strong>
+            <span id="leaderboardErrorText">Check your connection and try again.</span>
+            <button type="button" id="leaderboardRetry" class="btn btn-tiny">TRY AGAIN</button>
+          </div>
+        </div>
+        <section id="leaderboardHistory" class="leaderboard-history hidden" aria-labelledby="leaderboardHistoryTitle">
+          <div class="leaderboard-history-head">
+            <div>
+              <h3 id="leaderboardHistoryTitle">RACE HISTORY</h3>
+              <p id="leaderboardHistorySummary" class="leaderboard-history-summary">PLAYER-REPORTED · COMPLETE CAREER HISTORY</p>
+            </div>
+            <button type="button" id="leaderboardHistoryClose" class="btn btn-tiny" aria-label="Close race history">CLOSE</button>
+          </div>
+          <div class="leaderboard-columns leaderboard-history-columns" aria-hidden="true"><span>EVENT</span><span>TIME</span><span>PLACE</span><span>RECORDED</span></div>
+          <ol id="leaderboardHistoryRows" class="leaderboard-history-rows hidden" aria-label="Recorded career race times"></ol>
+          <div id="leaderboardHistoryLoading" class="leaderboard-state" role="status" aria-live="polite">LOADING RACE HISTORY…</div>
+          <div id="leaderboardHistoryEmpty" class="leaderboard-state hidden" role="status">No recorded races in this published snapshot.</div>
+          <div id="leaderboardHistoryError" class="leaderboard-state hidden" role="alert">
+            <strong>RACE HISTORY IS NOT ANSWERING.</strong>
+            <span id="leaderboardHistoryErrorText">Check your connection and try again.</span>
+            <button type="button" id="leaderboardHistoryRetry" class="btn btn-tiny">TRY AGAIN</button>
+          </div>
+          <div class="leaderboard-history-nav">
+            <button type="button" id="leaderboardHistoryPrev" class="btn btn-tiny" disabled>‹ PREVIOUS</button>
+            <span id="leaderboardHistoryStatus" class="leaderboard-history-status hidden" role="status" aria-live="polite"></span>
+            <button type="button" id="leaderboardHistoryNext" class="btn btn-tiny" disabled>NEXT ›</button>
+          </div>
+        </section>
+        <div class="leaderboard-foot">
+          <span id="leaderboardUpdated" class="leaderboard-updated"></span>
+          <span id="leaderboardSchedule" class="leaderboard-schedule"></span>
+          <span id="leaderboardStatus" class="leaderboard-status" role="status" aria-live="polite"></span>
+          <button type="button" id="leaderboardRefresh" class="btn btn-tiny">REFRESH</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ Settings / driver manual ============ -->
+    <div id="settingsScreen" class="screen hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal wide settings-modal">
+        <div class="modal-head">
+          <div><div class="kicker">MAKE IT YOUR DRIVE</div><h2 id="settingsTitle">SETTINGS</h2></div>
+          <button type="button" class="close-btn" data-close="settingsScreen" aria-label="Close settings">×</button>
+        </div>
+        <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+          <button type="button" id="settingsTabKeyboard" role="tab" aria-controls="settingsKeyboard" aria-selected="true" data-settings-tab="settingsKeyboard">KEYBOARD</button>
+          <button type="button" id="settingsTabPad" role="tab" aria-controls="settingsPad" aria-selected="false" tabindex="-1" data-settings-tab="settingsPad">CONTROLLER</button>
+          <button type="button" id="settingsTabQuality" role="tab" aria-controls="settingsQuality" aria-selected="false" tabindex="-1" data-settings-tab="settingsQuality">QUALITY &amp; AUDIO</button>
+          <button type="button" id="settingsTabGuide" role="tab" aria-controls="guideScreen" aria-selected="false" tabindex="-1" data-settings-tab="guideScreen">TUTORIAL</button>
+        </div>
+        <p id="settingsStatus" class="settings-status" role="status" aria-live="polite">Changes save automatically.</p>
+        <div id="settingsCapture" class="settings-capture hidden" role="group" aria-label="Binding capture">
+          <span id="settingsCaptureText">Press a key.</span>
+          <button type="button" id="settingsCancelCapture" class="btn btn-sm btn-ghost">CANCEL CAPTURE</button>
+        </div>
+        <section id="settingsKeyboard" role="tabpanel" aria-labelledby="settingsTabKeyboard" class="settings-panel">
+          <p class="guide-p">Select a binding, then press a key. Conflicts swap automatically. Escape, Enter, Tab and arrows stay fixed for menus; arrows also drive. Both Shift keys boost with the default binding.</p>
+          <div id="keyboardBindings" class="binding-grid"></div>
+          <button type="button" class="btn btn-ghost btn-sm settings-reset" data-reset-controls="keyboard">RESET KEYBOARD</button>
+        </section>
+        <section id="settingsPad" role="tabpanel" aria-labelledby="settingsTabPad" class="settings-panel hidden" hidden>
+          <p id="settingsPadStatus" class="guide-p" role="status">Connect a standard controller and press a button.</p>
+          <p class="guide-p">Shared by every split-screen driver. Buttons and triggers can swap; sticks remain analog. A / Cross, B / Circle and D-pad stay fixed in menus and the lobby. Menu / Options always pauses.</p>
+          <div class="setting-row sensitivity-row"><label for="padSensitivity">JOYSTICK SENSITIVITY</label><input id="padSensitivity" type="range" min="0.5" max="2" step="0.05" value="1"><output id="padSensitivityValue" for="padSensitivity">1.00×</output></div>
+          <div id="padBindings" class="binding-grid"></div>
+          <button type="button" class="btn btn-ghost btn-sm settings-reset" data-reset-controls="pad">RESET CONTROLLER</button>
+        </section>
+        <section id="settingsQuality" role="tabpanel" aria-labelledby="settingsTabQuality" class="settings-panel hidden" hidden>
+          <div class="settings">
+            <div class="setting-row"><span id="qualityLabel">GRAPHICS</span>
+              <div class="seg" id="qualitySeg" role="group" aria-labelledby="qualityLabel">
+                <button type="button" data-q="low" aria-label="Performance mode: lower graphics quality for smoother performance" title="Lower quality, smoother performance">PERFORMANCE</button><button type="button" data-q="medium" aria-label="Balanced mode: a balance between graphics quality and performance" title="Balanced quality and performance">BALANCED</button><button type="button" data-q="ultra" aria-label="Quality mode: higher graphics quality with lower performance" title="Higher quality, lower performance">QUALITY</button>
+              </div>
+            </div>
+            <div class="setting-row"><label for="volumeRange">MASTER VOLUME</label>
+              <input type="range" id="volumeRange" min="0" max="100" value="70"><output id="volumeValue" for="volumeRange">70%</output>
+            </div>
+            <div class="advanced-heading"><span>AUDIO MIXER</span><small>INDIVIDUAL BUSES</small></div>
+            <div class="setting-row"><label for="musicRange">MUSIC</label>
+              <input type="range" id="musicRange" min="0" max="100" value="65"><output id="musicValue" for="musicRange">65%</output>
+            </div>
+            <div class="setting-row"><label for="engineRange">ENGINE</label>
+              <input type="range" id="engineRange" min="0" max="100" value="80"><output id="engineValue" for="engineRange">80%</output>
+            </div>
+            <div class="setting-row"><label for="effectsRange">EFFECTS</label>
+              <input type="range" id="effectsRange" min="0" max="100" value="85"><output id="effectsValue" for="effectsRange">85%</output>
+            </div>
+            <div class="setting-row"><label for="weatherRange">WEATHER</label>
+              <input type="range" id="weatherRange" min="0" max="100" value="70"><output id="weatherValue" for="weatherRange">70%</output>
+            </div>
+            <div class="advanced-settings">
+              <div class="advanced-heading"><span>ADVANCED GRAPHICS</span><small>LIVE TUNING</small></div>
+              <div class="setting-row"><label for="renderScaleRange">RENDER SCALE</label>
+                <input type="range" id="renderScaleRange" min="70" max="125" step="5" value="100"><output id="renderScaleValue" for="renderScaleRange">100%</output>
+              </div>
+              <div class="setting-row"><span>ADAPTIVE PERFORMANCE</span><output id="adaptiveQualityValue">AUTO · FULL</output></div>
+              <div class="setting-row"><label for="trafficDensityRange">TRAFFIC DENSITY</label>
+                <input type="range" id="trafficDensityRange" min="50" max="130" step="5" value="100"><output id="trafficDensityValue" for="trafficDensityRange">100%</output>
+              </div>
+              <div class="setting-row"><label for="shadowQualitySelect">SHADOW DETAIL</label>
+                <select id="shadowQualitySelect"><option value="auto">AUTO</option><option value="low">LOW COST</option><option value="high">HIGH DETAIL</option></select>
+              </div>
+              <div class="setting-row"><label for="effectsQualitySelect">EFFECTS DETAIL</label>
+                <select id="effectsQualitySelect"><option value="low">LEAN</option><option value="standard">STANDARD</option><option value="high">CINEMATIC</option></select>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm settings-reset" id="settingsResetQuality">RESET QUALITY &amp; AUDIO</button>
+        </section>
+        <section id="guideScreen" role="tabpanel" aria-labelledby="settingsTabGuide" class="settings-panel hidden" hidden>
         <div class="guide-grid">
           <div class="guide-col">
-            <h3>DRIVING</h3>
-            <div class="guide-row kb-only"><kbd>W</kbd><kbd>S</kbd><span>Throttle / Brake &amp; reverse</span></div>
-            <div class="guide-row pad-only"><span class="pd pd-rt"></span><span class="pd pd-lt"></span><span>Throttle / Brake &amp; reverse</span></div>
-            <div class="guide-row kb-only"><kbd>A</kbd><kbd>D</kbd><span>Steer</span></div>
-            <div class="guide-row pad-only"><span class="pd pd-g"><svg viewBox="0 0 24 24"><use href="#i-stick" /></svg></span><span>Steer</span></div>
-            <div class="guide-row kb-only"><kbd>Q</kbd><kbd>E</kbd><span>Manual gearbox — down / up</span></div>
-            <div class="guide-row pad-only"><span class="pd pd-lb"></span><span class="pd pd-rb"></span><span>Manual gearbox — down / up</span></div>
-            <div class="guide-row kb-only"><kbd>SPACE</kbd><span>Handbrake — initiate drifts</span></div>
-            <div class="guide-row pad-only"><span class="pd pd-btn pd-a"></span><span>Handbrake — initiate drifts</span></div>
-            <div class="guide-row kb-only"><kbd>SHIFT</kbd><span>Nitrous boost</span></div>
-            <div class="guide-row pad-only"><span class="pd pd-btn pd-x"></span><span>Nitrous boost</span></div>
-            <div class="guide-row kb-only"><kbd>C</kbd><span>Change camera (chase / hood)</span></div>
-            <div class="guide-row pad-only"><span class="pd pd-btn pd-b"></span><span>Change camera (chase / hood)</span></div>
-            <div class="guide-row kb-only"><kbd>R</kbd><span>Reset car to road</span></div>
-            <div class="guide-row pad-only"><span class="pd pd-view"></span><span>Reset car to road</span></div>
-            <div class="guide-row kb-only"><kbd>F</kbd><span>Interact (garage, races, store)</span></div>
-            <div class="guide-row pad-only"><span class="pd pd-btn pd-y"></span><span>Interact (garage, races, store)</span></div>
-            <div class="guide-row kb-only"><kbd>M</kbd><span>City map &amp; navigation</span></div>
-            <div class="guide-row pad-only"><span class="pd pd-dup"></span><span>City map &amp; navigation</span></div>
-            <div class="guide-row kb-only"><kbd>ESC</kbd><span>Pause / save</span></div>
-            <div class="guide-row pad-only"><span class="pd pd-menu"></span><span>Pause / save</span></div>
-            <div class="kb-only">
-            <h3 class="guide-sub">CONTROLLER</h3>
-            <div class="guide-row"><kbd>RT</kbd><kbd>LT</kbd><span>Throttle / brake (Xbox &amp; DualSense)</span></div>
-            <div class="guide-row"><kbd>STICK</kbd><span>Analog steering · right stick looks around</span></div>
-            <div class="guide-row"><kbd>RB</kbd><kbd>LB</kbd><span>Gear up / down · <kbd>X</kbd> nitrous</span></div>
-            <div class="guide-row"><kbd>A</kbd><kbd>Y</kbd><span>Handbrake / interact · <kbd>B</kbd> camera</span></div>
-            <div class="guide-row"><kbd>START</kbd><kbd>VIEW</kbd><span>Pause / reset car · D-pad up for map</span></div>
-            </div>
+            <h3>YOUR CURRENT CONTROLS</h3>
+            <div id="tutorialBindings"></div>
+            <p class="guide-p">Use the bindings above while driving. Normal cornering stays planted; tap the handbrake while braking to start a drift, then feed in throttle and countersteer without scrubbing away your speed. Drifting recharges nitrous. Lift off to coast.</p>
+            <p class="guide-p">Escape / Menu pauses career and free roam. In menus, use Tab or D-pad to move, Enter / A to select, and Escape / B to go back. Left / right adjusts sliders and controller selectors. Races cannot be paused.</p>
+            <p class="guide-p">Split-screen driving and race interaction use your bindings. Per-pad camera, reset and city-map actions are currently single-player only; the keyboard can change the host camera. Split races cannot be paused.</p>
           </div>
           <div class="guide-col">
             <h3>CAREER</h3>
@@ -348,7 +507,9 @@
             <p class="guide-p">Race markers are scattered across the city. Finish <strong>1st</strong> to bank the big payout and unlock new challenges. Speed traps and drift zones pay cash in free roam.</p>
             <p class="guide-p">The city runs on your real clock — whatever time it is outside is the time on the street. Neon comes alive after sunset, so use your headlights.</p>
             <p class="guide-p">Hitting walls, traffic and street furniture <strong>damages</strong> your car. Damage costs power and grip; stop at the <strong>APEX GARAGE</strong> to repair it. Waiting at a red light and letting it turn green pays a small bonus.</p>
-            <p class="guide-p"><strong>Split-screen:</strong> drivers join by pressing <strong>A</strong> on an Xbox pad, <strong>✕</strong> on a DualSense or <strong>ENTER</strong> on the keyboard, customise their cars, then hit <strong>READY</strong>. Once the whole crew is ready you drop straight into the city. Drive to any race you have already won in career and press <strong>F</strong> (keyboard) or <strong>Y / △</strong> (pad) to put every driver on the grid — no bots. After the finish, <strong>Y / △</strong> opens the next-race vote.</p>
+            <p class="guide-p"><strong>Online at Apex Tower:</strong> sign in, enter career mode and drive through the open first door. The car and camera move inside, but no connection starts. Select <strong>READY FOR ONLINE</strong> to close door 1 and reveal Create Room / Join Code. Cancel or a failed connection reopens the door and returns your car to the street.</p>
+            <p class="guide-p"><strong>Performance &amp; visuals:</strong> open Quality &amp; Audio and start with PERFORMANCE if frames stutter, BALANCED for the default look, or QUALITY when your GPU has headroom. ADAPTIVE PERFORMANCE protects frame rate automatically. Keep RENDER SCALE at 100% for a sharp 1080p image; lower traffic or set SHADOW DETAIL to LOW COST before making the picture blurry. HIGH DETAIL shadows and CINEMATIC EFFECTS DETAIL cost more GPU power.</p>
+            <p class="guide-p"><strong>Split-screen:</strong> drivers join by pressing <strong>A</strong> on an Xbox pad, <strong>✕</strong> on a DualSense or <strong>ENTER</strong> on the keyboard, customise their cars, then hit <strong>READY</strong>. Once the whole crew is ready you drop straight into the city. Drive to any race you have already won in career and use your <strong>Interact</strong> binding to put every driver on the grid — no bots. After the finish, select <strong>VOTE NEXT RACE</strong> or use your pad Interact binding to open the vote.</p>
             <div class="guide-legend">
               <div><span class="leg-dot amber"></span>Available race</div>
               <div><span class="leg-dot green"></span>Won</div>
@@ -357,6 +518,7 @@
             </div>
           </div>
         </div>
+        </section>
       </div>
     </div>
 
@@ -371,12 +533,104 @@
           <p class="guide-p">Your cars are on the street — drive, swap the body and repaint while you wait. Join with <strong>A</strong> on an Xbox pad, <strong>✕</strong> on a DualSense or <strong>ENTER</strong> on the keyboard, then hit <strong>READY</strong> with <strong>X</strong> / <strong>□</strong> or <strong>ENTER</strong>. When every driver is ready the whole crew drops into the city.</p>
           <div class="lobby-grid" id="lobbySlots"></div>
           <div class="hintline" id="multiPads">0 CONTROLLERS CONNECTED</div>
+          <div class="lobby-parkour-entry">
+            <div>
+              <div class="kicker">SEQUENTIAL PARKOUR</div>
+              <p>Both tower courses · player-number turns · no career rewards</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="splitParkourOpen" type="button">CHOOSE COURSE · P / START ›</button>
+          </div>
           <div class="lobby-foot">
             <button class="btn btn-ghost btn-sm" data-close="multiScreen">CANCEL</button>
             <button class="btn btn-primary btn-sm" id="lobbyStart" disabled>WAITING FOR DRIVERS</button>
           </div>
         </div>
       </div>
+      <section id="splitParkour" class="parkour-picker hidden" role="dialog" aria-modal="true" aria-labelledby="splitParkourTitle">
+        <div class="lobby-panel parkour-panel">
+          <div class="modal-head">
+            <div><div class="kicker">LOCAL SPLIT-SCREEN</div><h2 id="splitParkourTitle">SEQUENTIAL PARKOUR</h2></div>
+            <button class="close-btn" data-close="splitParkour" aria-label="Back to split lobby">×</button>
+          </div>
+          <p class="guide-p">Drivers take turns in player-number order. Only the active car can move; ordered gates decide the finish. Reset or forfeit records DNF. Lowest finish time wins, with ties going to the lower player number.</p>
+          <div class="parkour-course-grid">
+            <button class="btn btn-primary parkour-course" data-parkour-course="stunt" type="button">
+              <span class="kicker">17 GATES · 215 S</span>
+              <strong>APEX PARKOUR TOWER</strong>
+              <small>Spiral climbs and rooftop flights</small>
+            </button>
+            <button class="btn btn-primary parkour-course" data-parkour-course="jump" type="button">
+              <span class="kicker">12 GATES · 210 S</span>
+              <strong>SKYLINE TOWER JUMP</strong>
+              <small>Vertical rings and the summit jump</small>
+            </button>
+          </div>
+          <div class="parkour-controls">P1: R / X RESET OR FORFEIT · PADS: SELECT / B · A / ✕ CHOOSE · B BACK</div>
+          <div class="lobby-foot">
+            <button class="btn btn-ghost" data-close="splitParkour" type="button">BACK TO LOBBY</button>
+            <span class="hintline">2–4 DRIVERS · READY-UP NOT REQUIRED</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============ Online multiplayer lobby ============ -->
+    <div id="onlineScreen" class="lobby-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="onlineTitle">
+      <div class="lobby-panel online-panel">
+        <div class="modal-head">
+          <div><div class="kicker">ONLINE MULTIPLAYER</div><h2 id="onlineTitle">APEX TOWER</h2></div>
+          <button class="close-btn" data-close="onlineScreen" aria-label="Leave online lobby">×</button>
+        </div>
+        <div id="onlineGate" class="online-gate hidden">
+          <div class="gate-heading">
+            <span class="gate-number">01</span>
+            <div><div class="kicker">LOCAL CHECK-IN</div><h3>WELCOME TO APEX TOWER</h3></div>
+          </div>
+          <p class="guide-p">Take a moment inside. When you are ready, door 01 will seal behind you and the online room controls will open.</p>
+          <div class="gate-readout" aria-label="Tower check-in status">
+            <span><i class="gate-lamp"></i>VEHICLE CLEAR</span>
+            <span><i class="gate-lamp"></i>DOOR 01 OPEN</span>
+            <span class="gate-local"><i class="gate-lamp"></i>OFFLINE CHECK-IN</span>
+          </div>
+          <button class="btn btn-primary gate-ready" id="onlineGateReady" type="button">READY FOR ONLINE ›</button>
+          <p class="gate-note">No connection starts until you press Ready. You can still return to the city.</p>
+        </div>
+        <div id="onlineEntry" class="hidden">
+          <p class="guide-p">Create a private room or join a friend with their six-character code. Meet at Apex Tower, then roam the city together. Online sessions do not change career progress.</p>
+          <button class="btn btn-primary online-create" id="onlineCreate" type="button">CREATE ROOM ›</button>
+          <label class="online-code-label" for="onlineCode">JOIN WITH ROOM CODE</label>
+          <div class="online-join-row">
+            <input id="onlineCode" class="online-code" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="6" placeholder="ABC234" aria-describedby="onlineStatus">
+            <button class="btn btn-ghost" id="onlineJoin" type="button">JOIN ›</button>
+          </div>
+        </div>
+        <div id="onlineRoom" class="hidden">
+          <div class="online-room-code"><span>ROOM CODE</span><strong id="onlineCodeValue">------</strong></div>
+          <div class="lobby-grid" id="onlineRoster" aria-live="polite"></div>
+          <label class="online-code-label" for="onlineCar">YOUR CAR · CAREER-OWNED VEHICLES ONLY</label>
+          <select id="onlineCar" class="online-car-select"></select>
+          <div class="lobby-foot online-ready-foot">
+            <button class="btn btn-ghost btn-sm" id="onlineReady" type="button">READY UP</button>
+            <button class="btn btn-primary btn-sm" id="onlineStart" type="button" disabled>WAITING FOR ALL DRIVERS</button>
+          </div>
+          <button class="btn btn-primary btn-sm hidden" id="onlineReturn" type="button" disabled>WAITING FOR PLAYER 1</button>
+        </div>
+        <p class="online-status" id="onlineStatus" role="status" aria-live="polite">APEX TOWER · FREE ROAM · NO CAREER REWARDS</p>
+        <div class="lobby-foot">
+          <button class="btn btn-ghost btn-sm" data-close="onlineScreen" type="button">LEAVE SESSION</button>
+          <span class="hintline">ESC / B TO LEAVE</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="voiceDock" class="voice-dock hidden" role="group" aria-label="Online room voice controls">
+      <div class="voice-dock-head"><span class="voice-lamp"></span><span>ROOM VOICE · AUDIO ONLY</span></div>
+      <div class="voice-dock-controls">
+        <button class="btn btn-ghost btn-sm" id="onlineVoiceJoin" type="button" aria-pressed="false">JOIN MIC</button>
+        <button class="btn btn-ghost btn-sm" id="onlineVoiceMute" type="button" aria-pressed="false" disabled>MUTE</button>
+        <button class="btn btn-ghost btn-sm" id="onlineVoiceDeafen" type="button" aria-pressed="false" disabled>DEAFEN</button>
+      </div>
+      <div class="voice-dock-state" id="onlineVoiceState" role="status" aria-live="polite">MIC OFF · OPT-IN ONLY</div>
     </div>
 
     <!-- ============ Split-screen race results ============ -->
@@ -475,16 +729,7 @@
           <button class="btn btn-ghost" id="btnSaveQuit">SAVE &amp; MAIN MENU</button>
           <button class="btn btn-ghost btn-sm hidden" id="btnPortalSignOut"
                   title="Sign this browser out of the APEX NIGHTS portal">SIGN OUT</button>
-          <div class="settings">
-            <div class="setting-row"><span>GRAPHICS</span>
-              <div class="seg" id="qualitySeg">
-                <button data-q="low">LOW</button><button data-q="medium">MEDIUM</button><button data-q="high">HIGH</button><button data-q="ultra" class="active">4K</button>
-              </div>
-            </div>
-            <div class="setting-row"><span>MASTER VOLUME</span>
-              <input type="range" id="volumeRange" min="0" max="100" value="70" />
-            </div>
-          </div>
+          <button type="button" class="btn btn-ghost" id="btnPauseSettings">SETTINGS</button>
         </div>
       </div>
     </div>
@@ -499,6 +744,11 @@
           <div class="result-row"><span>TIME</span><b id="resultTime">00:00.00</b></div>
           <div class="result-row"><span>PAYOUT</span><b id="resultPayout">$0</b></div>
           <div class="result-row"><span>BEST</span><b id="resultBest">--:--</b></div>
+          <div class="result-row hidden" id="resultLapRow"><span>LAP</span><b id="resultLap">1 / 3</b></div>
+        </div>
+        <div class="result-field hidden" id="resultField">
+          <div class="result-field-title">OFFICIAL FIELD RESULTS</div>
+          <div id="resultFieldRows"></div>
         </div>
         <div class="unlock-banner hidden" id="resultUnlock"><span class="unlock-icon">!</span><div><div class="unlock-kicker">NEW CHALLENGE UNLOCKED</div><div class="unlock-name" id="resultUnlockName">DOWNTOWN DASH</div></div></div>
         <div class="results-actions">
@@ -534,6 +784,11 @@
     <div id="hintBox" class="hidden"></div>
   </div>
 
+  <script async defer src="https://challenges.cloudflare.com/turnstile/v0/api.js" id="turnstileScript"></script>
+  <script type="module" src="./src/client-error.js"></script>
+  <script src="./vendor/realtimekit/browser.js"></script>
+  <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js"
+          data-cf-beacon='{"token": "065f387d9fc14894b1bf2e54d268a7ea"}'></script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

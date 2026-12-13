@@ -7,6 +7,7 @@ import { clamp, wrapAngle, createCanvas } from '../util.js';
 import { writeSave } from '../storage.js';
 import { Vehicle } from '../car/vehicle.js';
 import { obbNormal } from './traffic.js';
+import { OnlineRace } from './online-race.js';
 
 const INTRO_TIME = 3.4;
 const COUNTDOWN_STEP = 0.9;
@@ -129,6 +130,10 @@ export class RaceManager {
     this.splitPlayers = [];
     this._splitLaps = 2;
     this._splitGrace = null;
+    this.online = false;
+    this.onlineSession = null;
+    this.remotes = [];
+    this.onlineStartAt = null;
   }
 
   get active() {
@@ -144,7 +149,30 @@ export class RaceManager {
   }
 
   get totalRacers() {
-    return this.rivals.length + 1;
+    return this.online ? this.remotes.length + 1 : this.rivals.length + 1;
+  }
+
+  startOnline(room, transport, { resume = false } = {}) {
+    if (!room || !transport || room.status !== 'racing') return false;
+    if (resume && this.onlineSession?.resync(room, transport)) return true;
+    this.onlineRoam?.suspend();
+    this.abort();
+    const session = new OnlineRace(this);
+    this.onlineSession = session;
+    return session.start(room, transport);
+  }
+
+  endOnlineRace() {
+    this.onlineSession?.dispose();
+    this.onlineSession = null;
+    this.onlineStartAt = null;
+    this.remotes.length = 0;
+    this._disposeCourse();
+    this.phase = 'idle';
+    this.race = null;
+    this.game.hud.hideCountdown();
+    this.game.hud.setRaceVisible(false);
+    this.game.hud.setLetterbox(false);
   }
 
   // ── session lifecycle ─────────────────────────────────────
@@ -193,7 +221,8 @@ export class RaceManager {
 
     this.game.hud.setRaceVisible(false);
     this.game.hud.setLetterbox(true);
-    this.game.hud.showIntro(race, this._distanceKm(race), this.totalRacers, race.payout[0]);
+    this.game.hud.showIntro(race, this._distanceKm(race), this.totalRacers,
+      this.game.scaledReward(race.payout[0]));
     this.game.camera.setMode('cinematic');
     this.game.audio.ui();
   }
@@ -498,6 +527,11 @@ export class RaceManager {
   }
 
   abort() {
+    this.onlineSession?.dispose({ endSession: true });
+    this.onlineSession = null;
+    this.online = false;
+    this.onlineStartAt = null;
+    this.remotes.length = 0;
     this._disposeRivals();
     this._disposeCourse();
     this.split = false;
@@ -925,7 +959,11 @@ export class RaceManager {
       if (lens[mid] < d) lo = mid + 1;
       else hi = mid;
     }
-    return Math.min(ai.speed[lo], ai.speed[Math.max(0, lo - 1)]);
+    const prev = Math.max(0, lo - 1);
+    const t = clamp((d - lens[prev]) / Math.max(0.001, lens[lo] - lens[prev]), 0, 1);
+    // Interpolate kinetic energy, not the lower endpoint of a six-metre bin.
+    // The backward pass describes v² = u² + 2as along this actual distance.
+    return Math.sqrt(ai.speed[prev] ** 2 * (1 - t) + ai.speed[lo] ** 2 * t);
   }
 
   /** Largest tangent change per metre over the next `span` metres. */
@@ -934,7 +972,7 @@ export class RaceManager {
     let best = 0;
     for (let d = 10; d <= span; d += 10) {
       const p = this._aiPointAt(s + d);
-      best = Math.max(best, Math.abs(wrapAngle(p.yaw - yaw0)) / d);
+      best = Math.max(best, Math.abs(wrapAngle(p.yaw - yaw0)) / 10);
       yaw0 = p.yaw;
     }
     return best;
@@ -963,7 +1001,9 @@ export class RaceManager {
     const lens = ai.lens;
     const n = pts.length;
     const last = n - 1;
+    const px = pos.x, pz = pos.z;
     let best = Infinity;
+    let best2 = Infinity;
     let bs = 0;
     let bi = 0;
     const test = (i) => {
@@ -973,12 +1013,22 @@ export class RaceManager {
       const abz = b.z - a.z;
       const len2 = abx * abx + abz * abz;
       if (len2 < 1e-6) return;
-      const t = clamp(((pos.x - a.x) * abx + (pos.z - a.z) * abz) / len2, 0, 1);
-      const px = a.x + abx * t;
-      const pz = a.z + abz * t;
-      const d = Math.hypot(pos.x - px, pos.z - pz);
-      if (d < best) {
-        best = d;
+      // Rejection before projection: the fallback below walks every point on a
+      // 1400-point line, and once a nearer segment is known, all the segments
+      // outside its reach only need two multiplies. The bound uses the
+      // half-diagonal, so it over-estimates the segment radius and can never
+      // discard the true nearest point.
+      const mx = (a.x + b.x) * 0.5 - px;
+      const mz = (a.z + b.z) * 0.5 - pz;
+      const reach = best + (Math.abs(abx) + Math.abs(abz)) * 0.5;
+      if (mx * mx + mz * mz > reach * reach) return;
+      const t = clamp(((px - a.x) * abx + (pz - a.z) * abz) / len2, 0, 1);
+      const gx = px - (a.x + abx * t);
+      const gz = pz - (a.z + abz * t);
+      const d2 = gx * gx + gz * gz;
+      if (d2 < best2) {
+        best2 = d2;
+        best = Math.sqrt(d2);
         bs = lens[i - 1] + Math.sqrt(len2) * t;
         bi = i;
       }
@@ -990,8 +1040,17 @@ export class RaceManager {
     // the whole course five times a frame and scanning 97 segments.
     if (hint >= 1 && hint <= last) {
       const span = 48;
+      const wrap = (k) => (ai.closed
+        ? ((((hint + k - 1) % last) + last) % last) + 1
+        : hint + k);
+      // The hinted leg first: it is the one the car was nearest a frame ago, so
+      // it usually answers within a metre. With a finite `best` from leg one,
+      // every other leg in the window is rejected on its centre distance in two
+      // multiplies instead of being fully projected.
+      test(hint);
       for (let k = -span; k <= span; k++) {
-        const i = ai.closed ? ((((hint + k - 1) % last) + last) % last) + 1 : hint + k;
+        if (!k) continue;
+        const i = wrap(k);
         if (i >= 1 && i <= last) test(i);
       }
     }
@@ -1017,8 +1076,10 @@ export class RaceManager {
   _projectRouteS(pos) {
     const route = this.route;
     if (!route || route.length < 2) return { s: 0, dist: 0, idx: 0 };
+    const px = pos.x, pz = pos.z;
     let s = 0;
     let dist = Infinity;
+    let dist2 = Infinity;
     let idx = 0;
     for (let i = 1; i < route.length; i++) {
       const a = route[i - 1];
@@ -1027,13 +1088,14 @@ export class RaceManager {
       const abz = b.z - a.z;
       const len2 = abx * abx + abz * abz;
       if (len2 < 1e-6) continue;
-      let t = ((pos.x - a.x) * abx + (pos.z - a.z) * abz) / len2;
+      let t = ((px - a.x) * abx + (pz - a.z) * abz) / len2;
       t = clamp(t, 0, 1);
-      const px = a.x + abx * t;
-      const pz = a.z + abz * t;
-      const d = Math.hypot(pos.x - px, pos.z - pz);
-      if (d < dist) {
-        dist = d;
+      const gx = px - (a.x + abx * t);
+      const gz = pz - (a.z + abz * t);
+      const d2 = gx * gx + gz * gz;
+      if (d2 < dist2) {
+        dist2 = d2;
+        dist = Math.sqrt(d2);
         s = this.routeLens[i - 1] + Math.sqrt(len2) * t;
         idx = i;
       }
@@ -1434,6 +1496,9 @@ export class RaceManager {
       );
       vehicle.manual = false;
       vehicle.aiAssist = true;
+      // Heavier contact bodies, with the same power/drag per kilogram. Merely
+      // adding ballast also cut acceleration by a third and broke race pacing.
+      for (const key of ['mass', 'izz', 'fMax', 'powerW', 'rollForce', 'dragK', 'cla']) vehicle[key] *= 1.5;
       vehicle.setNight(this.game.sky ? this.game.sky.night : 0);
       this.game.warmShaders(vehicle.root);
       // A touch of extra bite so the field can actually corner cleanly.
@@ -1460,18 +1525,24 @@ export class RaceManager {
         // Three standing lanes instead of two: with a pair sharing a side the
         // two of them chased the same line all race and spent it leaning on
         // the separation push.
-        laneBias: ((i % 3) - 1) * 1.0,
+        laneBias: ((i % 3) - 1) * 2.4,
       });
     });
   }
 
   _disposeRivals() {
+    this._sepPairs = null;
+    this._raceHitCooldown = 0;
     for (const r of this.rivals) r.vehicle.dispose();
     this.rivals.length = 0;
   }
 
   // ── input ─────────────────────────────────────────────────
   controls() {
+    if (this.onlineSession) return this.onlineSession.controls();
+    // Game calls controls BEFORE player.update, but race.update afterwards.
+    // Taking this snapshot in update misses the player's entire sweep.
+    if (this.phase === 'racing' && !this.split) this._rememberContactPose(this.player);
     const input = this.game.input;
     if (this.phase !== 'racing') {
       return { throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false };
@@ -1486,17 +1557,23 @@ export class RaceManager {
   }
 
   // ── update ────────────────────────────────────────────────
-  update(dt) {
+  update(dt, options = {}) {
     if (this.phase === 'idle') return;
+    const { presentation = true, presentationDt = dt } = options;
+    const visualDt = Number.isFinite(presentationDt) ? Math.max(0, presentationDt) : dt;
     if (this.split) {
       this.updateSplit(dt);
+      return;
+    }
+    if (this.onlineSession) {
+      this.onlineSession.update(dt, options);
       return;
     }
 
     if (this.phase === 'intro') {
       this.phaseTimer += dt;
       const p = clamp(this.phaseTimer / INTRO_TIME, 0, 1);
-      this.game.camera.updateCinematic(dt, this.player, p, 12);
+      if (presentation) this.game.camera.updateCinematic(visualDt, this.player, p, 12);
       if (this.phaseTimer >= INTRO_TIME) {
         this.phase = 'countdown';
         this.phaseTimer = 0;
@@ -1509,7 +1586,7 @@ export class RaceManager {
 
     if (this.phase === 'countdown') {
       this.phaseTimer += dt;
-      this.game.camera.updateCinematic(dt, this.player, 1, 12);
+      if (presentation) this.game.camera.updateCinematic(visualDt, this.player, 1, 12);
       if (this.phaseTimer >= COUNTDOWN_STEP) {
         this.phaseTimer = 0;
         this.count--;
@@ -1541,19 +1618,21 @@ export class RaceManager {
 
     this.time += dt;
     this._updateRivals(dt);
+    this._separate(dt);
     this._updatePlayerProgress(dt);
     if (this.phase !== 'racing') return;
     this._updateStandings();
-    this._separate(dt);
 
-    this.game.hud.updateRace({
-      position: this.position,
-      total: this.totalRacers,
-      lap: this.lap,
-      laps: this.race.laps,
-      time: this.time,
-      name: this.race.name,
-    });
+    if (presentation) {
+      this.game.hud.updateRace({
+        position: this.position,
+        total: this.totalRacers,
+        lap: this.lap,
+        laps: this.race.laps,
+        time: this.time,
+        name: this.race.name,
+      });
+    }
   }
 
   _updatePlayerProgress(dt) {
@@ -1577,6 +1656,10 @@ export class RaceManager {
       this.game.effects.sparkBurst(gate.x, 1.4, gate.z, 10, 0, 1, 0.8);
     }
     this.nextIdx++;
+    if (this.onlineSession && this.nextIdx >= this.race.gates.length) {
+      this.onlineSession.completeGate();
+      return;
+    }
     if (this.nextIdx >= this.race.gates.length) {
       this.nextIdx = 0;
       this.lap++;
@@ -1608,8 +1691,11 @@ export class RaceManager {
     const traffic = this.game.traffic;
     const playerS = this._projectRouteS(this.player.pos).s + (this.lap - 1) * this.routeTotal;
 
+    // Snapshot the whole field before any rival moves (not inside pair solving).
+    for (const r of this.rivals) this._rememberContactPose(r.vehicle);
     for (const r of this.rivals) {
       const v = r.vehicle;
+      r.contactHold = Math.max(0, (r.contactHold || 0) - dt);
       if (r.finished) {
         v.vLong = 0;
         v.vLat = 0;
@@ -1656,6 +1742,7 @@ export class RaceManager {
         const here = this._pointAtDistance(back);
         const ahead = this._pointAtDistance(back + 20);
         v.setPose(here.x, here.z, Math.atan2(ahead.x - here.x, ahead.z - here.z));
+        this._rememberContactPose(v);
         v.vLong = 10;
         r.prevS = back;
         r.offRoute = 0;
@@ -1673,7 +1760,7 @@ export class RaceManager {
       // Rivals launch behind the first route point, so ignore the brief
       // "off course" reading while the field rolls up to the start line.
       const launched = this.time > 2.5;
-      if (launched && (proj.dist > 16 || (headingError > 2.1 && speed > 6))) r.offRoute += dt;
+      if (launched && !r.contactHold && (proj.dist > 16 || (headingError > 2.1 && speed > 6))) r.offRoute += dt;
       else r.offRoute = Math.max(0, r.offRoute - dt * 2);
       if (r.offRoute > 1.2) {
         r.offRoute = 0;
@@ -1681,6 +1768,7 @@ export class RaceManager {
         const ahead = this._pointAtDistance(proj.s + 22);
         const keep = Math.min(16, Math.max(8, speed * 0.45));
         v.setPose(here.x, here.z, Math.atan2(ahead.x - here.x, ahead.z - here.z));
+        this._rememberContactPose(v);
         v.vLong = keep;
         v.fuel = Math.max(v.fuel, 30);
         r.aiIdx = -1;
@@ -1700,12 +1788,27 @@ export class RaceManager {
       const rivalS = r.routeS + (r.lap - 1) * this.routeTotal;
       const rubber = clamp(1 + (playerS - rivalS) * 0.0018, 0.97, 1.12);
       const vmax = (v.stats.topSpeed || 240) / 3.6;
-      const brakeLook = 4 + speed * 0.5;
-      const profile = Math.min(this._aiSpeedAt(aiP.s), this._aiSpeedAt(aiP.s + brakeLook));
+      const grip = Math.max(0.35, v.gripNow || v.stats.grip || 1);
+      const gripCircle = 9.81 * 1.04 * grip;
+      const profileScale = cornerCap * Math.sqrt(Math.min(1, grip / 1.05));
+      const pathCurv = this._aiCurvAt(aiP.s + 2);
+      const latUse = clamp(pathCurv * speed * speed / gripCircle, 0, 1);
+      const brakeA = Math.max(2, Math.min(6.5, gripCircle * 0.68,
+        9.81 * 1.45 * (v.stats.brake || 1) * 0.65));
+      const brakeLook = clamp(speed * speed / (2 * brakeA) + speed * 0.3, 18, 200);
+      let profile = this._aiSpeedAt(aiP.s) * profileScale;
+      // Future samples limit today's speed by their TRUE remaining distance.
+      // Looking only half a second ahead cannot brake for a fast straight into
+      // a tight turn; treating that sample as today's speed brakes too early.
+      for (let d = 6; d <= brakeLook; d += 6) {
+        const cornerSpeed = this._aiSpeedAt(aiP.s + d) * profileScale;
+        profile = Math.min(profile, Math.sqrt(cornerSpeed ** 2
+          + 2 * brakeA * Math.max(0, d - speed * 0.3)));
+      }
       // The rubber band may only lift straight-line pace. Scaling the corner
       // limit with it put trailing cars into junctions above the grip the
       // profile was built for, and they spun on entry.
-      let target = Math.min(vmax * pace * rubber, profile * cornerCap);
+      let target = Math.min(vmax * pace * rubber, profile);
       // Only a car that is genuinely off the course gets a crawl cap. A few
       // metres of offset is normal racing width; clamping at 5 m used to
       // slam a 190 km/h car onto the pedal and pitch it into the barriers.
@@ -1722,7 +1825,9 @@ export class RaceManager {
         if (ahead > gap || ahead < -6) return;
         const side = dx * rx + dz * rz;
         if (Math.abs(side) > 3.2) return;
-        const want = side > 0 ? -1 : 1;
+        // Latch the passing side until the manoeuvre clears, rather than
+        // switching each time the lead car crosses our centreline.
+        const want = Math.abs(side) > 0.65 ? -Math.sign(side) : (r.passSide || Math.sign(r.laneBias) || 1);
         const push = 2.6 + (3.2 - Math.abs(side)) * 0.4;
         if (ahead <= 1) {
           // Abreast: both cars aim at the same line and lean into each other
@@ -1751,15 +1856,24 @@ export class RaceManager {
       }
       scan(this.player.pos.x, this.player.pos.z, this.player.speedMs, 16);
 
-      // Pure pursuit on the rounded line: the carrot sits a constant distance
-      // ahead, so the bearing is smooth through a junction instead of jumping
-      // when the line kinks.
-      const look = clamp(10 + speed * 1.15, 13, 46);
+      const bend = this._aiCurvAhead(aiP.s, clamp(12 + speed, 20, 55));
+      // A long straight-line carrot cuts across the inside of tight junctions.
+      // Shorten it with curvature, while retaining damping on fast straights.
+      const look = clamp((10 + speed * 0.95) / (1 + bend * 32), 8, 42);
       const aim = this._aiPointAt(aiP.s + look);
-      // Lane offset and overtaking bias are a metre or two of geometry, which
-      // at 200 km/h is a full-grip lane change. Fade them out with speed so a
-      // fast car stays planted on the line instead of weaving down a straight.
-      const bias = (r.laneBias + dodge) * clamp(1 - speed / 42, 0.12, 1);
+      if (dodge) {
+        r.passSide = Math.sign(dodge);
+        r.passHold = 0.7;
+      } else {
+        r.passHold = Math.max(0, (r.passHold || 0) - dt);
+        if (!r.passHold) r.passSide = 0;
+      }
+      const wantedBias = clamp(r.laneBias + dodge, -4.5, 4.5);
+      // Keep real lane width at speed, but slew changes slowly: fading the
+      // width itself collapsed three rivals onto the same racing line.
+      r.aimBias = (r.aimBias ?? r.laneBias) + clamp(wantedBias - (r.aimBias ?? r.laneBias),
+        -dt * (speed > 30 ? 1.4 : 3), dt * (speed > 30 ? 1.4 : 3));
+      const bias = r.aimBias;
       const aimX = aim.x + Math.cos(aim.yaw) * bias;
       const aimZ = aim.z - Math.sin(aim.yaw) * bias;
       const bearing = Math.atan2(aimX - v.pos.x, aimZ - v.pos.z);
@@ -1807,7 +1921,7 @@ export class RaceManager {
       const braked = clamp((speed - target - 0.6) / 3, 0, 1);
       const kappaDemand = Math.tan(clamp(steerCmd, -1, 1) * maxSteer) / v.wheelbase;
       const speedSlack = clamp(1 - Math.max(0, speed - 30) / 70, 0.58, 1);
-      const gripPool = 9.81 * 1.05 * (v.stats.grip || 1) * speedSlack * (1 - 0.62 * (r.brake || 0));
+      const gripPool = gripCircle * speedSlack * (1 - 0.62 * (r.brake || 0));
       const kappaGrip = gripPool / Math.max(36, speed * speed);
       if (Math.abs(kappaDemand) > kappaGrip) steerCmd *= kappaGrip / Math.abs(kappaDemand);
       // Already sliding? Unwind the lock and counter-steer so the slide is
@@ -1825,20 +1939,22 @@ export class RaceManager {
       // Meter the pedal by what the *line* is using, not the pursuit error:
       // the carrot sits in the coming corner, so a transient heading error
       // would lift the pedal on every straight and send the car in hot.
-      const pathCurv = this._aiCurvAt(aiP.s + 2);
-      const gripCircle = 9.81 * 1.04 * (v.stats.grip || 1);
-      const latUse = clamp((pathCurv * speed * speed) / gripCircle, 0, 1);
       const slipping = Math.abs(v.slipAngle) > 0.3;
-      const wantBrake = braked * clamp(1 - latUse * 1.25, 0.05, 1) * (slipping ? 0 : 1);
+      const actualLat = Math.abs(v.yawRate) * speed / gripCircle;
+      const brakeBudget = clamp(1 - Math.max(latUse, actualLat) * 1.25, 0.05, 1);
+      const wantBrake = braked * brakeBudget * (slipping ? 0 : 1);
       // Ramp the pedal: a snap release throws the weight back onto the rear
       // mid-corner and kicks the tail out.
       r.brake = clamp((r.brake || 0) + clamp(wantBrake - (r.brake || 0), -6 * dt, 9 * dt), 0, 1);
+      const wantThrottle = slipping || r.brake > 0.08 ? 0
+        : clamp((target - speed) / 3.5, 0.06, 1) * clamp(1 - latUse * 0.4, 0.45, 1);
+      r.throttle = clamp((r.throttle || 0) + clamp(wantThrottle - (r.throttle || 0), -5 * dt, 1.8 * dt), 0, 1);
       const ctrl = {
-        throttle: slipping ? 0 : speed < target ? 1 : 0.08,
+        throttle: r.brake > 0.12 ? 0 : r.throttle,
         brake: r.brake,
         steer: clamp(steerCmd - yawDamp, -1, 1),
         handbrake: false,
-        boost,
+        boost: boost && r.brake < 0.02 && !dodge && !slipping && speed < target - 2,
       };
       // Nose against a barrier: back off in a fixed arc to open an angle.
       // The wheel direction is latched when recovery starts; steering from
@@ -1867,7 +1983,7 @@ export class RaceManager {
           // no reverse and no reset can help, the car in front has to move.
           // A neighbour that is just as stopped as we are is not a queue, it
           // is two cars wedged together, and that needs the recovery arc.
-          let queued = false;
+          let queued = r.contactHold > 0;
           for (const other of this.rivals) {
             if (other === r) continue;
             if (other.vehicle.speedMs < 3.5) continue;
@@ -1878,8 +1994,11 @@ export class RaceManager {
           }
           // Nose in a barrier reads the same as a dead stop: a big heading
           // error is the tell — real driving keeps the carrot close to
-          // straight ahead.
-          const wedged = v.speedMs < 3.5 || (Math.abs(diffA) > 1.0 && v.speedMs < 11);
+          // straight ahead. But a car pushed wide in a pack still drives
+          // forward along the course while it steers back, so a big heading
+          // error only means "wedged" when the route progress has stalled.
+          const progDelta = r.prog - (r.progWindow ?? r.prog);
+          const wedged = v.speedMs < 3.5 || (Math.abs(diffA) > 1.0 && v.speedMs < 11 && progDelta < 2);
           if (!queued && wedged && r.moveAcc < (v.speedMs < 3.5 ? 3 : 7)) {
             r.stuck += 1.1;
             r.laneBias = -r.laneBias;
@@ -1899,6 +2018,7 @@ export class RaceManager {
           }
           r.moveTimer = 0;
           r.moveAcc = 0;
+          r.progWindow = r.prog;
         }
         r.lastX = v.pos.x;
         r.lastZ = v.pos.z;
@@ -1915,6 +2035,7 @@ export class RaceManager {
         const ahead = this._pointAtDistance(r.routeS + jump + 18);
         const yaw = Math.atan2(ahead.x - here.x, ahead.z - here.z);
         v.setPose(here.x, here.z, yaw);
+        this._rememberContactPose(v);
         v.vLong = 16;
         v.fuel = Math.max(v.fuel, 30);
         r.aiIdx = -1;
@@ -1923,7 +2044,10 @@ export class RaceManager {
   }
 
   _progress(lap, idx, pos) {
-    const gates = this.race.gates;
+    const gates = this.race?.gates;
+    if (!gates || !Number.isInteger(lap) || lap < 1 || lap > this.race.laps
+      || !Number.isInteger(idx) || idx < 0 || idx >= gates.length
+      || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return -Infinity;
     const gate = gates[idx];
     const prev = idx === 0 ? this.race.start : gates[idx - 1];
     const seg = Math.max(1, Math.hypot(gate.x - prev.x, gate.z - prev.z));
@@ -1933,6 +2057,10 @@ export class RaceManager {
   }
 
   _updateStandings() {
+    if (this.onlineSession) {
+      this.onlineSession._updateStandings();
+      return;
+    }
     this.playerScore = this._progress(this.lap, this.nextIdx, this.player.pos);
     let pos = 1;
     for (const r of this.rivals) {
@@ -1946,171 +2074,329 @@ export class RaceManager {
     this.position = pos;
   }
 
-  _separate(dt = 1 / 60) {
-    const cars = this.rivals;
-    // Only the closing speed of a contact costs pace. Charging both cars a
-    // flat 1.5% of their speed every frame held a pair that touched on corner
-    // exit at a 25 km/h crawl — and the follower's gap limit then followed
-    // that same crawl, so neither could ever pull away. A scrape that is not
-    // closing is free.
-    const rub = (a, b, nx, nz) => {
-      // Two cars rubbing doors while running abreast are not punting each
-      // other; charging them for it locked a side-by-side pair into a crawl
-      // that the separation push then held in place. Only a hit along the
-      // cars' own axis — one driving into the other — costs pace.
-      const ax = Math.sin(a.yaw), az = Math.cos(a.yaw);
-      const bx = Math.sin(b.yaw), bz = Math.cos(b.yaw);
-      const axN = Math.abs(ax * nx + az * nz);
-      const bxN = Math.abs(bx * nx + bz * nz);
-      if (axN < 0.55 && bxN < 0.55) return;
-      const close = (a.vLong * ax - b.vLong * bx) * nx + (a.vLong * az - b.vLong * bz) * nz;
-      if (close < 0.5) return;
-      const loss = Math.min(0.4, close * 0.5 * dt);
-      a.vLong *= 1 - loss;
-      b.vLong *= 1 - loss;
+  // The swept solver samples up to 64 poses per pair, and every sample used to
+  // allocate two pose objects plus a WeakMap write. The solver now interpolates
+  // in scalars and the retained pose lives in a slot on the vehicle.
+  _contactPose(v) {
+    return { x: v.pos.x, z: v.pos.z, y: v.y ?? v.pos.y ?? 0, yaw: v.yaw };
+  }
+
+  _rememberContactPose(v) {
+    let p = v._sepPose;
+    if (!p) p = v._sepPose = { x: 0, z: 0, y: 0, yaw: 0 };
+    p.x = v.pos.x; p.z = v.pos.z; p.y = v.y ?? v.pos.y ?? 0; p.yaw = v.yaw;
+  }
+
+  _contactVelocity(v) {
+    const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+    return v.knock
+      ? { x: s * v.speed + v.knock.vx, z: c * v.speed + v.knock.vz, spin: v.knockSpin || 0 }
+      : { x: s * v.vLong + c * v.vLat, z: c * v.vLong - s * v.vLat, spin: v.yawRate || 0 };
+  }
+
+  _contactPlanarSpeed2(v) {
+    const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+    const vx = v.knock ? s * v.speed + v.knock.vx : s * v.vLong + c * v.vLat;
+    const vz = v.knock ? c * v.speed + v.knock.vz : c * v.vLong - s * v.vLat;
+    return vx * vx + vz * vz;
+  }
+
+  _hitBetween(a, b, ax, az, ay, ayaw, bx, bz, by, byaw) {
+    // Cars on an overpass (or jumping above a rival) are not 2D contacts.
+    const ah = a.def?.shape?.height || 1.5, bh = b.def?.shape?.height || 1.5;
+    if (ay + ah < by + 0.15 || by + bh < ay + 0.15) return null;
+    return obbNormal(ax, az, ayaw, a.halfLength, a.halfWidth, bx, bz, byaw, b.halfLength, b.halfWidth);
+  }
+
+  _contactHit(a, b, ap = this._contactPose(a), bp = this._contactPose(b)) {
+    return this._hitBetween(a, b, ap.x, ap.z, ap.y, ap.yaw, bp.x, bp.z, bp.y, bp.yaw);
+  }
+
+  _sweptContact(a, b, dt) {
+    const aex = a.pos.x, aez = a.pos.z, aey = a.y ?? a.pos.y ?? 0, aeyaw = a.yaw;
+    const bex = b.pos.x, bez = b.pos.z, bey = b.y ?? b.pos.y ?? 0, beyaw = b.yaw;
+    let apx = aex, apz = aez, apy = aey, apYaw = aeyaw;
+    let bpx = bex, bpz = bez, bpy = bey, bpYaw = beyaw;
+    const maxDt = Math.max(dt, 0.16);
+    const ap = a._sepPose;
+    if (ap) {
+      const ox = aex - ap.x, oz = aez - ap.z;
+      const allow = 6 + Math.sqrt(this._contactPlanarSpeed2(a)) * maxDt * 2;
+      if (ox * ox + oz * oz <= allow * allow) { apx = ap.x; apz = ap.z; apy = ap.y; apYaw = ap.yaw; }
+    }
+    const bp = b._sepPose;
+    if (bp) {
+      const ox = bex - bp.x, oz = bez - bp.z;
+      const allow = 6 + Math.sqrt(this._contactPlanarSpeed2(b)) * maxDt * 2;
+      if (ox * ox + oz * oz <= allow * allow) { bpx = bp.x; bpz = bp.z; bpy = bp.y; bpYaw = bp.yaw; }
+    }
+    const radius = Math.hypot(a.halfLength, a.halfWidth) + Math.hypot(b.halfLength, b.halfWidth);
+    const vx = bex - bpx - aex + apx, vz = bez - bpz - aez + apz;
+    // Bounded conservative sampling, followed by TOI refinement, preserves
+    // the entry face even when the end-of-step SAT axis has flipped sideways.
+    const turnA = wrapAngle(aeyaw - apYaw), turnB = wrapAngle(beyaw - bpYaw);
+    const travel = Math.sqrt(vx * vx + vz * vz) + Math.abs(turnA) * a.halfLength + Math.abs(turnB) * b.halfLength;
+    const adx = aex - apx, adz = aez - apz, ady = aey - apy;
+    const bdx = bex - bpx, bdz = bez - bpz, bdy = bey - bpy;
+    // A pair can only touch while its centres are inside the sum of their
+    // circumradii, and that separation is a quadratic in t. Sweeping the whole
+    // step rather than the window the quadratic allows is what made a stale
+    // traffic pose cost a 64-sample scan to prove nothing: for most of a frame
+    // the bodies are nowhere near each other, and every one of those samples
+    // answered null at the price of a full separating-axis test.
+    const relx = apx - bpx, relz = apz - bpz;
+    const rvx = adx - bdx, rvz = adz - bdz;
+    const qa = rvx * rvx + rvz * rvz;
+    let t0 = 0;
+    let t1 = 1;
+    if (qa < 1e-9) {
+      if (relx * relx + relz * relz > radius * radius) return null;
+    } else {
+      const qb = 2 * (relx * rvx + relz * rvz);
+      const disc = qb * qb - 4 * qa * (relx * relx + relz * relz - radius * radius);
+      if (disc <= 0) return null;
+      const sq = Math.sqrt(disc);
+      t0 = Math.max(0, (-qb - sq) / (2 * qa));
+      t1 = Math.min(1, (-qb + sq) / (2 * qa));
+      if (t1 <= t0) return null;
+    }
+    const hit = (t) => this._hitBetween(a, b,
+      apx + adx * t, apz + adz * t, apy + ady * t, apYaw + turnA * t,
+      bpx + bdx * t, bpz + bdz * t, bpy + bdy * t, bpYaw + turnB * t);
+    if (hit(0)) return null; // Existing penetration belongs to the position solver.
+    // Same sample spacing the full-step scan used, now spent inside the window.
+    const reach = Math.max(0.18, Math.min(a.halfWidth, b.halfWidth) * 0.4);
+    const steps = clamp(Math.ceil(travel * (t1 - t0) / reach), 1, 64);
+    const span = (t1 - t0) / steps;
+    for (let i = 1; i <= steps; i++) {
+      const entry = t0 + span * i;
+      if (!hit(entry)) continue;
+      let lo = entry - span;
+      let hi = entry;
+      for (let k = 0; k < 10; k++) {
+        const mid = (lo + hi) * 0.5;
+        if (hit(mid)) hi = mid; else lo = mid;
+      }
+      return {
+        t: hi, hit: hit(hi),
+        ap: { x: apx + adx * hi, z: apz + adz * hi, y: apy + ady * hi, yaw: apYaw + turnA * hi },
+        bp: { x: bpx + bdx * hi, z: bpz + bdz * hi, y: bpy + bdy * hi, yaw: bpYaw + turnB * hi },
+      };
+    }
+    return null;
+  }
+
+  _moveContactBody(v, dx, dz) {
+    const world = this.game.world;
+    if (!world?.collideCircle) { v.pos.x += dx; v.pos.z += dz; return; }
+    const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+    const radius = v.halfWidth * 0.94;
+    const extent = v.halfLength * 0.6;
+    const count = Math.max(2, Math.ceil(2 * extent / radius) + 1);
+    const iy = (v.y ?? v.pos.y ?? 0) + 0.6;
+    const tag = v._gatePass?.();
+    const scratch = { x: 0, z: 0 };
+    // One wide disc answers "is there any wall near this body at all": its
+    // radius covers every probe below and its own reach, so a disc that comes
+    // back unmoved means all five probes would have missed too. Separation
+    // pushes are tens of centimetres, most of them land on open road, and this
+    // used to cost ten collider-hash walks to say so.
+    const openRoad = (x, z) => {
+      scratch.x = x;
+      scratch.z = z;
+      world.collideCircle(scratch, extent + radius, null, iy, tag);
+      return scratch.x === x && scratch.z === z;
     };
-    for (let i = 0; i < cars.length; i++) {
-      const a = cars[i].vehicle;
-      for (let j = i + 1; j < cars.length; j++) {
-        const b = cars[j].vehicle;
-        // The old test was a 3.4 m circle. Two cars are about 4.4 m long, so a
-        // pair closing at racing speed stepped clean through each other between
-        // samples and only ever touched side by side — which is what made a rival
-        // look like it had no body in it.
-        const hit = obbNormal(
-          a.pos.x, a.pos.z, a.yaw, a.halfLength, a.halfWidth,
-          b.pos.x, b.pos.z, b.yaw, b.halfLength, b.halfWidth,
-        );
+    const wallError = (x, z) => {
+      if (openRoad(x, z)) return 0;
+      let error = 0;
+      for (let i = 0; i < count; i++) {
+        const off = -extent + 2 * extent * i / (count - 1);
+        const px = x + s * off, pz = z + c * off;
+        scratch.x = px;
+        scratch.z = pz;
+        world.collideCircle(scratch, radius, null, iy, tag);
+        error += (scratch.x - px) ** 2 + (scratch.z - pz) ** 2;
+      }
+      return error;
+    };
+    // Test the path, not only the destination: even a deep initial overlap
+    // must not be corrected through a thin race barrier. If a wall blocks one
+    // body, the solver transfers that body's share to its free neighbour.
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.4));
+    for (let i = 0; i < steps; i++) {
+      const sx = dx / steps, sz = dz / steps;
+      const before = wallError(v.pos.x, v.pos.z);
+      let fraction = 1;
+      if (wallError(v.pos.x + sx, v.pos.z + sz) > before + 1e-8) {
+        let lo = 0, hi = 1;
+        for (let n = 0; n < 8; n++) {
+          const mid = (lo + hi) / 2;
+          if (wallError(v.pos.x + sx * mid, v.pos.z + sz * mid) <= before + 1e-8) lo = mid;
+          else hi = mid;
+        }
+        fraction = lo;
+      }
+      v.pos.x += sx * fraction;
+      v.pos.z += sz * fraction;
+      if (fraction < 1) break;
+    }
+  }
+
+  _resolveContact(a, b, hit, bounce) {
+    const { nx, nz } = hit;
+    const ma = a.mass || 1400, mb = b.mass || 1400;
+    const ia = a.izz || a.inertia || ma * (a.halfLength ** 2 + a.halfWidth ** 2) / 3;
+    const ib = b.izz || b.inertia || mb * (b.halfLength ** 2 + b.halfWidth ** 2) / 3;
+    // Centre of the overlapping face interval gives a stable contact lever:
+    // aligned rear/head-on hits have no arbitrary corner torque.
+    const tx = nz, tz = -nx;
+    const extent = (v, x, z) => v.halfLength * Math.abs(Math.sin(v.yaw) * x + Math.cos(v.yaw) * z)
+      + v.halfWidth * Math.abs(Math.cos(v.yaw) * x - Math.sin(v.yaw) * z);
+    const an = a.pos.x * nx + a.pos.z * nz, bn = b.pos.x * nx + b.pos.z * nz;
+    const at = a.pos.x * tx + a.pos.z * tz, bt = b.pos.x * tx + b.pos.z * tz;
+    const ar = extent(a, tx, tz), br = extent(b, tx, tz);
+    const tangent = (Math.max(at - ar, bt - br) + Math.min(at + ar, bt + br)) * 0.5;
+    const normal = (an + extent(a, nx, nz) + bn - extent(b, nx, nz)) * 0.5;
+    const cx = normal * nx + tangent * tx, cz = normal * nz + tangent * tz;
+    const ax = cx - a.pos.x, az = cz - a.pos.z, bx = cx - b.pos.x, bz = cz - b.pos.z;
+    const av = this._contactVelocity(a), bv = this._contactVelocity(b);
+    const rvx = bv.x + bv.spin * bz - av.x - av.spin * az;
+    const rvz = bv.z - bv.spin * bx - av.z + av.spin * ax;
+    const vn = rvx * nx + rvz * nz;
+    if (vn < -0.01) {
+      const ra = az * nx - ax * nz, rb = bz * nx - bx * nz;
+      const impulse = -(1 + (bounce && vn < -3 ? 0.12 : 0)) * vn / (1 / ma + 1 / mb + ra * ra / ia + rb * rb / ib);
+      const rat = az * tx - ax * tz, rbt = bz * tx - bx * tz;
+      const friction = clamp(-(rvx * tx + rvz * tz) / (1 / ma + 1 / mb + rat * rat / ia + rbt * rbt / ib),
+        -impulse * 0.12, impulse * 0.12);
+      const jx = nx * impulse + tx * friction, jz = nz * impulse + tz * friction;
+      const apply = (v, ix, iz, spin, mass) => {
+        const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+        if (v.knock) {
+          // Traffic stores commanded forward speed plus world-space knock.
+          // Put longitudinal recoil into speed, not a capped knock that leaves
+          // the bus motor driving straight back into its collision partner.
+          const ds = Math.max(-v.speed, (ix * s + iz * c) / mass);
+          v.speed += ds;
+          v.applyKnock(ix / mass - s * ds, iz / mass - c * ds, spin);
+        } else {
+          v.vLong += (ix * s + iz * c) / mass;
+          v.vLat += (ix * c - iz * s) / mass; // Vehicle.left() = (+cos, -sin).
+          v.yawRate += spin;
+        }
+      };
+      apply(a, -jx, -jz, (-az * jx + ax * jz) / ia, ma);
+      apply(b, jx, jz, (bz * jx - bx * jz) / ib, mb);
+      const player = a === this.player ? a : b === this.player ? b : null;
+      if (player && -vn > 2.6 && this._raceHitCooldown <= 0) {
+        this._raceHitCooldown = 0.45;
+        const impact = clamp((-vn - 2.6) * 0.65, 0, 10);
+        player.impact = Math.max(player.impact || 0, impact);
+        player.applyDamage?.(Math.min(14, impact * 1.7));
+        player.controlLoss = Math.max(player.controlLoss || 0, clamp(impact / 8, 0.12, 1));
+        this.game.effects?.sparkBurst(cx, (player.y || 0) + 0.72, cz, 14, nx, nz, 1.1);
+        this.game.audio?.crash(clamp(impact / 9, 0.15, 1.1));
+      }
+    }
+    // Separation is unconditional: neither stationary overlap nor an active
+    // damage cooldown can disable the bodies. Small skin keeps a pack stable.
+    const distance = hit.pen + 0.012;
+    const move = (v, sign, amount) => {
+      const x = v.pos.x, z = v.pos.z;
+      this._moveContactBody(v, nx * amount * sign, nz * amount * sign);
+      return ((v.pos.x - x) * nx + (v.pos.z - z) * nz) * sign;
+    };
+    const wantA = distance * mb / (ma + mb), wantB = distance - wantA;
+    const gotA = move(a, -1, wantA), gotB = move(b, 1, wantB);
+    if (gotA < wantA - 0.001) move(b, 1, wantA - gotA);
+    if (gotB < wantB - 0.001) move(a, -1, wantB - gotB);
+  }
+
+  _separate(dt = 1 / 60) {
+    this._raceHitCooldown = Math.max(0, (this._raceHitCooldown || 0) - dt);
+    const traffic = this.game.traffic;
+    const touched = this._sepTouched || (this._sepTouched = new Set());
+    touched.clear();
+    // Broad phase first. The field is five cars but the street it races down
+    // carries sixty, and solving every rival against every parked hatchback
+    // cost ~250 swept intervals a frame to find the two or three pairs that
+    // could meet inside one step. Bodies further apart than both extents plus a
+    // frame of travel cannot have a time of impact, so they never reach the
+    // sweep. The pair slots are reused instead of rebuilt every frame.
+    const pairs = this._sepPairs || (this._sepPairs = []);
+    let n = 0;
+    const push = (a, b) => {
+      const dx = b.pos.x - a.pos.x;
+      const dz = b.pos.z - a.pos.z;
+      const r = 2 * (a.halfLength + b.halfLength + a.halfWidth + b.halfWidth) + 12;
+      if (dx * dx + dz * dz > r * r) return;
+      let p = pairs[n];
+      if (!p) p = pairs[n] = { a: null, b: null, sweep: null, resolved: false };
+      p.a = a; p.b = b; p.sweep = null; p.resolved = false;
+      n++;
+    };
+    for (let i = 0; i < this.rivals.length; i++) {
+      const a = this.rivals[i].vehicle;
+      for (let j = i + 1; j < this.rivals.length; j++) push(a, this.rivals[j].vehicle);
+      push(a, this.player);
+      for (const b of (traffic && traffic.cars) || []) push(a, b);
+      for (const b of (traffic && traffic.parked) || []) push(a, b);
+    }
+    pairs.length = n;
+    for (const pair of pairs) pair.sweep = this._sweptContact(pair.a, pair.b, dt);
+    pairs.sort((a, b) => (a.sweep?.t ?? 2) - (b.sweep?.t ?? 2));
+    for (const pair of pairs) {
+      if (!pair.sweep) continue;
+      const { a, b } = pair;
+      // Earlier contacts may have shortened this trajectory already.
+      const sweep = this._sweptContact(a, b, dt);
+      if (!sweep) continue;
+      this._moveContactBody(a, sweep.ap.x - a.pos.x, sweep.ap.z - a.pos.z);
+      a.yaw = sweep.ap.yaw;
+      touched.add(a);
+      this._moveContactBody(b, sweep.bp.x - b.pos.x, sweep.bp.z - b.pos.z);
+      b.yaw = sweep.bp.yaw;
+      touched.add(b);
+      this._resolveContact(a, b, sweep.hit, true);
+      pair.resolved = true;
+    }
+    // Multiple contacts (pack, wall sandwich, traffic) need repeated constraint
+    // passes. The cap is fixed; no unbounded relaxation or respawn escape hatch.
+    for (let pass = 0; pass < 10; pass++) {
+      let contacts = 0;
+      for (const pair of pairs) {
+        const { a, b } = pair;
+        if (Math.abs(a.pos.x - b.pos.x) + Math.abs(a.pos.z - b.pos.z)
+          > 2 * (a.halfLength + b.halfLength + a.halfWidth + b.halfWidth)) continue;
+        const hit = this._contactHit(a, b);
         if (!hit) continue;
-        const push = hit.pen * 0.5;
-        a.pos.x -= hit.nx * push;
-        a.pos.z -= hit.nz * push;
-        b.pos.x += hit.nx * push;
-        b.pos.z += hit.nz * push;
-        rub(a, b, hit.nx, hit.nz);
+        this._resolveContact(a, b, hit, !pair.resolved);
+        pair.resolved = true;
+        touched.add(a); touched.add(b);
+        contacts++;
       }
-      const dx = a.pos.x - this.player.pos.x;
-      const dz = a.pos.z - this.player.pos.z;
-      const d = Math.hypot(dx, dz);
-      if (d < a.halfLength + this.player.halfLength + a.halfWidth + 2.2 && d > 1e-4) {
-        const hit = obbNormal(
-          a.pos.x, a.pos.z, a.yaw, a.halfLength, a.halfWidth,
-          this.player.pos.x, this.player.pos.z, this.player.yaw ?? 0,
-          this.player.halfLength, this.player.halfWidth,
-        );
-        if (hit) {
-          const nx = hit.nx;
-          const nz = hit.nz;
-          const pen = hit.pen;
-          // Decide the impact direction from the pre-separation geometry: a
-          // coaxial rear-end or frontal punt resolves its SAT normal sideways,
-          // which reads as zero closing speed and let an AI bump the player for
-          // free. When the contact normal is square to the centre line, take the
-          // centre line as the impact direction so a straight punt still costs
-          // condition and control; angled hits keep the SAT normal.
-          let inx = nx, inz = nz;
-          const clx = this.player.pos.x - a.pos.x, clz = this.player.pos.z - a.pos.z;
-          const cll = Math.hypot(clx, clz) || 1;
-          if (Math.abs(nx * (clx / cll) + nz * (clz / cll)) < 0.35) { inx = clx / cll; inz = clz / cll; }
-          const ma = a.mass || 1400;
-          const mp = this.player.mass || 1400;
-          // The normal points rival → player, so the player gives ground along
-          // +n and the rival recoils along −n, mass-weighted. The old code only
-          // nudged the rival and left the player immovable: an AI punt cost the
-          // driver nothing.
-          a.pos.x -= nx * pen * (mp / (ma + mp));
-          a.pos.z -= nz * pen * (mp / (ma + mp));
-          this.player.pos.x += nx * pen * (ma / (ma + mp));
-          this.player.pos.z += nz * pen * (ma / (ma + mp));
-          rub(a, this.player, nx, nz);
-
-          // Contact patch on the rival's box nearest the player, for torque.
-          const as = Math.sin(a.yaw);
-          const ac = Math.cos(a.yaw);
-          const du = (this.player.pos.x - a.pos.x) * as + (this.player.pos.z - a.pos.z) * ac;
-          const dw = (this.player.pos.x - a.pos.x) * ac - (this.player.pos.z - a.pos.z) * as;
-          const cu = clamp(du, -a.halfLength, a.halfLength);
-          const cw = clamp(dw, -a.halfWidth, a.halfWidth);
-          const rx = cu * as + cw * ac;
-          const rz = cu * ac - cw * as;
-          const contactX = a.pos.x + rx;
-          const contactZ = a.pos.z + rz;
-
-          const ps = Math.sin(this.player.yaw ?? 0);
-          const pc = Math.cos(this.player.yaw ?? 0);
-          const pvx = ps * this.player.vLong + pc * (this.player.vLat || 0);
-          const pvz = pc * this.player.vLong - ps * (this.player.vLat || 0);
-          const pyaw = this.player.yawRate || 0;
-          const px = contactX - this.player.pos.x;
-          const pz = contactZ - this.player.pos.z;
-          const avx = as * a.vLong + ac * (a.vLat || 0);
-          const avz = ac * a.vLong - as * (a.vLat || 0);
-          const ayaw = a.yawRate || 0;
-
-          // Closing speed of the player relative to the rival along the normal.
-          const vn = (pvx + pyaw * pz - avx - ayaw * rz) * inx
-            + (pvz - pyaw * px - avz + ayaw * rx) * inz;
-          if (vn < -0.2) {
-            const rnp = pz * inx - px * inz;
-            const rna = rz * inx - rx * inz;
-            const ip = this.player.izz || (mp * (this.player.halfLength ** 2 + this.player.halfWidth ** 2)) / 3;
-            const ia = a.izz || (ma * (a.halfLength ** 2 + a.halfWidth ** 2)) / 3;
-            const invEff = 1 / ma + 1 / mp + (rna * rna) / ia + (rnp * rnp) / ip;
-            let j = (-1.16 * vn) / invEff;
-            j = Math.min(j, 22 * ma, 13 * mp);
-            const jx = j * inx;
-            const jz = j * inz;
-
-            a.vLong += (-jx * as - jz * ac) / ma;
-            a.vLat += (-jx * ac + jz * as) / ma;
-            a.yawRate = (a.yawRate || 0) + clamp((-rz * jx + rx * jz) / ia, -1.2, 1.2);
-            a.vLong *= 0.86;
-
-            this.player.vLong += (jx * ps + jz * pc) / mp;
-            this.player.vLat += (jx * pc - jz * ps) / mp;
-            this.player.yawRate = (this.player.yawRate || 0) + clamp((pz * jx - px * jz) / ip, -1.2, 1.2);
-
-            const closing = -vn;
-            if (a.collisionCooldown <= 0 && closing > 1.4) {
-              a.collisionCooldown = 0.6;
-              const impact = clamp(0.8 + closing * 0.62, 1.2, 8);
-              this.player.impact = Math.max(this.player.impact || 0, impact);
-              if (this.player.applyDamage) this.player.applyDamage(clamp(impact * 1.7, 1.2, 14));
-              // Harder control for a beat after the hit, scaled by how hard it
-              // landed: less grip and slower steering until the driver settles.
-              this.player.controlLoss = Math.max(this.player.controlLoss || 0, clamp(impact / 8, 0.35, 1));
-              if (this.game.effects) this.game.effects.sparkBurst(contactX, 0.72, contactZ, 14, inx, inz, 1.1);
-              if (this.game.audio) this.game.audio.crash(clamp(impact / 9, 0.25, 1.1));
-            }
-          }
-        }
-      }
-      // A rival that fails to dodge a bus used to drive straight through it: the
-      // avoidance steering is a bias, not a body. Pushing the two apart costs one
-      // reject per traffic car and gives the street something to be hit by.
-      const traffic = this.game.traffic;
-      if (traffic) {
-        const reach = a.halfLength + 8;
-        const reach2 = reach * reach;
-        for (const c of traffic.cars) {
-          const cx = c.pos.x - a.pos.x;
-          const cz = c.pos.z - a.pos.z;
-          if (cx * cx + cz * cz > reach2) continue;
-          const cHit = obbNormal(
-            a.pos.x, a.pos.z, a.yaw, a.halfLength, a.halfWidth,
-            c.pos.x, c.pos.z, c.yaw, c.halfLength ?? 2.2, c.halfWidth ?? 1.05,
-          );
-          if (!cHit) continue;
-          a.pos.x += cHit.nx * cHit.pen * 0.7;
-          a.pos.z += cHit.nz * cHit.pen * 0.7;
-          // Velocity, not impulse: a shove in the direction the rival arrived
-          // from, capped well below a crash so a glancing brush does not spin the
-          // bus across three lanes.
-          const shove = Math.min(5, Math.abs(a.vLong) * 0.22);
-          c.applyKnock(-cHit.nx * shove, -cHit.nz * shove, 0);
-          a.vLong *= 0.99;
-        }
-      }
+      if (!contacts) break;
+    }
+    for (const r of this.rivals) {
+      if (!touched.has(r.vehicle)) continue;
+      r.contactHold = 0.7;
+      r.stuck = 0;
+      r.recover = 0;
+    }
+    for (const v of touched) {
+      if (v._syncTransform) v._syncTransform();
+      else if (v.root) { v.root.position.x = v.pos.x; v.root.position.z = v.pos.z; v.root.rotation.y = v.yaw; }
+    }
+    // Traffic moves AFTER race.update in Game; retain the pose of every body
+    // that participated in this solve so its movement since then takes part in
+    // the next sweep. Bodies outside the broad phase keep a stale pose, and the
+    // travel clamp in _sweptContact falls back to the current one for a frame.
+    this._rememberContactPose(this.player);
+    for (const r of this.rivals) this._rememberContactPose(r.vehicle);
+    for (const pair of pairs) {
+      this._rememberContactPose(pair.a);
+      this._rememberContactPose(pair.b);
     }
   }
 
@@ -2121,10 +2407,9 @@ export class RaceManager {
     const race = this.race;
     const pos = this.position;
     const time = this.time;
-    // The owner's live reward multiplier scales the purse; the grid's own payout
-    // table stays the source, and the local save keeps whole credits.
-    const payout = Math.round((pos <= race.payout.length ? race.payout[pos - 1] : 0)
-      * (this.game.portalTuning?.rewardMultiplier ?? 1));
+    // The purse scales through the same helper every other prize uses, so the
+    // owner's live reward multiplier moves races and the city challenges together.
+    const payout = this.game.scaledReward(pos <= race.payout.length ? race.payout[pos - 1] : 0);
 
     const best = this.save.best?.[race.id];
     const isRecord = !best || time < best;
@@ -2181,7 +2466,7 @@ export class RaceManager {
 
   // ── helpers for HUD / minimap ─────────────────────────────
   hudState() {
-    if (this.phase !== 'racing' || this.split) return null;
+    if (this.phase !== 'racing' || (this.split && !this.online)) return null;
     return {
       position: this.position,
       total: this.totalRacers,

@@ -1,9 +1,15 @@
 # Measurement scratch: Chrome debug profiles, screenshots, probe harness, cookie jars.
 # ~933MB and machine-specific; never part of the site.
 .tools/
+.work/
+.manus/
 
 # Publication staging and its server log.
 .publish/
+
+# Cloudflare local runtime state and development secrets.
+.wrangler/
+.dev.vars*
 
 # Built launcher output.
 release/
@@ -16,6 +22,15 @@ t47-*.png
 
 # Packaged snapshot of the site.
 apex-nights.zip
+*.zip
+*.7z
+*.docx
+*.xlsx
+*.pptx
+*.pdf
+outputs/
+dist-open/
+qoder-site/
 
 # Editor/tool lock directories.
 .qoder-office-docx-locks/
@@ -23,3 +38,6 @@ apex-nights.zip
 node_modules/
 .DS_Store
 Thumbs.db
+
+# Workspace-only legacy deployment descriptor.
+.APEX NIGHTS.qoder.site

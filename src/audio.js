@@ -2,12 +2,16 @@
 // One AudioContext, one weather bed, and up to four engine "voices": split-screen
 // drivers each get their own so nobody rides in silence.
 const MAX_VOICES = 4;
+const VOICE_DUCK_GAIN = 0.2;
 
 export class GameAudio {
   constructor() {
     this.ctx = null;
     this.ready = false;
     this.volume = 0.7;
+    this._ducked = false;
+    this._suspended = false;
+    this.categories = { music: 0.65, engine: 0.8, effects: 0.85, weather: 0.7 };
     this.noiseBuffer = null;
     this.nodes = null;
     this.voices = [];
@@ -28,8 +32,15 @@ export class GameAudio {
     }
     const ctx = this.ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = this.volume;
+    this.master.gain.value = this._outputGain();
     this.master.connect(ctx.destination);
+    this.buses = {};
+    for (const name of ['music', 'engine', 'effects', 'weather']) {
+      const bus = ctx.createGain();
+      bus.gain.value = this.categories[name];
+      bus.connect(this.master);
+      this.buses[name] = bus;
+    }
 
     this.noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noiseBuffer.getChannelData(0);
@@ -53,7 +64,7 @@ export class GameAudio {
     const ctx = this.ctx;
     const out = ctx.createGain();
     out.gain.value = 1;
-    out.connect(this.master);
+    out.connect(this.buses.engine);
 
     const engineGain = ctx.createGain();
     engineGain.gain.value = 0;
@@ -139,7 +150,7 @@ export class GameAudio {
     const weatherGain = ctx.createGain();
     weatherGain.gain.value = 0;
     weather.connect(weatherFilter); weatherFilter.connect(weatherGain);
-    weatherGain.connect(this.master);
+    weatherGain.connect(this.buses.weather);
     weather.start();
     return { weatherFilter, weatherGain, weather };
   }
@@ -209,10 +220,51 @@ export class GameAudio {
     return v ? v.out : this.master;
   }
 
+  _outputGain() {
+    return this.volume
+      * (this._ducked ? VOICE_DUCK_GAIN : 1)
+      * (this._suspended ? 0 : 1);
+  }
+
   setVolume(v) {
     this.volume = Math.max(0, Math.min(1, v));
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.05);
+      this.master.gain.setTargetAtTime(this._outputGain(), this.ctx.currentTime, 0.05);
+    }
+  }
+
+  setCategory(name, value) {
+    if (!Object.hasOwn(this.categories, name)) return;
+    this.categories[name] = Math.max(0, Math.min(1, value));
+    if (this.buses?.[name] && this.ctx) {
+      this.buses[name].gain.setTargetAtTime(this.categories[name], this.ctx.currentTime, 0.05);
+    }
+  }
+
+  applySettings(settings = {}) {
+    if (Number.isFinite(settings.volume)) this.setVolume(settings.volume / 100);
+    for (const name of ['music', 'engine', 'effects', 'weather']) {
+      if (Number.isFinite(settings[name])) this.setCategory(name, settings[name] / 100);
+    }
+  }
+
+  setSuspended(suspended) {
+    const next = suspended === true;
+    if (next === this._suspended) return;
+    this._suspended = next;
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(this._outputGain(), this.ctx.currentTime, 0.03);
+    }
+  }
+
+  // Keep synthesized game output out of the live microphone without changing
+  // the player's volume setting or the SDK's independent remote-voice tracks.
+  setDucked(ducked) {
+    const next = ducked === true;
+    if (next === this._ducked) return;
+    this._ducked = next;
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(this._outputGain(), this.ctx.currentTime, 0.05);
     }
   }
 
