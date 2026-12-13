@@ -1,4 +1,5 @@
 import { isUser, MESSAGES, request } from './portal-api.js';
+import { toggleHelper } from './helper.js';
 
 export const portalTuning = { rewardMultiplier: 1, trafficScale: 1, weather: null };
 let player = null;
@@ -59,6 +60,7 @@ export async function gate() {
   const real = $('gateReal');
   const count = $('gateCount');
   if (!gate || !form || !user || !pass) throw new Error('Open account gate markup is missing.');
+  $('gateHelp')?.addEventListener('click', () => toggleHelper());
 
   gate.classList.remove('hidden');
   setMode('signin');
