@@ -78,14 +78,30 @@ try {
       await rename(output, backup);
       movedPrevious = true;
     } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+      if (error.code === 'ENOENT') {
+        // There is no previous publication to preserve.
+      } else if (error.code === 'EXDEV') {
+        // Some hosts mount the checked-in output on a different filesystem
+        // from the temporary directory, so fall back to copy/remove.
+        await cp(output, backup, { recursive: true });
+        await rm(output, { recursive: true, force: true });
+        movedPrevious = true;
+      } else {
+        throw error;
+      }
     }
     try {
       await rename(staging, output);
       staging = null;
     } catch (error) {
       if (movedPrevious) {
-        await rename(backup, output);
+        try {
+          await rename(backup, output);
+        } catch (restoreError) {
+          if (restoreError.code !== 'EXDEV') throw restoreError;
+          await cp(backup, output, { recursive: true });
+          await rm(backup, { recursive: true, force: true });
+        }
         movedPrevious = false;
       }
       throw error;
