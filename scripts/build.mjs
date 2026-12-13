@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = join(root, 'dist');
 const checkOnly = process.argv.includes('--check');
-const inputs = ['index.html', 'admin.html', 'styles.css', 'favicon.svg', 'src', 'vendor'];
+const inputs = ['index.html', 'admin.html', 'styles.css', 'favicon.svg', 'assets', 'src', 'vendor'];
 const expected = new Set();
 
 async function collect(path) {

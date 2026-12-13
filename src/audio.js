@@ -16,6 +16,8 @@ export class GameAudio {
     this.nodes = null;
     this.voices = [];
     this.weatherNodes = null;
+    this.menuAudio = null;
+    this.menuSource = null;
   }
 
   init() {
@@ -40,6 +42,22 @@ export class GameAudio {
       bus.gain.value = this.categories[name];
       bus.connect(this.master);
       this.buses[name] = bus;
+    }
+
+    // Route the supplied start-menu track through the music bus so the existing
+    // volume, mute, voice-ducking, and tower/garage suspension controls continue
+    // to apply. Test doubles and older browsers retain the procedural fallback.
+    try {
+      if (typeof Audio === 'function' && typeof ctx.createMediaElementSource === 'function') {
+        this.menuAudio = new Audio('/assets/apex-nights-background.mp3');
+        this.menuAudio.loop = true;
+        this.menuAudio.preload = 'auto';
+        this.menuSource = ctx.createMediaElementSource(this.menuAudio);
+        this.menuSource.connect(this.buses.music);
+      }
+    } catch {
+      this.menuAudio = null;
+      this.menuSource = null;
     }
 
     this.noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -320,8 +338,12 @@ export class GameAudio {
     n.weatherFilter.Q.setTargetAtTime(q, t, 0.8);
   }
 
-  // ── menu music: slow synthwave pad + arpeggio, fully procedural ──
+  // ── menu music: uploaded start-menu track, with procedural fallback ──
   startMenuMusic() {
+    if (this.menuAudio) {
+      this.menuAudio.play().catch(() => {});
+      return;
+    }
     if (!this.ready || this.menuNodes) return;
     const ctx = this.ctx;
     const out = ctx.createGain();
@@ -342,6 +364,11 @@ export class GameAudio {
   }
 
   stopMenuMusic() {
+    if (this.menuAudio) {
+      this.menuAudio.pause();
+      try { this.menuAudio.currentTime = 0; } catch { /* media not ready */ }
+      return;
+    }
     if (!this.menuNodes) return;
     const ctx = this.ctx;
     const m = this.menuNodes;
