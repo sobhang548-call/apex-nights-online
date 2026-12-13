@@ -2418,17 +2418,21 @@ export class RaceManager {
       this.save.best[race.id] = time;
     }
     this.save.races = (this.save.races || 0) + 1;
-    // The portal keeps its own tally and best run for the owner's dashboard. The
-    // local save above stays the single source of truth for gameplay.
-    if (this.game.portalRace) this.game.portalRace(Math.round(time * 1000), race.id, pos);
-
     let unlockName = null;
     if (pos === 1) {
       this.save.wins = (this.save.wins || 0) + 1;
+      if (!Array.isArray(this.save.completed)) this.save.completed = [];
       if (!this.save.completed.includes(race.id)) this.save.completed.push(race.id);
       const next = RACES.find((r) => r.requires === race.id && !this.save.completed.includes(r.id));
       if (next) unlockName = next.name;
     }
+    // Persist the career mutation before notifying the portal. The notification
+    // is asynchronous and can trigger account/cloud work; it must never observe
+    // a pre-win save and race the completed event back over the local career.
+    writeSave(this.save);
+    // The portal keeps its own tally and best run for the owner's dashboard. The
+    // local save above stays the single source of truth for gameplay.
+    if (this.game.portalRace) this.game.portalRace(Math.round(time * 1000), race.id, pos);
 
     if (payout > 0) {
       this.save.money += payout;
@@ -2436,7 +2440,6 @@ export class RaceManager {
       this.game.audio.cash();
     }
     writeSave(this.save);
-
     const player = this.player;
     player.vLong = 0;
     player.vLat = 0;
