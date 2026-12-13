@@ -1414,8 +1414,6 @@ body.pad-ps .pd-view::after { content: 'CREATE' } body.pad-ps .pd-menu::after { 
 }
 .gate-input::placeholder { color: var(--placeholder); font-weight: 400; letter-spacing: .06em; }
 .gate-input:focus { border-color: var(--accent); background: var(--field-bg-focus); }
-.gate-turnstile { display: flex; justify-content: center; min-height: 65px; }
-.gate-turnstile iframe { max-width: 100%; }
 .gate-submit { margin-top: 4px; width: 100%; }
 .gate-msg { min-height: 15px; font-size: 11px; letter-spacing: .05em; line-height: 1.45; color: var(--muted); }
 .gate-msg.is-bad { color: var(--danger); }

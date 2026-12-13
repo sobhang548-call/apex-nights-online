@@ -7,7 +7,6 @@
 // same way the game gate always asks for the driver's.
 
 import { isUser, MESSAGES, request } from './portal-api.js';
-import { TurnstileGate } from './turnstile.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -105,7 +104,6 @@ let roster = [];
 let rosterSort = null;
 let actionBusy = false;
 let undoAction = null;
-let ownerChallenge = null;
 let leaderboardState = null;
 let leaderboardTicket = 0;
 let leaderboardWriteBusy = false;
@@ -1788,41 +1786,18 @@ function setBusy(state) {
   ownerSubmitLabel.textContent = state ? 'CHECKING…' : 'OPEN DASHBOARD';
 }
 
-function mountOwnerChallenge() {
-  const container = $('ownerTurnstile');
-  const script = $('ownerTurnstileScript');
-  if (!container || !script) {
-    ownerMsg.textContent = 'The security check could not load. Check your connection and reload.';
-    ownerMsg.classList.add('is-bad');
-    return;
+async function authenticate(username, password) {
+  const out = await request('/api/login', { username, password });
+  if (!out.ok) return out;
+  const user = out.data.user;
+  if (!isUser(user)) return { ok: false, message: MESSAGES.server };
+  // A valid password for a non-owner account is still not a key to this room.
+  // The empty object makes this a POST; the portal revokes a session on POST only.
+  if (user.admin !== true) {
+    await request('/api/logout', {});
+    return { ok: false, message: 'That account is not the site owner.' };
   }
-  ownerChallenge = new TurnstileGate({
-    container,
-    script,
-    onError: () => {
-      ownerMsg.textContent = 'The security check could not load. Check your connection and reload.';
-      ownerMsg.classList.add('is-bad');
-    },
-  });
-  void ownerChallenge.use('login').catch(() => {});
-}
-
-async function authenticate(username, password, turnstileToken) {
-  try {
-    const out = await request('/api/login', { username, password, turnstileToken });
-    if (!out.ok) return out;
-    const user = out.data.user;
-    if (!isUser(user)) return { ok: false, message: MESSAGES.server };
-    // A valid password for a non-owner account is still not a key to this room.
-    // The empty object makes this a POST; the portal revokes a session on POST only.
-    if (user.admin !== true) {
-      await request('/api/logout', {});
-      return { ok: false, message: 'That account is not the site owner.' };
-    }
-    return { ok: true, user };
-  } finally {
-    ownerChallenge?.reset();
-  }
+  return { ok: true, user };
 }
 
 ownerForm.addEventListener('submit', async (event) => {
@@ -1835,14 +1810,9 @@ ownerForm.addEventListener('submit', async (event) => {
     ownerMsg.classList.add('is-bad');
     return;
   }
-  if (!ownerChallenge?.token) {
-    ownerMsg.textContent = MESSAGES.turnstile_required;
-    ownerMsg.classList.add('is-bad');
-    return;
-  }
   busy = true;
   setBusy(true);
-  const out = await authenticate(username, password, ownerChallenge.token);
+  const out = await authenticate(username, password);
   busy = false;
   setBusy(false);
   if (out.ok) {
@@ -2036,6 +2006,5 @@ document.addEventListener('visibilitychange', () => {
 
 // Every visit to this page starts at the password box. Nothing is inferred from a
 // cookie left behind by an earlier session.
-mountOwnerChallenge();
 const status = await request('/api/status');
 showSignIn(status.ok ? '' : status.message);

@@ -36,7 +36,6 @@
           <span class="gate-label">Password</span>
           <input id="ownerPass" class="gate-input" type="password" name="password" maxlength="64" autocomplete="current-password" />
         </label>
-        <div id="ownerTurnstile" class="gate-turnstile" role="group" aria-label="Security check"></div>
         <button id="ownerSubmit" class="btn btn-primary gate-submit" type="submit">
           <span class="btn-tag">ENTER</span><span id="ownerSubmitLabel">OPEN DASHBOARD</span><span class="btn-arrow">›</span>
         </button>
@@ -284,7 +283,6 @@
     </div>
   </div>
 
-  <script async defer src="https://challenges.cloudflare.com/turnstile/v0/api.js" id="ownerTurnstileScript"></script>
   <script type="module" src="./src/admin.js"></script>
 </body>
 </html>
