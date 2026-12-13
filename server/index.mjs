@@ -44,15 +44,16 @@ function joinRoom(room, user, ws) { let p = room.players.find(x => x.id === user
 function clearRace(room) { room.status = 'roam'; room.raceId = null; room.laps = null; room.startedAt = null; room.startAt = null; room.seed = null; for (const p of room.players) { p.result = null; p.lastState = null; } }
 async function api(req, res, pathname) {
   if (pathname === '/api/health') return json(res, 200, { ok:true, service:'apex-nights-node' });
-  if (pathname === '/api/status') return json(res, 200, { ok:true, playersTotal:accounts.size, ownerClaimed:false, tuning:{ rewardMultiplier:1, trafficScale:1, weather:null }, access:{ signupsOpen:true } });
+  if (pathname === '/api/status') return json(res, 200, { ok:true, playersTotal:accounts.size, ownerClaimed:[...accounts.values()].some(account => account.admin === true), tuning:{ rewardMultiplier:1, trafficScale:1, weather:null }, access:{ signupsOpen:true } });
   if (pathname === '/api/register' || pathname === '/api/login' || pathname === '/api/claim-owner') {
     const body = await parseBody(req); const username = String(body.username || '').trim(); const password = String(body.password || '');
     if (!/^[A-Za-z0-9]{3,24}$/.test(username)) return json(res, 400, { error:'invalid_username' });
     if (password.length < 8 || password.length > 64) return json(res, 400, { error:'invalid_password' });
+    if (pathname === '/api/claim-owner' && [...accounts.values()].some(account => account.admin === true)) return json(res, 409, { error:'owner_claimed' });
     const key = username.toLowerCase(); let user = accounts.get(key);
     if (pathname !== '/api/login' && user) return json(res, 409, { error:'username_taken' });
     if (pathname === '/api/login' && (!user || !passwordOk(password, user.password))) return json(res, 401, { error:'invalid_credentials' });
-    if (!user) { user = { id:id(), username, realName:String(body.realName || username).slice(0,60), password:passwordHash(password), admin:false }; accounts.set(key, user); }
+    if (!user) { user = { id:id(), username, realName:String(body.realName || username).slice(0,60), password:passwordHash(password), admin:pathname === '/api/claim-owner' }; accounts.set(key, user); }
     const token = crypto.randomBytes(32).toString('hex'); sessions.set(token, user); res.setHeader('set-cookie', `apex_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`); return json(res, 200, { user:{ id:user.id, username:user.username, admin:user.admin }, admin:user.admin });
   }
   if (pathname === '/api/logout') { const token = cookie(req, 'apex_session'); sessions.delete(token); res.setHeader('set-cookie','apex_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'); return json(res, 200, { ok:true }); }
