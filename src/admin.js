@@ -2037,6 +2037,6 @@ const statusAttempt = authAttempt;
 const status = await request('/api/status');
 // The status request can finish after the owner has already submitted. Never let
 // that late startup response erase a login error or hide a newly opened dashboard.
-if (statusAttempt === authAttempt && !owner && !busy) {
-  showSignIn(status.ok ? '' : status.message);
+if (statusAttempt === authAttempt && !owner && !busy && !status.ok) {
+  showSignIn(status.message);
 }
