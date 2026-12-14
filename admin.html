@@ -118,8 +118,12 @@
           <span class="admin-panel-note">Each public board refreshes independently.</span>
         </div>
         <p class="admin-panel-note" id="leaderboardTimezoneNote">Loading schedule controls…</p>
+        <div class="admin-panel-note leaderboard-publication-meta" aria-live="polite">
+          Published <time id="leaderboardPublishedAt" datetime="">—</time>
+          · next refresh <time id="leaderboardNextRefreshAt" datetime="">—</time>
+        </div>
         <div class="leaderboard-schedule-grid">
-          <div class="leaderboard-schedule-card" data-board="play_time"><b>PLAY TIME</b><time data-next>—</time><label class="ctl"><span class="ctl-name">NEXT REFRESH · LOCAL</span><input type="datetime-local" data-refresh step="60" /></label><button type="button" class="admin-refresh" data-save>SAVE PLAY TIME</button><button type="button" class="admin-refresh" data-cancel disabled>CANCEL</button></div>
+          <div class="leaderboard-schedule-card" data-board="play_time"><b>PLAY TIME</b><time data-next>—</time><label class="ctl"><span class="ctl-name">NEXT REFRESH · LOCAL</span><input id="leaderboardRefreshAt" type="datetime-local" data-refresh step="60" /></label><button id="leaderboardSave" type="button" class="admin-refresh" data-save>SAVE PLAY TIME</button><button id="leaderboardCancel" type="button" class="admin-refresh" data-cancel disabled>CANCEL</button></div>
           <div class="leaderboard-schedule-card" data-board="best_times"><b>RACE RECORDS</b><time data-next>—</time><label class="ctl"><span class="ctl-name">NEXT REFRESH · LOCAL</span><input type="datetime-local" data-refresh step="60" /></label><button type="button" class="admin-refresh" data-save>SAVE RACE RECORDS</button><button type="button" class="admin-refresh" data-cancel disabled>CANCEL</button></div>
           <div class="leaderboard-schedule-card" data-board="parkour_stunt"><b>APEX PARKOUR TOWER</b><time data-next>—</time><label class="ctl"><span class="ctl-name">NEXT REFRESH · LOCAL</span><input type="datetime-local" data-refresh step="60" /></label><button type="button" class="admin-refresh" data-save>SAVE APEX TOWER</button><button type="button" class="admin-refresh" data-cancel disabled>CANCEL</button></div>
           <div class="leaderboard-schedule-card" data-board="parkour_jump"><b>SKYLINE TOWER JUMP</b><time data-next>—</time><label class="ctl"><span class="ctl-name">NEXT REFRESH · LOCAL</span><input type="datetime-local" data-refresh step="60" /></label><button type="button" class="admin-refresh" data-save>SAVE SKYLINE TOWER</button><button type="button" class="admin-refresh" data-cancel disabled>CANCEL</button></div>
