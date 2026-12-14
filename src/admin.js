@@ -1816,11 +1816,6 @@ ownerForm.addEventListener('submit', async (event) => {
   let out;
   try {
     out = await authenticate(username, password);
-    if (out?.ok) {
-      $('ownerPass').value = '';
-      showDashboard(out.user);
-      return;
-    }
   } catch {
     out = { ok: false, code: 'network', message: MESSAGES.network };
   } finally {
