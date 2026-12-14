@@ -4439,7 +4439,7 @@ export class World {
    * the game and dropped once its countdown fires, so the bar doubles as the
    * physical "not open yet" gate for the tower.
    */
-  _parkourBarrier(x, z, half) {
+  _parkourBarrier(x, z, half, { solid = true } = {}) {
     const bar = new THREE.BoxGeometry(half * 2, 0.5, 0.55);
     bar.translate(x, 1.15, z);
     const mesh = new THREE.Mesh(bar, this.mats.neonAmber);
@@ -4450,10 +4450,10 @@ export class World {
       const m = new THREE.Mesh(post, this.mats.metalDark);
       this.group.add(m);
     }
-    const collider = {
+    const collider = solid ? {
       minX: x - half - 0.9, maxX: x + half + 0.9, minZ: z - 0.5, maxZ: z + 0.5,
       y0: -0.5, y1: 4.5, tag: 'parkour',
-    };
+    } : null;
     return [collider, mesh];
   }
 
@@ -5049,7 +5049,12 @@ export class World {
     // street the Midtown Mayhem circuit runs down stays open.
     this.towerJumpStart = { x: tx, z: FOOT - 2.5, y: 0 };
     gate(this.towerJumpStart.x, this.towerJumpStart.z, 0, 0, 9);
-    [this.jumpBarrier, this.jumpBarrierMesh] = this._parkourBarrier(tx, FOOT - 8.5, 9);
+    // The jump course is entered from the public apron. A solid bar here can
+    // pin a vehicle against the approach edge before the start prompt is
+    // reachable, making the whole tower appear frozen/unusable. Keep the
+    // visual marker, but let the player drive onto the start line and use the
+    // normal distance-based Enter/F start flow.
+    [this.jumpBarrier, this.jumpBarrierMesh] = this._parkourBarrier(tx, FOOT - 8.5, 9, { solid: false });
 
     // ── signage + flood lights ─────────────────────────────
     const sign = (text, sub, color, x, y, z, ry, w, h) => {
