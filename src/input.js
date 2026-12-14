@@ -76,6 +76,20 @@ function stickDead(v) {
   return Math.sign(v) * (m - PAD_STICK_DEAD) / (1 - PAD_STICK_DEAD);
 }
 
+// Some PlayStation drivers expose L2/R2 as analog axes instead of the standard
+// buttons 6/7. Keep the standard Gamepad mapping first, then use the common
+// raw-axis layouts only for a non-standard device.
+function triggerAxisValue(g, axes) {
+  if (g.mapping === 'standard') return 0;
+  for (const index of axes) {
+    const raw = Number(g.axes?.[index]);
+    if (!Number.isFinite(raw)) continue;
+    const value = raw <= -0.9 ? 0 : raw >= 0.9 ? 1 : Math.max(0, raw);
+    if (value > 0.05) return clamp(value, 0, 1);
+  }
+  return 0;
+}
+
 export class Input {
   constructor(canvas, controls) {
     this.controls = normalizeControls(controls);
@@ -156,7 +170,15 @@ export class Input {
     });
 
     window.addEventListener('gamepadconnected', (e) => {
-      this.padName = e.gamepad && e.gamepad.id ? e.gamepad.id : 'gamepad';
+      const g = e.gamepad;
+      if (g) this._slotCache.delete(g.index);
+      this.padName = g && g.id ? g.id : 'gamepad';
+      this.releaseAll();
+    });
+
+    window.addEventListener('gamepaddisconnected', (e) => {
+      if (e.gamepad) this._slotCache.delete(e.gamepad.index);
+      this.releaseAll();
     });
 
     const el = this.canvas;
@@ -285,6 +307,12 @@ export class Input {
     return i === 6 || i === 7 ? clamp((v - PAD_TRIGGER) / (1 - PAD_TRIGGER), 0, 1) : (b.pressed || v > 0.5 ? 1 : 0);
   }
 
+  _triggerValue(g, s, i, fallbackAxes) {
+    const standard = this._buttonValue(g, s, i);
+    if (standard > 0 || g.mapping === 'standard') return standard;
+    return triggerAxisValue(g, fallbackAxes);
+  }
+
   _readSlot(g) {
     let s = this._slotCache.get(g.index);
     if (!s || s.name !== g.id) {
@@ -325,8 +353,8 @@ export class Input {
     const axes = g.axes;
     if (Math.abs(axes[0] || 0) < PAD_STICK_DEAD && Math.abs(axes[2] || 0) < PAD_STICK_DEAD && Math.abs(axes[3] || 0) < PAD_STICK_DEAD) s.sticksBlocked = false;
     const gain = active && !s.sticksBlocked ? this.controls.sensitivity : 0;
-    s.throttle = s.values.throttle;
-    s.brake = s.values.brake;
+    s.throttle = s.values.throttle || this._triggerValue(g, s, this.controls.pad.throttle, [2, 4]);
+    s.brake = s.values.brake || this._triggerValue(g, s, this.controls.pad.brake, [3, 5]);
     s.steer = s.values.left - s.values.right || -clamp(stickDead(axes[0] || 0) * gain, -1, 1);
     s.lookX = clamp(stickDead(axes[2] || 0) * gain, -1, 1);
     s.lookY = clamp(stickDead(axes[3] || 0) * gain, -1, 1);
