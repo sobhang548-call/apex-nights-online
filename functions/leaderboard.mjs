@@ -1,6 +1,6 @@
 import { AppError } from './http.mjs';
 
-export const LEADERBOARD_BOARDS = Object.freeze(['play_time', 'best_times', 'parkour', 'race_average']);
+export const LEADERBOARD_BOARDS = Object.freeze(['play_time', 'best_times', 'parkour']);
 
 export function validateLeaderboardBoard(raw) {
   if (raw === undefined || raw === null || raw === '') return 'play_time';

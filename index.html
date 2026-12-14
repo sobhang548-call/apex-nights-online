@@ -370,10 +370,15 @@
         </div>
         <div id="leaderboardTabs" class="leaderboard-tabs" role="tablist" aria-label="Leaderboards">
           <button type="button" id="leaderboardTabPlay" class="leaderboard-tab" role="tab" data-board="play_time" aria-selected="true" aria-controls="leaderboardPanel" tabindex="0">PLAY TIME</button>
-          <button type="button" id="leaderboardTabRace" class="leaderboard-tab" role="tab" data-board="race_average" aria-selected="false" aria-controls="leaderboardPanel" tabindex="-1">RACE AVERAGE</button>
+          <button type="button" id="leaderboardTabRace" class="leaderboard-tab" role="tab" data-board="best_times" aria-selected="false" aria-controls="leaderboardPanel" tabindex="-1">RACE RECORDS</button>
+          <button type="button" id="leaderboardTabParkour" class="leaderboard-tab" role="tab" data-board="parkour" aria-selected="false" aria-controls="leaderboardPanel" tabindex="-1">TOWER PARKOUR</button>
         </div>
         <p id="leaderboardBoardNote" class="leaderboard-board-note">ACTIVE ACCOUNTS · GREATEST TOTAL PLAY TIME FIRST · TOP 20</p>
         <div id="leaderboardPanel" role="tabpanel" aria-labelledby="leaderboardTabPlay">
+          <div id="leaderboardRacePicker" class="leaderboard-race-picker hidden">
+            <label for="leaderboardRaceSelect">STREET RACE</label>
+            <select id="leaderboardRaceSelect" aria-label="Select a street race"></select>
+          </div>
           <div id="leaderboardColumns" class="leaderboard-columns" aria-hidden="true"><span>POS</span><span>DRIVER</span><span>PLAY TIME</span></div>
           <ol id="leaderboardRows" class="leaderboard-rows hidden" aria-label="Play Time leaders"></ol>
           <div id="leaderboardLoading" class="leaderboard-state" role="status" aria-live="polite">LOADING THE GRID…</div>
@@ -387,29 +392,6 @@
             <button type="button" id="leaderboardRetry" class="btn btn-tiny">TRY AGAIN</button>
           </div>
         </div>
-        <section id="leaderboardHistory" class="leaderboard-history hidden" aria-labelledby="leaderboardHistoryTitle">
-          <div class="leaderboard-history-head">
-            <div>
-              <h3 id="leaderboardHistoryTitle">RACE HISTORY</h3>
-              <p id="leaderboardHistorySummary" class="leaderboard-history-summary">PLAYER-REPORTED · COMPLETE CAREER HISTORY</p>
-            </div>
-            <button type="button" id="leaderboardHistoryClose" class="btn btn-tiny" aria-label="Close race history">CLOSE</button>
-          </div>
-          <div class="leaderboard-columns leaderboard-history-columns" aria-hidden="true"><span>EVENT</span><span>TIME</span><span>PLACE</span><span>RECORDED</span></div>
-          <ol id="leaderboardHistoryRows" class="leaderboard-history-rows hidden" aria-label="Recorded career race times"></ol>
-          <div id="leaderboardHistoryLoading" class="leaderboard-state" role="status" aria-live="polite">LOADING RACE HISTORY…</div>
-          <div id="leaderboardHistoryEmpty" class="leaderboard-state hidden" role="status">No recorded races in this published snapshot.</div>
-          <div id="leaderboardHistoryError" class="leaderboard-state hidden" role="alert">
-            <strong>RACE HISTORY IS NOT ANSWERING.</strong>
-            <span id="leaderboardHistoryErrorText">Check your connection and try again.</span>
-            <button type="button" id="leaderboardHistoryRetry" class="btn btn-tiny">TRY AGAIN</button>
-          </div>
-          <div class="leaderboard-history-nav">
-            <button type="button" id="leaderboardHistoryPrev" class="btn btn-tiny" disabled>‹ PREVIOUS</button>
-            <span id="leaderboardHistoryStatus" class="leaderboard-history-status hidden" role="status" aria-live="polite"></span>
-            <button type="button" id="leaderboardHistoryNext" class="btn btn-tiny" disabled>NEXT ›</button>
-          </div>
-        </section>
         <div class="leaderboard-foot">
           <span id="leaderboardUpdated" class="leaderboard-updated"></span>
           <span id="leaderboardSchedule" class="leaderboard-schedule"></span>

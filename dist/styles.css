@@ -530,7 +530,7 @@ kbd {
 .leaderboard-modal { width: min(720px, 94vw); padding: 24px 28px 22px; }
 .leaderboard-modal .modal-head { margin-bottom: 16px; }
 .leaderboard-modal h2 { font-size: clamp(22px, 4vw, 30px); }
-.leaderboard-tabs { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); }
+.leaderboard-tabs { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); }
 .leaderboard-tab {
   min-height: 42px; padding: 10px 14px; border: 0; border-right: 1px solid var(--line);
   background: rgba(255,255,255,.02); color: var(--muted); font: inherit; font-size: 10px;
@@ -542,11 +542,15 @@ kbd {
   outline: 2px solid var(--cyan); outline-offset: 2px;
 }
 .leaderboard-board-note { margin: 12px 1px 0; color: var(--cyan); font-size: 8px; line-height: 1.6; letter-spacing: .13em; }
+.leaderboard-race-picker { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.leaderboard-race-picker label { color: var(--muted); font-size: 8px; font-weight: 800; letter-spacing: .16em; }
+.leaderboard-race-picker select { min-width: min(100%, 360px); padding: 9px 30px 9px 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 10px; font-weight: 700; letter-spacing: .06em; }
+.leaderboard-race-picker select:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .leaderboard-columns, .leaderboard-entry {
   display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 12px;
 }
 .leaderboard-columns.race-board, .leaderboard-entry.race-board {
-  grid-template-columns: 44px minmax(0, 1fr) 92px 78px;
+  grid-template-columns: 44px minmax(0, 1fr) 110px;
 }
 .leaderboard-columns { padding: 16px 13px 8px; color: var(--muted); font-size: 8px; font-weight: 700; letter-spacing: .2em; }
 .leaderboard-columns span:last-child { text-align: right; }
@@ -608,7 +612,7 @@ kbd {
   .leaderboard-modal { padding: 20px 14px 18px; }
   .leaderboard-board-note { font-size: 7px; }
   .leaderboard-columns, .leaderboard-entry { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 7px; padding-left: 8px; padding-right: 8px; }
-  .leaderboard-columns.race-board, .leaderboard-entry.race-board { grid-template-columns: 32px minmax(0, 1fr) 76px 64px; }
+  .leaderboard-columns.race-board, .leaderboard-entry.race-board { grid-template-columns: 32px minmax(0, 1fr) 82px; }
   .leaderboard-name { font-size: 10px; letter-spacing: .04em; }
   .leaderboard-time { font-size: 11px; }
   .leaderboard-history-open { min-width: 58px; padding-left: 7px; padding-right: 7px; font-size: 8px; }

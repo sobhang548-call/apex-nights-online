@@ -428,12 +428,11 @@ test('offline fallback explains opt-in audio-only voice and its limits', async (
 
 test('offline fallback distinguishes published leaderboards from owner period summaries', async (t) => {
   const { answer } = await offlineAnswer(t,
-    'How do Play Time, Race Average, the three-race minimum, published standings, refresh periods, and owner summaries work?');
+    'How do Play Time, selectable race records, tower parkour, published standings, refresh periods, and owner summaries work?');
   for (const rule of [
     /Play Time.*(?:greatest|highest|most).*first/i,
-    /Race Average.*lower.*higher/i,
+    /RACE RECORDS.*select.*street race.*TOWER PARKOUR/i,
     /top 20/i,
-    /at least three official career races/i,
     /frozen (?:published )?snapshots?/i,
     /public refresh.*published snapshot.*(?:does not|not).*recompute/i,
     /owner.*one-time refresh/i,

@@ -34,7 +34,7 @@ import { SplitGarage } from './ui/splitGarage.js';
 import { SplitVote } from './ui/splitVote.js';
 import { OnlineLobby } from './online-lobby.js';
 import { crossedTowerEntry, getTowerEntryPose, shouldRearmTowerEntry, shouldReopenTowerEntry } from './world/apex-tower.js';
-import { gate, onSessionEnd, onTuningChange, portalTuning, reportRace } from './auth-open.js';
+import { gate, onSessionEnd, onTuningChange, portalTuning, reportParkour, reportRace } from './auth-open.js';
 import { AdaptivePerformance, effectiveRenderScale, effectiveTrafficCount, shadowInterval } from './adaptive-quality.js';
 import { msaaSamples } from './adaptive-quality.js';
 import { LeaderboardDialog } from './leaderboard-ui.js';
@@ -521,6 +521,7 @@ async function boot() {
     await progress.flush();
   });
   game.portalRace = (ms, raceId, position) => reportRace(ms, raceId, position);
+  game.portalParkour = (seconds, course) => reportParkour(seconds, course);
   // Every prize purse reads this live object, and the heartbeat refreshes the
   // multiplier while the driver is out on the city, so a reward change made on the
   // dashboard is in the next payout rather than the next page load.

@@ -115,3 +115,11 @@ export function reportRace(runMs, raceId, position) {
     position: Number.isSafeInteger(position) ? Math.max(0, Math.min(64, position)) : 0,
   });
 }
+
+export function reportParkour(runMs, course) {
+  if (!player || !Number.isFinite(runMs) || !['stunt', 'jump'].includes(course)) return;
+  void request('/api/parkour', {
+    runMs: Math.max(1000, Math.min(3600000, Math.round(runMs * 1000))),
+    course,
+  });
+}

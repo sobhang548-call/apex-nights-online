@@ -84,19 +84,20 @@ test('leaderboard motion is disabled when reduced motion is requested', async ()
   assert.match(reduced, /transition: none/);
 });
 
-test('leaderboard markup exposes exactly two boards and player-reported paginated race history', async () => {
+test('leaderboard markup exposes the three current boards and race selector', async () => {
   const html = await read('index.html');
   const lobby = html.match(/<div id="leaderboardScreen"[\s\S]*?<!-- ============ Settings/)?.[0] || '';
   assert.match(lobby, /id="leaderboardTabPlay"[^>]*data-board="play_time"/);
-  assert.match(lobby, /id="leaderboardTabRace"[^>]*data-board="race_average"/);
+  assert.match(lobby, /id="leaderboardTabRace"[^>]*data-board="best_times"/);
+  assert.match(lobby, /id="leaderboardTabParkour"[^>]*data-board="parkour"/);
   assert.match(lobby, /PLAY TIME/);
-  assert.match(lobby, /RACE AVERAGE/);
-  assert.match(lobby, /PLAYER-REPORTED/);
-  assert.match(lobby, /id="leaderboardHistoryRows"/);
-  assert.match(lobby, /id="leaderboardHistoryPrev"/);
-  assert.match(lobby, /id="leaderboardHistoryNext"/);
+  assert.match(lobby, /RACE RECORDS/);
+  assert.match(lobby, /TOWER PARKOUR/);
+  assert.match(lobby, /id="leaderboardRaceSelect"/);
+  assert.doesNotMatch(lobby, /RACE AVERAGE/);
+  assert.doesNotMatch(lobby, /id="leaderboardHistoryRows"/);
   assert.doesNotMatch(lobby, /DOCKSIDE LEADERBOARD|SERVER TIMED|SERVER VERIFIED|verified Dockside/i);
-  assert.equal((lobby.match(/role="tab"/g) || []).length, 2);
+  assert.equal((lobby.match(/role="tab"/g) || []).length, 3);
   assert.equal((html.match(/id="btn(?:Gate|Menu)Leaderboard"/g) || []).length, 2);
   assert.match(html, /id="btnGateLeaderboard"[\s\S]*?ONLINE<\/span>LEADERBOARDS/);
   assert.match(html, /id="btnMenuLeaderboard"[\s\S]*?ONLINE<\/span>LEADERBOARDS/);

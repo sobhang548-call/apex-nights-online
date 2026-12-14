@@ -53,36 +53,43 @@ function requireUser(req, res) { const user = identity(req); if (!user) { json(r
 function requireAdmin(req, res) { const user = requireUser(req, res); if (!user) return null; if (user.admin !== true) { json(res, 403, { error:'admin_required' }); return null; } return user; }
 const publishedAt = () => new Date().toISOString();
 const savePayload = (user) => saves.get(user.id)?.payload && typeof saves.get(user.id).payload === 'object' ? saves.get(user.id).payload : {};
-function raceEntries() {
+function raceRecords(raceId) {
   const rows = [];
   for (const account of accounts.values()) {
     const payload = savePayload(account);
-    const best = payload.best && typeof payload.best === 'object' ? payload.best : {};
-    const times = Object.entries(best).filter(([, value]) => Number.isFinite(value) && value > 0)
-      .map(([raceId, value]) => ({ raceId, runMs: Math.round(value * 1000) }))
-      .filter((row) => row.runMs >= 1000 && row.runMs <= 3600000);
-    if (times.length < 3) continue;
-    const averageMs = Math.round(times.reduce((sum, row) => sum + row.runMs, 0) / times.length);
-    rows.push({ username: account.username, averageMs, raceCount: times.length, times });
+    const value = Number(payload.best?.[raceId]);
+    if (Number.isFinite(value) && value >= 1 && value <= 3600) rows.push({ username:account.username, bestMs:Math.round(value * 1000) });
   }
-  return rows.sort((a, b) => a.averageMs - b.averageMs || a.username.localeCompare(b.username));
+  return rows.sort((a, b) => a.bestMs - b.bestMs || a.username.localeCompare(b.username));
 }
-function publicBoard(board) {
-  if (board === 'race_average') {
-    return { ok:true, data:{ board, publishedAt:publishedAt(), nextRefreshAt:null,
-      entries:raceEntries().slice(0, 20).map((row, index) => ({ rank:index + 1, username:row.username, averageMs:row.averageMs, raceCount:row.raceCount })) } };
+function parkourRecords(course) {
+  const key = course === 'jump' ? 'jumpBest' : 'parkourBest';
+  const rows = [];
+  for (const account of accounts.values()) {
+    const value = Number(savePayload(account)[key]);
+    if (Number.isFinite(value) && value >= 1 && value <= 3600) rows.push({ username:account.username, bestMs:Math.round(value * 1000) });
+  }
+  return rows.sort((a, b) => a.bestMs - b.bestMs || a.username.localeCompare(b.username));
+}
+function publicBoard(board, raceId = 'dockside') {
+  if (board === 'best_times') {
+    const entries = raceRecords(raceId).slice(0, 20).map((row, index) => ({ rank:index + 1, raceId, ...row }));
+    return { ok:true, data:{ board, raceId, publishedAt:publishedAt(), nextRefreshAt:null, entries } };
+  }
+  if (board === 'parkour') {
+    const entries = ['stunt', 'jump'].flatMap((course) => parkourRecords(course).slice(0, 20).map((row, index) => ({ rank:index + 1, course, ...row })))
+      .sort((a, b) => a.bestMs - b.bestMs || a.username.localeCompare(b.username)).map((row, index) => ({ ...row, rank:index + 1 }));
+    return { ok:true, data:{ board, publishedAt:publishedAt(), nextRefreshAt:null, entries:entries.slice(0, 20) } };
   }
   const entries = [...accounts.values()].map((account) => {
-    const payload = savePayload(account);
-    const playMs = Number(payload.playMs ?? payload.playTimeMs ?? 0);
+    const payload = savePayload(account); const playMs = Number(payload.playMs ?? payload.playTimeMs ?? 0);
     return { username:account.username, playMs:Number.isFinite(playMs) && playMs > 0 ? Math.round(playMs) : 0 };
   }).filter((row) => row.playMs > 0).sort((a, b) => b.playMs - a.playMs || a.username.localeCompare(b.username));
-  return { ok:true, data:{ board:'play_time', publishedAt:publishedAt(), nextRefreshAt:null,
-    entries:entries.slice(0, 20).map((row, index) => ({ rank:index + 1, ...row })) } };
+  return { ok:true, data:{ board:'play_time', publishedAt:publishedAt(), nextRefreshAt:null, entries:entries.slice(0, 20).map((row, index) => ({ rank:index + 1, ...row })) } };
 }
 function helperReply(text) {
   const q = String(text).toLowerCase();
-  if (/leaderboard/.test(q)) return 'Open LEADERBOARDS from the sign-in screen, then choose PLAY TIME or RACE AVERAGE. Race Average needs at least three completed career races and shows the published race history.';
+  if (/leaderboard/.test(q)) return 'Open LEADERBOARDS from the sign-in screen. Choose RACE RECORDS and select a street race to see the fastest records, or choose TOWER PARKOUR to see the two tower courses.';
   if (/controller|gamepad|playstation|ps4|ps5|dualsense|dualshock/.test(q)) return 'Connect the PlayStation controller before loading the game, press one button to wake it, then open SETTINGS → CONTROLLER. R2 accelerates, L2 brakes/reverses, the left stick steers, Cross handbrakes, Square uses nitro, L1/R1 shift, Triangle interacts, and Circle changes camera.';
   if (/save|progress|career/.test(q)) return 'Career progress is saved locally and synchronized to your account. The Railway database now stores cloud saves on the persistent /data volume; do not press RESET PROGRESS unless you intend to erase the career.';
   if (/lag|smooth|performance|graphics|slow/.test(q)) return 'For smoother driving, use PERFORMANCE or MEDIUM quality, lower traffic density, and keep the browser hardware acceleration enabled. The game adapts render scale, traffic, shadows, and bloom when frame time rises.';
@@ -121,9 +128,10 @@ async function api(req, res, pathname) {
   if (pathname === '/api/logout') { const token = cookie(req, 'apex_session'); if (token) { sessions.delete(sessionKey(token)); deleteSession(token); } res.setHeader('set-cookie','apex_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'); return json(res, 200, { ok:true }); }
   if (pathname === '/api/helper' && req.method === 'GET') return json(res, 200, helperMessages([{ role:'assistant', text:'APEX NIGHTS HELP is ready. Ask about accounts, cloud saves, settings, controls, performance, tower jumps, or leaderboards.' }]));
   if (pathname === '/api/helper/message' && req.method === 'POST') { const body = await parseBody(req); const text = String(body.text || '').trim().slice(0, 4000); const requestId = String(body.requestId || ''); if (!text || !requestId) return json(res, 400, { error:'invalid_input' }); return json(res, 200, { ok:true, state:'completed', complete:true, requestId, messages:[{ role:'user', text }, { role:'assistant', text:helperReply(text) }] }); }
-  if ((pathname === '/api/leaderboard' || pathname === '/api/leaderboard/races') && req.method === 'GET') { if (pathname === '/api/leaderboard') { const board = new URL(req.url, `http://${req.headers.host || 'localhost'}`).searchParams.get('board') || 'play_time'; return json(res, 200, publicBoard(board)); } const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`).searchParams; const username = url.get('username') || ''; const offset = Math.max(0, Number(url.get('offset') || 0)); const limit = Math.min(20, Math.max(1, Number(url.get('limit') || 20))); const row = raceEntries().find((entry) => entry.username === username); const races = row ? row.times.slice(offset, offset + limit).map((item) => ({ raceId:item.raceId, runMs:item.runMs, finishPos:0, recordedAt:publishedAt() })) : []; return json(res, 200, { ok:true, data:{ username, averageMs:row?.averageMs || 1000, raceCount:row?.raceCount || 3, total:row?.raceCount || 3, offset, limit, publishedAt:publishedAt(), races } }); }
+  if ((pathname === '/api/leaderboard' || pathname === '/api/leaderboard/races') && req.method === 'GET') { if (pathname === '/api/leaderboard') { const params = new URL(req.url, `http://${req.headers.host || 'localhost'}`).searchParams; const board = params.get('board') || 'play_time'; const raceId = raceMeta[params.get('raceId')] ? params.get('raceId') : 'dockside'; return json(res, 200, publicBoard(board, raceId)); } const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`).searchParams; const username = url.get('username') || ''; const offset = Math.max(0, Number(url.get('offset') || 0)); const limit = Math.min(20, Math.max(1, Number(url.get('limit') || 20))); return json(res, 200, { ok:false, message:'Race history was replaced by per-race records.' }); }
   const user = requireUser(req, res); if (!user) return;
-  if (pathname === '/api/race' && req.method === 'POST') { const body = await parseBody(req); const runMs = Math.max(1000, Math.min(3600000, Number(body.runMs) || 0)); const raceId = String(body.raceId || '').slice(0, 40); if (!runMs || !raceId) return json(res, 400, { error:'invalid_race' }); const current = saves.get(user.id) || { revision:0, payload:{} }; const payload = { ...(current.payload || {}), best:{ ...((current.payload || {}).best || {}) } }; const seconds = runMs / 1000; if (!Number.isFinite(payload.best[raceId]) || seconds < payload.best[raceId]) payload.best[raceId] = seconds; payload.races = Math.max(0, Number(payload.races) || 0) + 1; if (Number(body.position) === 1) payload.wins = Math.max(0, Number(payload.wins) || 0) + 1; const save = { revision:current.revision + 1, updatedAt:now(), payload }; saves.set(user.id, save); saveCareer(user.id, save); return json(res, 200, { ok:true, save }); }
+  if (pathname === '/api/parkour' && req.method === 'POST') { const body = await parseBody(req); const runMs = Math.max(1000, Math.min(3600000, Number(body.runMs) || 0)); const course = ['stunt', 'jump'].includes(body.course) ? body.course : ''; if (!runMs || !course) return json(res, 400, { error:'invalid_parkour' }); const current = saves.get(user.id) || { revision:0, payload:{} }; const payload = { ...(current.payload || {}) }; const key = course === 'jump' ? 'jumpBest' : 'parkourBest'; const seconds = runMs / 1000; if (!Number.isFinite(payload[key]) || seconds < payload[key]) payload[key] = seconds; const save = { revision:current.revision + 1, updatedAt:now(), payload }; saves.set(user.id, save); saveCareer(user.id, save); return json(res, 200, { ok:true, save }); }
+  if (pathname === '/api/race' && req.method === 'POST') { const body = await parseBody(req); const runMs = Math.max(1000, Math.min(3600000, Number(body.runMs) || 0)); const raceId = String(body.raceId || '').slice(0, 40); if (!runMs || !raceMeta[raceId]) return json(res, 400, { error:'invalid_race' }); const current = saves.get(user.id) || { revision:0, payload:{} }; const payload = { ...(current.payload || {}), best:{ ...((current.payload || {}).best || {}) } }; const seconds = runMs / 1000; if (!Number.isFinite(payload.best[raceId]) || seconds < payload.best[raceId]) payload.best[raceId] = seconds; payload.races = Math.max(0, Number(payload.races) || 0) + 1; if (Number(body.position) === 1) payload.wins = Math.max(0, Number(payload.wins) || 0) + 1; const save = { revision:current.revision + 1, updatedAt:now(), payload }; saves.set(user.id, save); saveCareer(user.id, save); return json(res, 200, { ok:true, save }); }
   if (pathname === '/api/save') { if (req.method === 'GET') return json(res, 200, { save:saves.get(user.id) || null }); const body = await parseBody(req); const current = saves.get(user.id) || null; if (body.revision !== null && body.revision !== undefined && body.revision !== current?.revision) return json(res, 409, { error:'save_conflict', save:current }); const save = { revision:(current?.revision || 0) + 1, updatedAt:now(), payload:body.save }; saves.set(user.id, save); saveCareer(user.id, save); return json(res, 200, { save }); }
   if (pathname === '/api/rooms' && req.method === 'POST') return json(res, 201, { code:createRoom(user).code });
   const roomMatch = pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})$/); if (roomMatch && req.method === 'GET') { const room = roomFor(roomMatch[1]); return room ? json(res,200,roomResponse(room)) : json(res,404,{error:'room_not_found'}); }

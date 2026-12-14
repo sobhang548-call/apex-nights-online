@@ -1730,6 +1730,7 @@ export class Game {
       const prev = this.save[c.bestKey] || 0;
       const record = !prev || time < prev;
       if (record) this.save[c.bestKey] = Math.round(time * 100) / 100;
+      if (this.portalParkour) this.portalParkour(time, c.id);
       this.addMoney(this.scaledReward(c.reward), `${c.name} · ${time.toFixed(2)} s`);
       this.toast(c.finish, `${time.toFixed(2)} S`, record ? 'NEW COURSE RECORD' : `BEST ${prev.toFixed(2)} S`, 'unlock');
       this._clearParkour(slot);
