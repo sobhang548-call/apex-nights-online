@@ -131,10 +131,11 @@ test('traffic count follows the same bounded adaptive profile', () => {
   assert.equal(effectiveTrafficCount(0, { trafficScale: 0.3 }), 0);
 });
 
-test('lean GPUs use a cheaper daylight shadow cadence before adaptive relief', () => {
+test('moving daylight shadows use a stable 30 Hz cadence before adaptive relief', () => {
   const base = { moving: true, night: 0, aloft: false, lean: true, split: false };
   assert.equal(shadowInterval(base), 1 / 30);
-  assert.equal(shadowInterval({ ...base, lean: false }), 1 / 60);
+  assert.equal(shadowInterval({ ...base, lean: false }), 1 / 30);
+  assert.equal(shadowInterval({ ...base, split: true }), 1 / 30);
   assert.equal(shadowInterval({ ...base, relief: 2 }), 1 / 10);
   assert.equal(shadowInterval({ ...base, night: 1 }), 0.25);
 });

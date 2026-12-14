@@ -105,8 +105,11 @@ export function msaaSamples(quality, { lean = false } = {}) {
 }
 
 export function shadowInterval({ moving, night, aloft, lean, split, relief = 0 }) {
+  // A moving daylight shadow map is a full depth render of the city. Thirty
+  // updates per second remains visually continuous while avoiding a depth
+  // pass on every driving frame, which was the largest recurring GPU hitch.
   const base = moving && night < 0.7 && !aloft
-    ? (split || !lean ? 1 / 60 : 1 / 30)
+    ? 1 / 30
     : aloft ? (lean ? 1 / 12 : 1 / 15) : 0.25;
   return base * (1 + relief);
 }

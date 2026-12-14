@@ -2061,7 +2061,14 @@ export class RaceManager {
       this.onlineSession._updateStandings();
       return;
     }
-    this.playerScore = this._progress(this.lap, this.nextIdx, this.player.pos);
+    // _updatePlayerProgress resets the gate and advances the lap before calling
+    // _finish. Once that happens the normal progress tuple is intentionally past
+    // the final lap, so it cannot be used to rank the player. Score a completed
+    // player the same way completed rivals are scored; otherwise a winner reads
+    // as last place and the career unlock branch never runs.
+    this.playerScore = this.phase === 'finished'
+      ? 1e6 - this.time
+      : this._progress(this.lap, this.nextIdx, this.player.pos);
     let pos = 1;
     for (const r of this.rivals) {
       if (r.finished) {
