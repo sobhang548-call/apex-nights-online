@@ -34,7 +34,7 @@ import { SplitGarage } from './ui/splitGarage.js';
 import { SplitVote } from './ui/splitVote.js';
 import { OnlineLobby } from './online-lobby.js';
 import { crossedTowerEntry, getTowerEntryPose, shouldRearmTowerEntry, shouldReopenTowerEntry } from './world/apex-tower.js';
-import { gate, onSessionEnd, onTuningChange, portalTuning, reportParkour, reportRace } from './auth-open.js?v=mainauth1';
+import { gate, onSessionEnd, onTuningChange, portalTuning, reportParkour, reportRace } from './auth-open.js?v=mainauth2';
 import { AdaptivePerformance, effectiveRenderScale, effectiveTrafficCount, shadowInterval } from './adaptive-quality.js';
 import { msaaSamples } from './adaptive-quality.js';
 import { LeaderboardDialog } from './leaderboard-ui.js';

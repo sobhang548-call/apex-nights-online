@@ -78,21 +78,17 @@ export async function gate() {
   const captcha = $('gateHcaptcha');
   if (!captcha?.dataset.sitekey || captcha.dataset.sitekey === '__HCAPTCHA_SITE_KEY__') captcha?.classList.add('hidden');
   setMode('signin');
-  const status = await request('/api/status');
-  if (status.ok) {
-    applyTuning(status.data.tuning);
-    if (count) count.textContent = Number.isSafeInteger(status.data.playersTotal)
-      ? `${status.data.playersTotal.toLocaleString('en-US')} drivers registered`
-      : 'Create an account to keep your career.';
-    if ($('tabJoin')) $('tabJoin').hidden = status.data.access?.signupsOpen === false;
-    if ($('tabOwner')) $('tabOwner').hidden = status.data.ownerClaimed !== false;
-  }
+  // Start the status read in parallel, but do not await it before the form
+  // listener exists. A slow status request otherwise leaves the form to its
+  // native GET action, putting credentials in the URL and making the button
+  // appear stuck while the page navigates.
+  const statusPromise = request('/api/status');
 
   for (const tab of [$('tabSignIn'), $('tabJoin'), $('tabOwner')]) {
     tab?.addEventListener('click', () => { setMode(tab.dataset.mode); setMessage(''); });
   }
 
-  return new Promise((resolve) => {
+  const authPromise = new Promise((resolve) => {
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const username = user.value.trim();
@@ -122,6 +118,16 @@ export async function gate() {
       resolve(player);
     }, { once: false });
   });
+  const status = await statusPromise;
+  if (status.ok) {
+    applyTuning(status.data.tuning);
+    if (count) count.textContent = Number.isSafeInteger(status.data.playersTotal)
+      ? `${status.data.playersTotal.toLocaleString('en-US')} drivers registered`
+      : 'Create an account to keep your career.';
+    if ($('tabJoin')) $('tabJoin').hidden = status.data.access?.signupsOpen === false;
+    if ($('tabOwner')) $('tabOwner').hidden = status.data.ownerClaimed !== false;
+  }
+  return authPromise;
 }
 
 export function onSessionEnd() {}
