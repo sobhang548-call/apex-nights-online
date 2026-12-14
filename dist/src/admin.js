@@ -1809,7 +1809,12 @@ ownerForm.addEventListener('submit', async (event) => {
   }
   busy = true;
   setBusy(true);
-  const out = await authenticate(username, password);
+  let out;
+  try {
+    out = await authenticate(username, password);
+  } catch {
+    out = { ok: false, code: 'network', message: MESSAGES.network };
+  }
   busy = false;
   setBusy(false);
   if (out.ok) {
@@ -1817,7 +1822,10 @@ ownerForm.addEventListener('submit', async (event) => {
     showDashboard(out.user);
     return;
   }
-  showSignIn(out.message);
+  // Keep the failure visible even if an older gateway response omits its
+  // friendly message. The owner should never be left with a button that only
+  // appears to do nothing after the request has completed.
+  showSignIn(out.message || MESSAGES[out.code] || MESSAGES.server);
 });
 
 // The hosted page carries a platform badge pinned to the bottom-right corner above

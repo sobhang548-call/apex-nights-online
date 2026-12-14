@@ -12,4 +12,10 @@ test('owner dashboard includes the controls required before the login gate is sh
   for (const id of ids) {
     assert.match(html, new RegExp(`id="${id}"`), `admin.html is missing ${id}`);
   }
+
+  const script = readFileSync('src/admin.js', 'utf8');
+  assert.match(script, /showSignIn\(out\.message \|\| MESSAGES\[out\.code\] \|\| MESSAGES\.server\)/,
+    'login failures must render a fallback message');
+  assert.match(script, /catch \{\s*out = \{ ok: false, code: 'network'/,
+    'unexpected login errors must be rendered instead of leaving the form stuck');
 });
