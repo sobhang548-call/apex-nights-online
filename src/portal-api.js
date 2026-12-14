@@ -64,14 +64,6 @@ export function messageFor(code) {
   return MESSAGES[code] || MESSAGES.server;
 }
 
-// One request, one shape check, never a thrown error for a service failure —
-// callers get { ok, data } or { ok, code, message } and decide what to show. The
-// code is what separates a dead account from a bad minute: only the caller knows
-// whether a failure should end a session or just be reported.
-// The method comes from the body: a call that changes something must pass at least
-// {} or it arrives as a GET, and every write route on the portal answers POST only.
-// `keepalive` is for the one report made while the page is going away: a plain fetch
-// is cancelled by the unload, so the tail of a session would never be recorded.
 export async function request(path, body, options) {
   const init = { method: body ? 'POST' : 'GET', credentials: 'same-origin' };
   if (options && options.keepalive) init.keepalive = true;
@@ -89,24 +81,21 @@ export async function request(path, body, options) {
   try {
     data = await response.json();
   } catch {
-    // A page instead of JSON means the address behind the call is not the Worker:
-    // the service is down, or this copy of the site has no service at all.
     const code = HOSTED ? 'service_unavailable' : 'dead_copy';
     return { ok: false, code, message: MESSAGES[code] };
   }
   if (!response.ok) {
-    // The platform gateway answers with { code, message } rather than the Worker's
-    // { error }, so reading only `error` turned a backend outage into
-    // "an unexpected result" and hid the real cause.
     const raw = (data && typeof data.error === 'string' && data.error)
       || (data && typeof data.code === 'string' && data.code) || '';
     const code = raw.startsWith('sites_gateway_') ? 'service_unavailable' : (raw || 'server');
-    // The parsed body travels along because one code is a question rather than a
-    // refusal: `existing_account` carries the names the browser already holds.
     return { ok: false, code, message: messageFor(code), data };
   }
   if (!data || typeof data !== 'object') return { ok: false, code: 'server', message: MESSAGES.server };
-  return { ok: true, data };
+  // Railway endpoints wrap their payload as { ok: true, data: payload }, while
+  // direct endpoints such as /api/helper return their payload at the top level.
+  // Normalize only the nested success envelope so both API generations keep working.
+  const payload = data.ok === true && data.data && typeof data.data === 'object' ? data.data : data;
+  return { ok: true, data: payload };
 }
 
 export function isUser(value) {
