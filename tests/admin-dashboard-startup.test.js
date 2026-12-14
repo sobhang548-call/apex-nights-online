@@ -20,4 +20,8 @@ test('owner dashboard includes the controls required before the login gate is sh
     'unexpected login errors must be rendered instead of leaving the form stuck');
   assert.match(script, /if \(statusAttempt === authAttempt && !owner && !busy\)/,
     'late startup status must not overwrite a submitted login result');
+  assert.match(script, /if \(out\?\.ok\)/,
+    'malformed login responses must not throw before showing an error');
+  assert.match(script, /finally \{\s*busy = false;\s*setBusy\(false\);/,
+    'login button state must reset for every response path');
 });
