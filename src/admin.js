@@ -1843,7 +1843,7 @@ ownerForm.addEventListener('submit', async (event) => {
   // Keep the failure visible even if an older gateway response omits its
   // friendly message. The owner should never be left with a button that only
   // appears to do nothing after the request has completed.
-  showSignIn(out?.message || MESSAGES[out?.code] || MESSAGES.server);
+  showSignIn(out.message || MESSAGES[out.code] || MESSAGES.server);
 });
 
 // The hosted page carries a platform badge pinned to the bottom-right corner above
@@ -2033,6 +2033,6 @@ const statusAttempt = authAttempt;
 const status = await request('/api/status');
 // The status request can finish after the owner has already submitted. Never let
 // that late startup response erase a login error or hide a newly opened dashboard.
-if (statusAttempt === authAttempt && !owner && !busy && !status.ok) {
-  showSignIn(status.message);
+if (statusAttempt === authAttempt && !owner && !busy) {
+  if (!status.ok) showSignIn(status.message || MESSAGES[status.code] || MESSAGES.server);
 }

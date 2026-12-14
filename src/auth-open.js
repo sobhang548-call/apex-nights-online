@@ -2,8 +2,12 @@ import { isUser, MESSAGES, request } from './portal-api.js';
 import { toggleHelper } from './helper.js';
 
 export const portalTuning = { rewardMultiplier: 1, trafficScale: 1, weather: null };
-let player = null;
+export let player = null;
 let mode = 'signin';
+let heartbeatTimer = null;
+let heartbeatLastAt = 0;
+const HEARTBEAT_MS = 30_000;
+const MAX_HEARTBEAT_MS = 120_000;
 
 const $ = (id) => document.getElementById(id);
 const captchaToken = () => {
@@ -42,6 +46,33 @@ function setMode(next) {
   if (label) label.textContent = mode === 'signin' ? 'SIGN IN' : mode === 'join' ? 'CREATE ACCOUNT' : 'CLAIM OWNER SEAT';
 }
 
+function heartbeatPayload(event = 'heartbeat') {
+  const now = Date.now();
+  const playMs = heartbeatLastAt > 0 && document.visibilityState !== 'hidden'
+    ? Math.min(MAX_HEARTBEAT_MS, Math.max(0, now - heartbeatLastAt)) : 0;
+  heartbeatLastAt = now;
+  return { event, playMs, device: navigator.userAgent.slice(0, 120) };
+}
+
+function sendHeartbeat(event = 'heartbeat', options) {
+  if (!player) return;
+  void request('/api/ping', heartbeatPayload(event), options);
+}
+
+function startHeartbeat() {
+  if (heartbeatTimer !== null) clearInterval(heartbeatTimer);
+  heartbeatLastAt = Date.now();
+  sendHeartbeat('enter');
+  heartbeatTimer = setInterval(() => {
+    if (document.visibilityState !== 'hidden') sendHeartbeat();
+    else heartbeatLastAt = Date.now();
+  }, HEARTBEAT_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') heartbeatLastAt = Date.now();
+  }, { passive: true });
+  globalThis.addEventListener?.('pagehide', () => sendHeartbeat('leave', { keepalive: true }), { once: true });
+}
+
 async function authenticate(input) {
   const path = input.mode === 'join' ? '/api/register'
     : input.mode === 'owner' ? '/api/claim-owner' : '/api/login';
@@ -78,10 +109,6 @@ export async function gate() {
   const captcha = $('gateHcaptcha');
   if (!captcha?.dataset.sitekey || captcha.dataset.sitekey === '__HCAPTCHA_SITE_KEY__') captcha?.classList.add('hidden');
   setMode('signin');
-  // Start the status read in parallel, but do not await it before the form
-  // listener exists. A slow status request otherwise leaves the form to its
-  // native GET action, putting credentials in the URL and making the button
-  // appear stuck while the page navigates.
   const statusPromise = request('/api/status');
 
   for (const tab of [$('tabSignIn'), $('tabJoin'), $('tabOwner')]) {
@@ -112,6 +139,7 @@ export async function gate() {
       }
       if (!out?.ok) return setMessage(out?.message || MESSAGES[out?.code] || MESSAGES.server, 'bad');
       player = out.user;
+      startHeartbeat();
       gate.classList.add('hidden');
       $('loading')?.classList.remove('hidden');
       setMessage('Welcome to the grid.', 'good');
