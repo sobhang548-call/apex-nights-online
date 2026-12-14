@@ -95,6 +95,7 @@ let hoveredIndex = -1;
 let owner = null;
 let timer = null;
 let busy = false;
+let authAttempt = 0;
 let detailFor = null;
 let detailPlayer = null;
 // The last roster payload. An action reads the row from here and writes its result
@@ -1800,6 +1801,7 @@ async function authenticate(username, password) {
 ownerForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (busy) return;
+  authAttempt += 1;
   const username = $('ownerUser').value.trim();
   const password = $('ownerPass').value;
   if (!username || !password) {
@@ -2011,5 +2013,10 @@ document.addEventListener('visibilitychange', () => {
 
 // Every visit to this page starts at the password box. Nothing is inferred from a
 // cookie left behind by an earlier session.
+const statusAttempt = authAttempt;
 const status = await request('/api/status');
-showSignIn(status.ok ? '' : status.message);
+// The status request can finish after the owner has already submitted. Never let
+// that late startup response erase a login error or hide a newly opened dashboard.
+if (statusAttempt === authAttempt && !owner && !busy) {
+  showSignIn(status.ok ? '' : status.message);
+}

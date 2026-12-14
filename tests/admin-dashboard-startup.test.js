@@ -18,4 +18,6 @@ test('owner dashboard includes the controls required before the login gate is sh
     'login failures must render a fallback message');
   assert.match(script, /catch \{\s*out = \{ ok: false, code: 'network'/,
     'unexpected login errors must be rendered instead of leaving the form stuck');
+  assert.match(script, /if \(statusAttempt === authAttempt && !owner && !busy\)/,
+    'late startup status must not overwrite a submitted login result');
 });
