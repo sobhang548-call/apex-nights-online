@@ -1787,8 +1787,9 @@ function setBusy(state) {
 
 async function authenticate(username, password) {
   const out = await request('/api/login', { username, password });
-  if (!out.ok) return out;
-  const user = out.data.user;
+  if (!out?.ok) return out || { ok: false, code: 'server', message: MESSAGES.server };
+  // Accept both the normalized portal shape and the direct Railway login shape.
+  const user = out.data?.user || out.user;
   if (!isUser(user)) return { ok: false, message: MESSAGES.server };
   // A valid password for a non-owner account is still not a key to this room.
   // The empty object makes this a POST; the portal revokes a session on POST only.
