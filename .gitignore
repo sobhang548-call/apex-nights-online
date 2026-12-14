@@ -41,3 +41,7 @@ Thumbs.db
 
 # Workspace-only legacy deployment descriptor.
 .APEX NIGHTS.qoder.site
+
+# Local Railway persistence runtime files.
+data/*.sqlite
+data/*.sqlite-*
