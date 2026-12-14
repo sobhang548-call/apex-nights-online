@@ -107,4 +107,11 @@ export async function gate() {
 export function onSessionEnd() {}
 export function onTuningChange() {}
 export function currentPlayer() { return player; }
-export function reportRace() {}
+export function reportRace(runMs, raceId, position) {
+  if (!player || !Number.isSafeInteger(runMs) || typeof raceId !== 'string') return;
+  void request('/api/race', {
+    runMs: Math.max(1000, Math.min(3600000, runMs)),
+    raceId: raceId.slice(0, 40),
+    position: Number.isSafeInteger(position) ? Math.max(0, Math.min(64, position)) : 0,
+  });
+}

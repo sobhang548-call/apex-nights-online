@@ -1,7 +1,10 @@
 import { RACE_BY_ID } from './data.js';
 
 const USER_NAME = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,23}$/;
-const BOARDS = Object.freeze(['play_time', 'best_times', 'parkour']);
+// The public product has two published snapshots. Race Average is the lower-is-
+// better board backed by the player-reported race history endpoint; the old
+// tabs were never wired to the Railway snapshot service.
+const BOARDS = Object.freeze(['play_time', 'race_average']);
 const VALID_BOARDS = Object.freeze([...BOARDS, 'race_average']);
 const HISTORY_LIMIT = 20;
 const GENERIC_ERROR = 'The leaderboard returned an unexpected result. Try again.';
@@ -103,7 +106,8 @@ export class LeaderboardDialog {
     this.rows = document.getElementById('leaderboardRows');
     this.columns = document.getElementById('leaderboardColumns');
     this.panel = document.getElementById('leaderboardPanel');
-    this.tabs = BOARDS.map((board) => document.getElementById(board === 'play_time' ? 'leaderboardTabPlay' : board === 'best_times' ? 'leaderboardTabRace' : 'leaderboardTabParkour'));
+    this.tabs = BOARDS.map((board) => document.getElementById(
+      board === 'play_time' ? 'leaderboardTabPlay' : 'leaderboardTabRace'));
     this.boardNote = document.getElementById('leaderboardBoardNote');
     this.loading = document.getElementById('leaderboardLoading');
     this.empty = document.getElementById('leaderboardEmpty');
@@ -229,15 +233,14 @@ export class LeaderboardDialog {
     if (!this.boardNote) return;
     this.boardNote.textContent = this.board === 'play_time'
       ? 'ACTIVE ACCOUNTS · GREATEST TOTAL PLAY TIME FIRST · TOP 20'
-      : this.board === 'best_times' ? 'FASTEST DRIVER IN EVERY PUBLISHED RACE · LOWER IS BETTER'
-        : 'APEX TOWER AND SKYLINE TOWER JUMP · FASTEST COMPLETION TIMES';
+      : 'RACE AVERAGE · LOWER IS BETTER · PLAYER-REPORTED · TOP 20';
     this._renderColumns();
   }
 
   _renderColumns() {
     if (!this.columns) return;
     const labels = this.board === 'play_time' ? ['POS', 'DRIVER', 'PLAY TIME']
-      : this.board === 'best_times' ? ['RACE', 'DRIVER', 'BEST TIME'] : ['COURSE', 'DRIVER', 'BEST TIME'];
+      : ['POS', 'DRIVER', 'AVERAGE · RUNS'];
     this.columns.className = `leaderboard-columns${this.board !== 'play_time' ? ' race-board' : ''}`;
     this.columns.setAttribute('aria-hidden', 'true');
     this.columns.replaceChildren(...labels.map((label) => {
@@ -282,7 +285,7 @@ export class LeaderboardDialog {
     this.nextRefreshAt = snapshot.nextRefreshAt;
     this.rows.className = `leaderboard-rows${this.board !== 'play_time' ? ' race-board' : ''}`;
     this.rows.dataset.board = this.board;
-    this.rows.ariaLabel = this.board === 'play_time' ? 'Play Time leaders' : `${this.board} leaders`;
+    this.rows.ariaLabel = this.board === 'play_time' ? 'Play Time leaders' : 'Race Average leaders';
     this.rows.replaceChildren(...this.entries.map((entry) => this._row(entry)));
     this.status.textContent = this.board === 'play_time'
       ? `${this.entries.length} ACTIVE ${this.entries.length === 1 ? 'DRIVER' : 'DRIVERS'}`

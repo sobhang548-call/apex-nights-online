@@ -225,10 +225,14 @@ async function boot() {
   // thirty-one texels per metre, the sixteen taps are interpolating a step that
   // is already that wide, and plain PCF leaves the contact shadow crisper.
   renderer.shadowMap.type = leanGpu || quality === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-  // 4K is the ceiling for the internal buffer: high quality supersamples on
-  // smaller displays, but a 4K panel is never pushed to 8K where the extra
-  // pixels cost frames and buy nothing back.
-  const MAX_PIXELS = 3840 * 2160;
+  // The canvas remains full-screen and grows with the browser window, but the
+  // internal post-processing buffer is capped at a practical large-display
+  // budget. The old 4K ceiling allowed 8.3 million pixels through bloom,
+  // grading, sharpening and MSAA on every frame; that made the game hitch on
+  // high-DPI laptops and did not make the CSS-sized picture visibly larger.
+  // Keeping the presentation size large while bounding the GPU buffer is the
+  // smoother result.
+  const MAX_PIXELS = 3200 * 1800;
   const baseRatio = () => {
     const q = effQuality();
     const dpr = window.devicePixelRatio || 1;
