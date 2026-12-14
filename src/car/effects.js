@@ -398,8 +398,9 @@ export class Effects {
     }
   }
 
-  nitroFlame(x, y, z, dirX, dirZ, carVX = 0, carVZ = 0) {
+  nitroFlame(x, y, z, dirX, dirZ, carVX = 0, carVZ = 0, dirY = 0, carVY = 0) {
     const rx = -dirX;
+    const ry = -dirY;
     const rz = -dirZ;
     // The gas leaves the pipe already carrying the car's speed, so the jet is given
     // that velocity too. Without it every frame's flame was dropped into the air
@@ -417,9 +418,9 @@ export class Effects {
       const jet = 7 + Math.random() * 5;
       this.nitro.spawn(
         x + rx * len + (Math.random() - 0.5) * 0.03,
-        y + (Math.random() - 0.5) * 0.03,
+        y + ry * len + (Math.random() - 0.5) * 0.03,
         z + rz * len + (Math.random() - 0.5) * 0.03,
-        cvx + rx * jet, (Math.random() - 0.5) * 0.04, cvz + rz * jet,
+        cvx + rx * jet, carVY + ry * jet + (Math.random() - 0.5) * 0.04, cvz + rz * jet,
         0.17 - 0.05 * t, -0.4, 0.09 + Math.random() * 0.05,
         col, 0.94, 0,
       );
@@ -464,12 +465,13 @@ export class Effects {
   }
 
   /** Visual exhaust pop: a gear change, or every step of a jump. */
-  exhaustPop(x, y, z, dirX, dirZ) {
+  exhaustPop(x, y, z, dirX, dirZ, dirY = 0) {
     const col = Math.random() < 0.5 ? this._nitroHot : this._sparkColor;
     for (let i = 0; i < 3; i++) {
       this.sparks.spawn(
         x, y, z,
-        -dirX * (2 + Math.random() * 3) + (Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.16,
+        -dirX * (2 + Math.random() * 3) + (Math.random() - 0.5) * 0.12,
+        -dirY * (2 + Math.random() * 3) + (Math.random() - 0.5) * 0.16,
         -dirZ * (2 + Math.random() * 3) + (Math.random() - 0.5) * 0.12,
         0.14 + Math.random() * 0.12, -0.4, 0.12 + Math.random() * 0.1,
         col, 0.85, 0,

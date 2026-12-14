@@ -1159,12 +1159,14 @@ export class Vehicle {
         this._exhaustTimer -= dt;
         if (this._exhaustTimer <= 0) {
           this._exhaustTimer = 0.042;
-          const ey = this.y + 0.34;
           const rear = this.dims.length * 0.5 + 0.14;
+          const pitch = this.rampPitch || 0;
+          const dirY = Math.sin(pitch);
+          const ey = this.y + 0.34 - Math.sin(pitch) * rear;
           for (const q of this._pipes) {
             const ex = this.pos.x - f.x * rear - l.x * q * W;
             const ez = this.pos.z - f.z * rear - l.z * q * W;
-            this.effects.exhaustPop(ex, ey, ez, f.x, f.z);
+            this.effects.exhaustPop(ex, ey, ez, f.x, f.z, dirY);
           }
         }
       }
@@ -1177,14 +1179,16 @@ export class Vehicle {
         // The bore mouth, at the pipe's own height and lateral offset: nitro is
         // burnt fuel leaving the exhaust, so it has to start at the tip the driver
         // can see rather than floating out of the bodywork above or around it.
-        const ey = this.y + 0.3;
         const rear = this.dims.length * 0.5 + 0.13;
+        const pitch = this.rampPitch || 0;
+        const dirY = Math.sin(pitch);
+        const ey = this.y + 0.3 - Math.sin(pitch) * rear;
         const cvx = f.x * this.vLong + l.x * this.vLat;
         const cvz = f.z * this.vLong + l.z * this.vLat;
         for (const q of this._pipes) {
           const ex = this.pos.x - f.x * rear - l.x * q * W;
           const ez = this.pos.z - f.z * rear - l.z * q * W;
-          this.effects.nitroFlame(ex, ey, ez, f.x, f.z, cvx, cvz);
+          this.effects.nitroFlame(ex, ey, ez, f.x, f.z, cvx, cvz, dirY, 0);
         }
       }
     }

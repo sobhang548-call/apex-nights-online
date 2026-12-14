@@ -197,13 +197,16 @@ async function boot() {
   // draw call plus steering, collision and routing work each frame — and it
   // touches no pixels, so it never makes the picture softer. An iGPU gets a
   // leaner target at every preset; discrete hardware keeps the busy city.
+  // Traffic is simulated, collision-tested and drawn on the same fixed clock as
+  // the player. Keep the city alive, but reserve headroom for the driver instead
+  // of spending the entire frame budget on distant cars.
   const trafficBase = (q) => (q === 'ultra'
-    ? (leanGpu ? 48 : 64)
+    ? (leanGpu ? 38 : 52)
     : q === 'high'
-      ? (leanGpu ? 42 : 56)
+      ? (leanGpu ? 34 : 46)
       : q === 'low'
-        ? (leanGpu ? 18 : 26)
-        : (leanGpu ? 30 : 44));
+        ? (leanGpu ? 14 : 22)
+        : (leanGpu ? 24 : 34));
   // The owner's traffic control scales this preset's own number rather than
   // replacing it, so an integrated GPU still starts from its lean target and only
   // ever gets thinner or thicker around it.

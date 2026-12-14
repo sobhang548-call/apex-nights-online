@@ -23,7 +23,7 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('integrated ultra keeps a larger traffic budget than high', async () => {
   const main = await read('src/main.js');
-  assert.match(main, /q === 'ultra'\s*\? \(leanGpu \? 48 : 64\)/);
+  assert.match(main, /q === 'ultra'\s*\? \(leanGpu \? 38 : 52\)/);
 });
 
 test('graphics controls reapply only the setting that changed', async () => {
