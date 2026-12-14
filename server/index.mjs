@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
   loadAccounts, loadSessions, loadSaves, loadSettings, saveAccount, saveSession, deleteSession,
-  saveCareer, saveSetting, sessionKey,
+  saveCareer, saveSetting, sessionKey, loadMetrics, saveMetric,
 } from './persistence.mjs';
 
 const root = resolve(fileURLToPath(new URL('../dist/', import.meta.url)));
@@ -16,10 +16,12 @@ const rooms = new Map();
 const accounts = loadAccounts();
 const sessions = loadSessions(accounts);
 const saves = loadSaves();
+const metrics = loadMetrics();
 const persistedSettings = loadSettings();
 const settings = {
   access: { maintenance: false, signupsOpen: true, ...(persistedSettings.access || {}) },
   tuning: { rewardMultiplier: 1, trafficScale: 1, weather: null, ...(persistedSettings.tuning || {}) },
+  leaderboards: { ...(persistedSettings.leaderboards || {}) },
 };
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const raceMeta = {
@@ -52,61 +54,59 @@ function roomFor(code) { return rooms.get(code); }
 function requireUser(req, res) { const user = identity(req); if (!user) { json(res, 401, { error:'login_required' }); return null; } return user; }
 function requireAdmin(req, res) { const user = requireUser(req, res); if (!user) return null; if (user.admin !== true) { json(res, 403, { error:'admin_required' }); return null; } return user; }
 const publishedAt = () => new Date().toISOString();
+const BOARD_KEYS = Object.freeze(['play_time', 'best_times', 'parkour_stunt', 'parkour_jump']);
+const boardKey = (board, raceId = 'dockside') => board === 'parkour'
+  ? (raceId === 'jump' ? 'parkour_jump' : 'parkour_stunt') : board;
+const validSchedule = (value) => value === null || (typeof value === 'string' && Number.isFinite(Date.parse(value)) && Date.parse(value) > now());
+const scheduleState = (key) => {
+  const current = settings.leaderboards[key] || {};
+  return { refreshAt: current.refreshAt || null, snapshot: current.snapshot || null };
+};
+const saveBoardState = (key, state) => { settings.leaderboards[key] = state; saveSetting('leaderboards', settings.leaderboards); };
 const savePayload = (user) => saves.get(user.id)?.payload && typeof saves.get(user.id).payload === 'object' ? saves.get(user.id).payload : {};
+function metricFor(id, kind = 'player') {
+  let metric = metrics.get(id);
+  if (!metric) { const t = now(); metric = { id, playerId: kind === 'player' ? id : null, visitorKey: kind === 'visitor' ? id : null, visits:0, playMs:0, races:0, firstSeenAt:t, lastSeenAt:t, lastDevice:'' }; metrics.set(id, metric); }
+  return metric;
+}
+function touchMetric(id, kind, body = {}, incrementVisit = false) {
+  const metric = metricFor(id, kind); const t = now();
+  if (incrementVisit) metric.visits += 1;
+  const elapsed = Number(body.playMs);
+  if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed <= 120000) metric.playMs += Math.round(elapsed);
+  metric.lastSeenAt = t;
+  if (body.device) metric.lastDevice = String(body.device).slice(0, 120);
+  saveMetric(metric); return metric;
+}
 function raceRecords(raceId) {
   const rows = [];
-  for (const account of accounts.values()) {
-    const payload = savePayload(account);
-    const value = Number(payload.best?.[raceId]);
-    if (Number.isFinite(value) && value >= 1 && value <= 3600) rows.push({ username:account.username, bestMs:Math.round(value * 1000) });
-  }
-  return rows.sort((a, b) => a.bestMs - b.bestMs || a.username.localeCompare(b.username));
+  for (const account of accounts.values()) { const payload = savePayload(account); const value = Number(payload.best?.[raceId]); if (Number.isFinite(value) && value >= 1 && value <= 3600) rows.push({ username:account.username, bestMs:Math.round(value * 1000) }); }
+  return rows.sort((a,b) => a.bestMs - b.bestMs || a.username.localeCompare(b.username));
 }
 function parkourRecords(course) {
-  const key = course === 'jump' ? 'jumpBest' : 'parkourBest';
-  const rows = [];
-  for (const account of accounts.values()) {
-    const value = Number(savePayload(account)[key]);
-    if (Number.isFinite(value) && value >= 1 && value <= 3600) rows.push({ username:account.username, bestMs:Math.round(value * 1000) });
-  }
-  return rows.sort((a, b) => a.bestMs - b.bestMs || a.username.localeCompare(b.username));
+  const key = course === 'jump' ? 'jumpBest' : 'parkourBest'; const rows = [];
+  for (const account of accounts.values()) { const value = Number(savePayload(account)[key]); if (Number.isFinite(value) && value >= 1 && value <= 3600) rows.push({ username:account.username, bestMs:Math.round(value * 1000), course }); }
+  return rows.sort((a,b) => a.bestMs - b.bestMs || a.username.localeCompare(b.username));
+}
+function liveEntries(board, raceId = 'dockside') {
+  if (board === 'best_times') return raceRecords(raceId).slice(0,20).map((row,index) => ({ rank:index+1, raceId, ...row }));
+  if (board === 'parkour') return parkourRecords(raceId === 'jump' ? 'jump' : 'stunt').slice(0,20).map((row,index) => ({ rank:index+1, ...row }));
+  return [...accounts.values()].map(account => { const metric=metricFor(account.id); const payload=savePayload(account); const playMs=Math.max(metric.playMs, Number(payload.playMs)||0, Number(payload.playTimeMs)||0); return { username:account.username, playMs:Math.round(playMs) }; }).filter(row => row.playMs>0).sort((a,b)=>b.playMs-a.playMs || a.username.localeCompare(b.username)).slice(0,20).map((row,index)=>({rank:index+1,...row}));
 }
 function publicBoard(board, raceId = 'dockside') {
-  if (board === 'best_times') {
-    const entries = raceRecords(raceId).slice(0, 20).map((row, index) => ({ rank:index + 1, raceId, ...row }));
-    return { ok:true, data:{ board, raceId, publishedAt:publishedAt(), nextRefreshAt:null, entries } };
-  }
-  if (board === 'parkour') {
-    const entries = ['stunt', 'jump'].flatMap((course) => parkourRecords(course).slice(0, 20).map((row, index) => ({ rank:index + 1, course, ...row })))
-      .sort((a, b) => a.bestMs - b.bestMs || a.username.localeCompare(b.username)).map((row, index) => ({ ...row, rank:index + 1 }));
-    return { ok:true, data:{ board, publishedAt:publishedAt(), nextRefreshAt:null, entries:entries.slice(0, 20) } };
-  }
-  const entries = [...accounts.values()].map((account) => {
-    const payload = savePayload(account); const playMs = Number(payload.playMs ?? payload.playTimeMs ?? 0);
-    return { username:account.username, playMs:Number.isFinite(playMs) && playMs > 0 ? Math.round(playMs) : 0 };
-  }).filter((row) => row.playMs > 0).sort((a, b) => b.playMs - a.playMs || a.username.localeCompare(b.username));
-  return { ok:true, data:{ board:'play_time', publishedAt:publishedAt(), nextRefreshAt:null, entries:entries.slice(0, 20).map((row, index) => ({ rank:index + 1, ...row })) } };
+  maybeRefreshBoards();
+  const key = boardKey(board, raceId); const state = scheduleState(key); const entries = state.snapshot?.entries || liveEntries(board, raceId);
+  return { ok:true, data:{ board, ...(board === 'best_times' ? { raceId } : {}), ...(board === 'parkour' ? { course:raceId === 'jump' ? 'jump' : 'stunt' } : {}), publishedAt:state.snapshot?.publishedAt || publishedAt(), nextRefreshAt:state.refreshAt, entries } };
 }
-function helperReply(text) {
-  const q = String(text).toLowerCase();
-  if (/leaderboard/.test(q)) return 'Open LEADERBOARDS from the sign-in screen. Choose RACE RECORDS and select a street race to see the fastest records, or choose TOWER PARKOUR to see the two tower courses.';
-  if (/controller|gamepad|playstation|ps4|ps5|dualsense|dualshock/.test(q)) return 'Connect the PlayStation controller before loading the game, press one button to wake it, then open SETTINGS → CONTROLLER. R2 accelerates, L2 brakes/reverses, the left stick steers, Cross handbrakes, Square uses nitro, L1/R1 shift, Triangle interacts, and Circle changes camera.';
-  if (/save|progress|career/.test(q)) return 'Career progress is saved locally and synchronized to your account. The Railway database now stores cloud saves on the persistent /data volume; do not press RESET PROGRESS unless you intend to erase the career.';
-  if (/lag|smooth|performance|graphics|slow/.test(q)) return 'For smoother driving, use PERFORMANCE or MEDIUM quality, lower traffic density, and keep the browser hardware acceleration enabled. The game adapts render scale, traffic, shadows, and bloom when frame time rises.';
-  if (/tower|jump|parkour/.test(q)) return 'Drive to the tower access ramp and press Interact, Enter, or F at the barrier. The access barrier is positioned immediately before the ramp so the tower route is reachable.';
-  return 'I can help with accounts, cloud saves, performance, graphics, controls, driving, cars, tower jumps, online play, and leaderboards. Ask a specific question, such as “How do I connect a PlayStation controller?”';
+function refreshBoard(key, raceId = 'dockside') {
+  const state=scheduleState(key); const board=key==='play_time'?'play_time':key==='best_times'?'best_times':'parkour';
+  const snapshot={ publishedAt:publishedAt(), entries:liveEntries(board,raceId) }; saveBoardState(key,{ refreshAt:null, snapshot }); return snapshot;
 }
-function activityData() {
-  const drivers = [], arrivals = [], lastSeen = [];
-  for (const account of accounts.values()) {
-    const createdAt = new Date(account.createdAt || Date.now()).toISOString();
-    const updatedAt = new Date(saves.get(account.id)?.updatedAt || account.createdAt || Date.now()).toISOString();
-    drivers.push(createdAt); arrivals.push({ id:account.id, at:createdAt }); lastSeen.push({ id:account.id, at:updatedAt });
-  }
-  return { drivers, arrivals, lastSeen, players:[] };
+function maybeRefreshBoards() {
+  for (const key of BOARD_KEYS) { const state=scheduleState(key); if (state.refreshAt && Date.parse(state.refreshAt) <= now()) { if (key === 'best_times') saveBoardState(key, { refreshAt:null, snapshot:null }); else refreshBoard(key, key === 'parkour_jump' ? 'jump' : 'dockside'); } }
 }
-function helperMessages(messages) { return { ok:true, state:'ready', complete:true, messages }; }
-function adminPeriods() { return ['today','last7','last30','all'].map((key, index) => ({ key, label:['Today','Last 7 days','Last 30 days','All time'][index], playTime:[], raceAverage:[] })); }
+function activityData() { const drivers=[], arrivals=[], lastSeen=[]; for (const account of accounts.values()) { const metric=metricFor(account.id); const createdAt=new Date(metric.firstSeenAt || account.createdAt || now()).toISOString(); const updatedAt=new Date(metric.lastSeenAt || saves.get(account.id)?.updatedAt || now()).toISOString(); drivers.push(createdAt); arrivals.push({id:account.id,at:createdAt}); lastSeen.push({id:account.id,at:updatedAt}); } return {drivers,arrivals,lastSeen,players:[]}; }
+function adminPeriods() { return ['today','last7','last30','all'].map((key,index)=>({key,label:['Today','Last 7 days','Last 30 days','All time'][index],playTime:[],raceAverage:[]})); }
 function roomResponse(room) { return { room: snapshot(room) }; }
 function createRoom(user) { let code; do code = newCode(); while (rooms.has(code)); const t = now(); const room = { code, hostId:user.id, status:'lobby', raceId:null, laps:null, players:[], sequence:0, createdAt:t, updatedAt:t, startedAt:null, startAt:null, seed:null, expiresAt:t + 1800000 }; room.players.push(playerFor(user, 1, 0)); rooms.set(code, room); return room; }
 function joinRoom(room, user, ws) { let p = room.players.find(x => x.id === user.id); if (!p) { if (room.status !== 'lobby') return { error:'race_started' }; if (room.players.length >= 4) return { error:'room_full' }; const slot = [0,1,2,3].find(s => !room.players.some(x => x.slot === s)); p = playerFor(user, room.players.length + 1, slot); room.players.push(p); } p.username = user.username; p.ws = ws; return { player:p }; }
@@ -128,15 +128,24 @@ async function api(req, res, pathname) {
   if (pathname === '/api/logout') { const token = cookie(req, 'apex_session'); if (token) { sessions.delete(sessionKey(token)); deleteSession(token); } res.setHeader('set-cookie','apex_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'); return json(res, 200, { ok:true }); }
   if (pathname === '/api/helper' && req.method === 'GET') return json(res, 200, helperMessages([{ role:'assistant', text:'APEX NIGHTS HELP is ready. Ask about accounts, cloud saves, settings, controls, performance, tower jumps, or leaderboards.' }]));
   if (pathname === '/api/helper/message' && req.method === 'POST') { const body = await parseBody(req); const text = String(body.text || '').trim().slice(0, 4000); const requestId = String(body.requestId || ''); if (!text || !requestId) return json(res, 400, { error:'invalid_input' }); return json(res, 200, { ok:true, state:'completed', complete:true, requestId, messages:[{ role:'user', text }, { role:'assistant', text:helperReply(text) }] }); }
-  if ((pathname === '/api/leaderboard' || pathname === '/api/leaderboard/races') && req.method === 'GET') { if (pathname === '/api/leaderboard') { const params = new URL(req.url, `http://${req.headers.host || 'localhost'}`).searchParams; const board = params.get('board') || 'play_time'; const raceId = raceMeta[params.get('raceId')] ? params.get('raceId') : 'dockside'; return json(res, 200, publicBoard(board, raceId)); } const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`).searchParams; const username = url.get('username') || ''; const offset = Math.max(0, Number(url.get('offset') || 0)); const limit = Math.min(20, Math.max(1, Number(url.get('limit') || 20))); return json(res, 200, { ok:false, message:'Race history was replaced by per-race records.' }); }
+  if ((pathname === '/api/leaderboard' || pathname === '/api/leaderboard/races') && req.method === 'GET') { if (pathname === '/api/leaderboard') { const params = new URL(req.url, `http://${req.headers.host || 'localhost'}`).searchParams; const board = params.get('board') || 'play_time'; const requestedCourse = params.get('course'); const raceId = board === 'parkour' ? (requestedCourse === 'jump' ? 'jump' : 'stunt') : (raceMeta[params.get('raceId')] ? params.get('raceId') : 'dockside'); return json(res, 200, publicBoard(board, raceId)); } const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`).searchParams; const username = url.get('username') || ''; const offset = Math.max(0, Number(url.get('offset') || 0)); const limit = Math.min(20, Math.max(1, Number(url.get('limit') || 20))); return json(res, 200, { ok:false, message:'Race history was replaced by per-race records.' }); }
   const user = requireUser(req, res); if (!user) return;
   if (pathname === '/api/parkour' && req.method === 'POST') { const body = await parseBody(req); const runMs = Math.max(1000, Math.min(3600000, Number(body.runMs) || 0)); const course = ['stunt', 'jump'].includes(body.course) ? body.course : ''; if (!runMs || !course) return json(res, 400, { error:'invalid_parkour' }); const current = saves.get(user.id) || { revision:0, payload:{} }; const payload = { ...(current.payload || {}) }; const key = course === 'jump' ? 'jumpBest' : 'parkourBest'; const seconds = runMs / 1000; if (!Number.isFinite(payload[key]) || seconds < payload[key]) payload[key] = seconds; const save = { revision:current.revision + 1, updatedAt:now(), payload }; saves.set(user.id, save); saveCareer(user.id, save); return json(res, 200, { ok:true, save }); }
-  if (pathname === '/api/race' && req.method === 'POST') { const body = await parseBody(req); const runMs = Math.max(1000, Math.min(3600000, Number(body.runMs) || 0)); const raceId = String(body.raceId || '').slice(0, 40); if (!runMs || !raceMeta[raceId]) return json(res, 400, { error:'invalid_race' }); const current = saves.get(user.id) || { revision:0, payload:{} }; const payload = { ...(current.payload || {}), best:{ ...((current.payload || {}).best || {}) } }; const seconds = runMs / 1000; if (!Number.isFinite(payload.best[raceId]) || seconds < payload.best[raceId]) payload.best[raceId] = seconds; payload.races = Math.max(0, Number(payload.races) || 0) + 1; if (Number(body.position) === 1) payload.wins = Math.max(0, Number(payload.wins) || 0) + 1; const save = { revision:current.revision + 1, updatedAt:now(), payload }; saves.set(user.id, save); saveCareer(user.id, save); return json(res, 200, { ok:true, save }); }
+  if (pathname === '/api/race' && req.method === 'POST') { const body = await parseBody(req); const runMs = Math.max(1000, Math.min(3600000, Number(body.runMs) || 0)); const raceId = String(body.raceId || '').slice(0, 40); if (!runMs || !raceMeta[raceId]) return json(res, 400, { error:'invalid_race' }); const current = saves.get(user.id) || { revision:0, payload:{} }; const payload = { ...(current.payload || {}), best:{ ...((current.payload || {}).best || {}) } }; const seconds = runMs / 1000; if (!Number.isFinite(payload.best[raceId]) || seconds < payload.best[raceId]) payload.best[raceId] = seconds; payload.races = Math.max(0, Number(payload.races) || 0) + 1; if (Number(body.position) === 1) payload.wins = Math.max(0, Number(payload.wins) || 0) + 1; const save = { revision:current.revision + 1, updatedAt:now(), payload }; saves.set(user.id, save); saveCareer(user.id, save); const metric=metricFor(user.id); metric.races += 1; metric.lastSeenAt=now(); saveMetric(metric); return json(res, 200, { ok:true, save }); }
   if (pathname === '/api/save') { if (req.method === 'GET') return json(res, 200, { save:saves.get(user.id) || null }); const body = await parseBody(req); const current = saves.get(user.id) || null; if (body.revision !== null && body.revision !== undefined && body.revision !== current?.revision) return json(res, 409, { error:'save_conflict', save:current }); const save = { revision:(current?.revision || 0) + 1, updatedAt:now(), payload:body.save }; saves.set(user.id, save); saveCareer(user.id, save); return json(res, 200, { save }); }
   if (pathname === '/api/rooms' && req.method === 'POST') return json(res, 201, { code:createRoom(user).code });
   const roomMatch = pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})$/); if (roomMatch && req.method === 'GET') { const room = roomFor(roomMatch[1]); return room ? json(res,200,roomResponse(room)) : json(res,404,{error:'room_not_found'}); }
-  if (pathname === '/api/visit' || pathname === '/api/client-error') return json(res,200,{ ok:true, rows:[] });
-  if (pathname.startsWith('/api/admin/')) { if (!requireAdmin(req, res)) return; if (pathname === '/api/admin/overview') return json(res, 200, { ok:true, playersTotal:accounts.size, playersLast24h:accounts.size, playersLast7d:accounts.size, visitorsTotal:0, visitorsUnlinked:0, visitorsUnlinkedLast24h:0 }); if (pathname === '/api/admin/players') return json(res, 200, { ok:true, items:[...accounts.values()].map(account => ({ id:account.id, username:account.username, real_name:account.realName, state:'active', admin:account.admin === true, visits:0, races:Number(savePayload(account).races)||0, play_ms:Number(savePayload(account).playMs ?? savePayload(account).playTimeMs)||0, last_seen_at:new Date(saves.get(account.id)?.updatedAt || account.createdAt || Date.now()).toISOString() })), total:accounts.size }); if (pathname === '/api/admin/visitors') return json(res, 200, { ok:true, items:[], total:0 }); if (pathname === '/api/admin/activity') return json(res, 200, { ok:true, ...activityData() }); if (pathname === '/api/admin/leaderboard') { if (req.method === 'POST') { const body = await parseBody(req); settings.refreshAt = body.refreshAt || null; } return json(res, 200, { ok:true, publishedAt:publishedAt(), nextRefreshAt:settings.refreshAt || null, periods:adminPeriods() }); } if (pathname === '/api/admin/settings' && req.method === 'POST') { const body = await parseBody(req); if (body.access) { settings.access = { maintenance:body.access.maintenance === true, signupsOpen:body.access.signupsOpen !== false }; saveSetting('access', settings.access); } if (body.tuning) { settings.tuning = { rewardMultiplier:Number(body.tuning.rewardMultiplier) || 1, trafficScale:Number(body.tuning.trafficScale) || 1, weather:['clear','rain','snow'].includes(body.tuning.weather) ? body.tuning.weather : null }; saveSetting('tuning', settings.tuning); } return json(res, 200, { ok:true, access:settings.access, tuning:settings.tuning }); } if (pathname === '/api/admin/player') { const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`); const playerId = url.searchParams.get('playerId'); const account = [...accounts.values()].find(item => item.id === playerId); if (!account) return json(res,404,{ error:'player_not_found' }); if (req.method === 'POST') return json(res,200,{ ok:true, sessionsRevoked:0, revoked:0 }); return json(res,200,{ ok:true, player:{ id:account.id, username:account.username, real_name:account.realName, state:'active', admin:account.admin === true, visits:0, races:0, play_ms:0, created_at:new Date().toISOString(), last_seen_at:new Date().toISOString(), last_device:'' }, races:[], sessions:[] }); } }
+  if (pathname === '/api/visit' || pathname === '/api/client-error') {
+    if (pathname === '/api/client-error') return json(res,200,{ ok:true, rows:[] });
+    const body=await parseBody(req); const user=identity(req); let key=cookie(req,'apex_visitor');
+    if (!key) { key=crypto.randomUUID(); res.setHeader('set-cookie', `apex_visitor=${key}; SameSite=Lax; Path=/; Max-Age=31536000`); }
+    touchMetric(user ? user.id : key, user ? 'player' : 'visitor', body, true); return json(res,200,{ok:true});
+  }
+  if (pathname === '/api/ping' && req.method === 'POST') {
+    const user=requireUser(req,res); if (!user) return; const body=await parseBody(req); const metric=touchMetric(user.id,'player',body,body.event === 'enter');
+    return json(res,200,{ok:true,tuning:settings.tuning,playMs:metric.playMs});
+  }
+  if (pathname.startsWith('/api/admin/')) { if (!requireAdmin(req, res)) return; if (pathname === '/api/admin/overview') { const all=[...metrics.values()]; return json(res,200,{ok:true,playersTotal:accounts.size,playersLast24h:accounts.size,playersLast7d:accounts.size,visitorsTotal:all.filter(m=>m.visitorKey).length,visitorsUnlinked:all.filter(m=>m.visitorKey && !m.playerId).length,visitorsUnlinkedLast24h:all.filter(m=>m.visitorKey && now()-m.lastSeenAt<86400000).length}); } if (pathname === '/api/admin/players') return json(res, 200, { ok:true, items:[...accounts.values()].map(account => { const metric=metricFor(account.id); const payload=savePayload(account); return { id:account.id, username:account.username, real_name:account.realName, state:'active', admin:account.admin===true, visits:metric.visits, races:Math.max(metric.races,Number(payload.races)||0), play_ms:Math.max(metric.playMs,Number(payload.playMs)||0,Number(payload.playTimeMs)||0), last_seen_at:new Date(metric.lastSeenAt).toISOString() }; }), total:accounts.size }); if (pathname === '/api/admin/visitors') { const items=[...metrics.values()].filter(m=>m.visitorKey).map(m=>({visitor_key:m.visitorKey,player_id:m.playerId,visits:m.visits,first_seen_at:new Date(m.firstSeenAt).toISOString(),last_seen_at:new Date(m.lastSeenAt).toISOString(),last_device:m.lastDevice})); return json(res,200,{ok:true,items,total:items.length}); } if (pathname === '/api/admin/activity') return json(res, 200, { ok:true, ...activityData() }); if (pathname === '/api/admin/leaderboard') { if (req.method === 'POST') { const body=await parseBody(req); const key=BOARD_KEYS.includes(body.board) ? body.board : ''; if (!key || !validSchedule(body.refreshAt ?? null)) return json(res,400,{error:'invalid_input'}); const state=scheduleState(key); state.refreshAt=body.refreshAt || null; saveBoardState(key,state); } const schedules={}; for(const key of BOARD_KEYS) schedules[key]=scheduleState(key).refreshAt; return json(res,200,{ok:true,publishedAt:publishedAt(),nextRefreshAt:schedules.play_time,schedules,periods:adminPeriods()}); } if (pathname === '/api/admin/settings' && req.method === 'POST') { const body = await parseBody(req); if (body.access) { settings.access = { maintenance:body.access.maintenance === true, signupsOpen:body.access.signupsOpen !== false }; saveSetting('access', settings.access); } if (body.tuning) { settings.tuning = { rewardMultiplier:Number(body.tuning.rewardMultiplier) || 1, trafficScale:Number(body.tuning.trafficScale) || 1, weather:['clear','rain','snow'].includes(body.tuning.weather) ? body.tuning.weather : null }; saveSetting('tuning', settings.tuning); } return json(res, 200, { ok:true, access:settings.access, tuning:settings.tuning }); } if (pathname === '/api/admin/player') { const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`); const playerId = url.searchParams.get('playerId'); const account = [...accounts.values()].find(item => item.id === playerId); if (!account) return json(res,404,{ error:'player_not_found' }); if (req.method === 'POST') return json(res,200,{ ok:true, sessionsRevoked:0, revoked:0 }); return json(res,200,{ ok:true, player:{ id:account.id, username:account.username, real_name:account.realName, state:'active', admin:account.admin === true, visits:0, races:0, play_ms:0, created_at:new Date().toISOString(), last_seen_at:new Date().toISOString(), last_device:'' }, races:[], sessions:[] }); } }
   return json(res, 404, { error:'not_found' });
 }
 const server = http.createServer(async (req, res) => { try { const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`); if (url.pathname.startsWith('/api/')) return await api(req,res,url.pathname); let path = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); path = normalize(path).replace(/^\.\.(?:[\\/]|$)/g, ''); const file = join(root, path); const info = await stat(file); if (!info.isFile()) throw new Error('not_found'); res.writeHead(200,{ 'content-type':mime[extname(file)] || 'application/octet-stream' }); createReadStream(file).pipe(res); } catch { json(res,404,{error:'not_found'}); } });

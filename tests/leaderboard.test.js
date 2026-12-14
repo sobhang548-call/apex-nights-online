@@ -78,11 +78,13 @@ test('selecting a street race requests that race and reloads without closing', a
   assert.equal(f.elements.get('leaderboardScreen').classList.contains('hidden'), false);
 });
 
-test('parkour board renders both tower names and supports keyboard tab navigation', async () => {
-  const f=dialogFixture(path=>path.includes('parkour')?parkourResponse():playResponse()); await f.dialog.open(f.authButton); f.tabParkour.click(); await flush();
-  assert.equal(f.calls.at(-1), '/api/leaderboard?board=parkour&limit=20');
+test('parkour board selects each tower separately and supports keyboard tab navigation', async () => {
+  const f=dialogFixture(path=>path.includes('parkour')?parkourResponse([{rank:1,course:path.includes('course=jump')?'jump':'stunt',username:'NightDriver',bestMs:45_123}]):playResponse()); await f.dialog.open(f.authButton); f.tabParkour.click(); await flush();
+  assert.equal(f.calls.at(-1), '/api/leaderboard?board=parkour&limit=20&course=stunt');
   assert.match(f.rows.children[0].children[1].textContent, /APEX PARKOUR TOWER/);
-  assert.match(f.rows.children[1].children[1].textContent, /SKYLINE TOWER JUMP/);
+  f.select.value='jump'; f.select.fire('change'); await flush();
+  assert.equal(f.calls.at(-1), '/api/leaderboard?board=parkour&limit=20&course=jump');
+  assert.match(f.rows.children[0].children[1].textContent, /SKYLINE TOWER JUMP/);
   f.tabParkour.fire('keydown',{code:'Home'}); await flush(); assert.equal(f.tabPlay.getAttribute('aria-selected'),'true');
   f.tabPlay.fire('keydown',{code:'End'}); await flush(); assert.equal(f.tabParkour.getAttribute('aria-selected'),'true');
 });

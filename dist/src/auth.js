@@ -47,6 +47,7 @@ let challenge = null;
 let pending = null;
 let heartbeat = null;
 let player = null;
+let sessionTickAt = 0;
 // One account per browser: the names this browser already holds, and the form
 // payload waiting behind the ask. The password field is cleared on submit, so the
 // held object is the only copy — it lives in memory and never reaches storage.
@@ -487,18 +488,19 @@ function readPing(out) {
 
 function startHeartbeat() {
   if (heartbeat) return;
+  sessionTickAt = Date.now();
   // Getting past the gate is entering the game, and everything from here to the
   // page going away is the session the server measures.
-  request('/api/ping', { event: 'enter' }).then(readPing);
+  request('/api/ping', { event: 'enter', playMs: 0 }).then(readPing);
   heartbeat = setInterval(() => {
     if (document.hidden) return;
-    request('/api/ping', { event: 'tick' }).then(readPing);
+    const now = Date.now(); const playMs = document.hidden ? 0 : Math.min(120000, Math.max(0, now - sessionTickAt)); sessionTickAt = now; request('/api/ping', { event: 'tick', playMs }).then(readPing);
   }, HEARTBEAT_MS);
   // A tab that was in the background missed every tick while it was hidden, so the
   // first look back at the game is also the first chance to hear it was ended.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || ending) return;
-    request('/api/ping', { event: 'tick' }).then(readPing);
+    const now = Date.now(); const playMs = document.hidden ? 0 : Math.min(120000, Math.max(0, now - sessionTickAt)); sessionTickAt = now; request('/api/ping', { event: 'tick', playMs }).then(readPing);
   });
   window.addEventListener('pagehide', reportLeave, { passive: true });
 }
@@ -508,7 +510,7 @@ function startHeartbeat() {
 // sign-outs land here too, because they hide the page before they happen.
 function reportLeave() {
   if (!player) return;
-  request('/api/ping', { event: 'leave' }, { keepalive: true });
+  const now = Date.now(); const playMs = document.hidden ? 0 : Math.min(120000, Math.max(0, now - sessionTickAt)); sessionTickAt = now; request('/api/ping', { event: 'leave', playMs }, { keepalive: true });
 }
 
 export function currentPlayer() {

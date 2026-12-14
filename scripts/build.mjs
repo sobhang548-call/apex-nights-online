@@ -32,7 +32,11 @@ async function validateReferences(path) {
   }
 }
 
-for (const input of inputs) await collect(join(root, input));
+for (const input of inputs) {
+  try { await collect(join(root, input)); } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
 
 let staging = null;
 let backup = null;
@@ -44,8 +48,12 @@ try {
     staging = await mkdtemp(join(root, '.dist-staging-'));
     verificationRoot = staging;
     for (const input of inputs) {
-      await mkdir(dirname(join(staging, input)), { recursive: true });
-      await cp(join(root, input), join(staging, input), { recursive: true });
+      try {
+        await mkdir(dirname(join(staging, input)), { recursive: true });
+        await cp(join(root, input), join(staging, input), { recursive: true });
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
     }
   }
 

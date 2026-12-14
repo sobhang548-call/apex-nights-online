@@ -35,6 +35,17 @@ db.exec(`
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS metrics (
+    id TEXT PRIMARY KEY,
+    player_id TEXT,
+    visitor_key TEXT,
+    visits INTEGER NOT NULL DEFAULT 0,
+    play_ms INTEGER NOT NULL DEFAULT 0,
+    races INTEGER NOT NULL DEFAULT 0,
+    first_seen_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    last_device TEXT NOT NULL DEFAULT ''
+  );
 `);
 
 export const sessionKey = (token) => crypto.createHash('sha256').update(token).digest('hex');
@@ -88,6 +99,19 @@ export function loadSettings() {
   return values;
 }
 
+export function loadMetrics() {
+  const metrics = new Map();
+  for (const row of db.prepare('SELECT id, player_id, visitor_key, visits, play_ms, races, first_seen_at, last_seen_at, last_device FROM metrics').all()) {
+    metrics.set(row.id, {
+      id: row.id, playerId: row.player_id || null, visitorKey: row.visitor_key || null,
+      visits: Number(row.visits) || 0, playMs: Number(row.play_ms) || 0,
+      races: Number(row.races) || 0, firstSeenAt: Number(row.first_seen_at),
+      lastSeenAt: Number(row.last_seen_at), lastDevice: row.last_device || '',
+    });
+  }
+  return metrics;
+}
+
 export function saveAccount(key, user) {
   db.prepare(`INSERT INTO accounts (username_key, id, username, real_name, password, admin)
     VALUES (?, ?, ?, ?, ?, ?)
@@ -115,6 +139,16 @@ export function saveCareer(playerId, save) {
 
 export function saveSetting(key, value) {
   db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, JSON.stringify(value));
+}
+
+export function saveMetric(metric) {
+  db.prepare(`INSERT INTO metrics (id, player_id, visitor_key, visits, play_ms, races, first_seen_at, last_seen_at, last_device)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET player_id=excluded.player_id, visitor_key=excluded.visitor_key,
+      visits=excluded.visits, play_ms=excluded.play_ms, races=excluded.races,
+      first_seen_at=excluded.first_seen_at, last_seen_at=excluded.last_seen_at, last_device=excluded.last_device`)
+    .run(metric.id, metric.playerId || null, metric.visitorKey || null, metric.visits || 0,
+      metric.playMs || 0, metric.races || 0, metric.firstSeenAt, metric.lastSeenAt, metric.lastDevice || '');
 }
 
 export { file as persistenceFile };

@@ -71,6 +71,7 @@ export class LeaderboardDialog {
     this.retry = document.getElementById('leaderboardRetry');
     this.board = 'play_time';
     this.selectedRaceId = RACES[0]?.id || 'dockside';
+    this.selectedCourse = 'stunt';
     this.entries = [];
     this.publishedAt = null;
     this.nextRefreshAt = null;
@@ -93,7 +94,8 @@ export class LeaderboardDialog {
       tab?.addEventListener('keydown', (event) => this._tabKeydown(event, tab));
     }
     this.raceSelect?.addEventListener('change', () => {
-      this.selectedRaceId = this.raceSelect.value;
+      if (this.board === 'parkour') this.selectedCourse = this.raceSelect.value;
+      else this.selectedRaceId = this.raceSelect.value;
       void this.load();
     });
     document.getElementById('leaderboardClose')?.addEventListener('click', () => this.close());
@@ -164,8 +166,15 @@ export class LeaderboardDialog {
       ? 'ACTIVE ACCOUNTS · GREATEST TOTAL PLAY TIME FIRST · TOP 20'
       : this.board === 'best_times'
         ? 'SELECT A STREET RACE · FASTEST VERIFIED RECORDS · TOP 20'
-        : 'APEX PARKOUR TOWER + SKYLINE TOWER JUMP · FASTEST TIMES · TOP 20';
-    this.racePicker?.classList.toggle('hidden', this.board !== 'best_times');
+        : 'SELECT A TOWER · FASTEST VERIFIED RECORDS · TOP 20';
+    this.racePicker?.classList.toggle('hidden', !['best_times', 'parkour'].includes(this.board));
+    if (this.raceSelect) {
+      const options = this.board === 'parkour'
+        ? [['stunt', 'APEX PARKOUR TOWER'], ['jump', 'SKYLINE TOWER JUMP']]
+        : RACES.map((race) => [race.id, race.name]);
+      this.raceSelect.replaceChildren(...options.map(([value, label]) => { const option=this.document.createElement('option'); option.value=value; option.textContent=label; return option; }));
+      this.raceSelect.value = this.board === 'parkour' ? this.selectedCourse : this.selectedRaceId;
+    }
     if (this.columns) {
       const labels = this.board === 'play_time' ? ['POS', 'DRIVER', 'PLAY TIME'] : ['POS', 'DRIVER', 'BEST TIME'];
       this.columns.className = `leaderboard-columns${this.board !== 'play_time' ? ' race-board' : ''}`;
@@ -181,6 +190,7 @@ export class LeaderboardDialog {
     if (this.refresh) this.refresh.disabled = true;
     let path = `/api/leaderboard?board=${this.board}&limit=20`;
     if (this.board === 'best_times') path += `&raceId=${encodeURIComponent(this.selectedRaceId)}`;
+    if (this.board === 'parkour') path += `&course=${encodeURIComponent(this.selectedCourse)}`;
     let out;
     try { out = await this.request(path); } catch { out = { ok:false }; }
     if (generation !== this.generation) return;
@@ -192,7 +202,7 @@ export class LeaderboardDialog {
     this.publishedAt = snapshot.publishedAt;
     this.nextRefreshAt = snapshot.nextRefreshAt;
     this.rows.className = `leaderboard-rows${this.board !== 'play_time' ? ' race-board' : ''}`;
-    this.rows.ariaLabel = this.board === 'play_time' ? 'Play Time leaders' : this.board === 'best_times' ? `${RACE_BY_ID[this.selectedRaceId]?.name || 'Race'} leaders` : 'Two tower parkour leaders';
+    this.rows.ariaLabel = this.board === 'play_time' ? 'Play Time leaders' : this.board === 'best_times' ? `${RACE_BY_ID[this.selectedRaceId]?.name || 'Race'} leaders` : `${this.selectedCourse === 'jump' ? 'Skyline Tower Jump' : 'Apex Parkour Tower'} leaders`;
     this.rows.replaceChildren(...this.entries.map((entry) => this._row(entry)));
     this.status.textContent = `${this.entries.length} ${this.entries.length === 1 ? 'DRIVER' : 'DRIVERS'} RANKED`;
     this.updated.textContent = `PUBLISHED ${formatTimestamp(this.publishedAt)}`;

@@ -104,10 +104,7 @@ let roster = [];
 let rosterSort = null;
 let actionBusy = false;
 let undoAction = null;
-let leaderboardState = null;
 let leaderboardTicket = 0;
-let leaderboardWriteBusy = false;
-let leaderboardInputDirty = false;
 
 // The empty-state lines in the markup are the copy; a failed read borrows the slot
 // to show why there is nothing to list, and giving it back restores them.

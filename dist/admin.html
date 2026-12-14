@@ -114,40 +114,25 @@
 
       <section class="admin-panel" id="leaderboardSchedule" aria-labelledby="leaderboardScheduleTitle">
         <div class="admin-panel-head leaderboard-dashboard-head">
-          <h3 id="leaderboardScheduleTitle">PUBLICATION SCHEDULE</h3>
-          <span class="admin-panel-note">Both public boards refresh together, once.</span>
+          <h3 id="leaderboardScheduleTitle">PUBLICATION SCHEDULES</h3>
+          <span class="admin-panel-note">Each public board refreshes independently.</span>
         </div>
-        <dl class="leaderboard-dashboard-times">
-          <div>
-            <dt>PUBLISHED · UTC</dt>
-            <dd><time id="leaderboardPublishedAt">—</time></dd>
-          </div>
-          <div>
-            <dt>NEXT REFRESH · UTC</dt>
-            <dd><time id="leaderboardNextRefreshAt">—</time></dd>
-          </div>
-        </dl>
-        <div class="leaderboard-dashboard-schedule">
-          <label class="ctl" for="leaderboardRefreshAt">
-            <span class="ctl-name">NEXT REFRESH · BROWSER LOCAL TIME</span>
-            <input type="datetime-local" id="leaderboardRefreshAt" step="60" required
-                   aria-describedby="leaderboardTimezoneNote leaderboardScheduleStatus" />
-          </label>
-          <div class="leaderboard-dashboard-actions">
-            <button type="button" id="leaderboardSave" class="admin-refresh">SAVE REFRESH</button>
-            <button type="button" id="leaderboardCancel" class="admin-refresh" disabled>CANCEL SCHEDULE</button>
-          </div>
+        <p class="admin-panel-note" id="leaderboardTimezoneNote">Loading schedule controls…</p>
+        <div class="leaderboard-schedule-grid">
+          <div class="leaderboard-schedule-card" data-board="play_time"><b>PLAY TIME</b><time data-next>—</time><label class="ctl"><span class="ctl-name">NEXT REFRESH · LOCAL</span><input type="datetime-local" data-refresh step="60" /></label><button type="button" class="admin-refresh" data-save>SAVE PLAY TIME</button><button type="button" class="admin-refresh" data-cancel disabled>CANCEL</button></div>
+          <div class="leaderboard-schedule-card" data-board="best_times"><b>RACE RECORDS</b><time data-next>—</time><label class="ctl"><span class="ctl-name">NEXT REFRESH · LOCAL</span><input type="datetime-local" data-refresh step="60" /></label><button type="button" class="admin-refresh" data-save>SAVE RACE RECORDS</button><button type="button" class="admin-refresh" data-cancel disabled>CANCEL</button></div>
+          <div class="leaderboard-schedule-card" data-board="parkour_stunt"><b>APEX PARKOUR TOWER</b><time data-next>—</time><label class="ctl"><span class="ctl-name">NEXT REFRESH · LOCAL</span><input type="datetime-local" data-refresh step="60" /></label><button type="button" class="admin-refresh" data-save>SAVE APEX TOWER</button><button type="button" class="admin-refresh" data-cancel disabled>CANCEL</button></div>
+          <div class="leaderboard-schedule-card" data-board="parkour_jump"><b>SKYLINE TOWER JUMP</b><time data-next>—</time><label class="ctl"><span class="ctl-name">NEXT REFRESH · LOCAL</span><input type="datetime-local" data-refresh step="60" /></label><button type="button" class="admin-refresh" data-save>SAVE SKYLINE TOWER</button><button type="button" class="admin-refresh" data-cancel disabled>CANCEL</button></div>
         </div>
-        <p class="admin-panel-note" id="leaderboardTimezoneNote"></p>
-        <p class="admin-panel-note" id="leaderboardScheduleStatus" role="status" aria-live="polite" aria-atomic="true">Loading the publication schedule…</p>
+        <p class="admin-panel-note" id="leaderboardScheduleStatus" role="status" aria-live="polite" aria-atomic="true">Loading the publication schedules…</p>
       </section>
 
       <section class="admin-panel chart-panel" aria-labelledby="leaderboardComparisonTitle">
         <div class="admin-panel-head leaderboard-dashboard-head">
-          <h3 id="leaderboardComparisonTitle">TOP THREE · BOTH BOARDS</h3>
-          <span class="admin-panel-note">Live owner comparison from career records</span>
+          <h3 id="leaderboardComparisonTitle">LIVE LEADERBOARD RECORDS</h3>
+          <span class="admin-panel-note">Current owner view of career records</span>
         </div>
-        <p class="chart-note">Today, Last 7 days, Last 30 days and All-time use UTC boundaries. Play Time shows duration and milliseconds. Race Average shows average milliseconds and race counts; lower is better. Public standings and history stay frozen between scheduled refreshes.</p>
+        <p class="chart-note">Public boards show verified career records. Each board has its own optional refresh schedule.</p>
         <div class="chart-legend" aria-label="Leaderboard chart colors">
           <span class="chart-key"><i class="chart-swatch is-drivers" aria-hidden="true"></i>PLAY TIME · LONGER IS BETTER</span>
           <span class="chart-key"><i class="chart-swatch is-returning" aria-hidden="true"></i>RACE AVERAGE · LOWER IS BETTER</span>
