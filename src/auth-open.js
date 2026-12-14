@@ -50,7 +50,11 @@ async function authenticate(input) {
   if (token) body.hcaptchaToken = token;
   if (input.mode !== 'signin') body.realName = input.realName;
   const out = await request(path, body);
-  globalThis.hcaptcha?.reset?.();
+  try {
+    globalThis.hcaptcha?.reset?.();
+  } catch {
+    // A captcha widget that is unavailable must not strand the account gate.
+  }
   if (!out.ok) return out;
   if (!isUser(out.data.user)) return { ok: false, message: MESSAGES.server };
   const admin = out.data.admin === true || out.data.user.admin === true;
@@ -100,11 +104,17 @@ export async function gate() {
       }
       submit.disabled = true;
       if (label) label.textContent = 'WORKING…';
-      const out = await authenticate({ mode, username, password, realName });
-      pass.value = '';
-      submit.disabled = false;
-      setMode(mode);
-      if (!out.ok) return setMessage(out.message || MESSAGES.server, 'bad');
+      let out;
+      try {
+        out = await authenticate({ mode, username, password, realName });
+      } catch {
+        out = { ok: false, code: 'network', message: MESSAGES.network };
+      } finally {
+        pass.value = '';
+        submit.disabled = false;
+        setMode(mode);
+      }
+      if (!out?.ok) return setMessage(out?.message || MESSAGES[out?.code] || MESSAGES.server, 'bad');
       player = out.user;
       gate.classList.add('hidden');
       $('loading')?.classList.remove('hidden');
