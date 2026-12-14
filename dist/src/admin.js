@@ -1826,6 +1826,24 @@ ownerForm.addEventListener('submit', async (event) => {
     busy = false;
     setBusy(false);
   }
+  if (out?.ok) {
+    // Reveal the authenticated shell before its secondary panels begin loading.
+    // A panel-specific initialization problem must not make a valid owner login
+    // look like a rejected password.
+    $('ownerPass').value = '';
+    owner = out.user;
+    signInEl.classList.add('hidden');
+    shellEl.classList.remove('hidden');
+    try {
+      showDashboard(out.user);
+    } catch (error) {
+      console.error('Owner dashboard initialization failed', error);
+      adminWho.textContent = `Signed in as ${out.user.username}`;
+      startAutoRefresh();
+      void refresh();
+    }
+    return;
+  }
   // Keep the failure visible even if an older gateway response omits its
   // friendly message. The owner should never be left with a button that only
   // appears to do nothing after the request has completed.
