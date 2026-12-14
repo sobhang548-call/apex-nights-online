@@ -569,6 +569,31 @@ test('every official career event reports its player race time exactly once at f
   }
 });
 
+test('finishing first ranks the player first and unlocks the next career race', () => {
+  const previous = globalThis.localStorage;
+  globalThis.localStorage = { setItem() {} };
+  try {
+    const f = raceFixture();
+    f.manager._updateStandings = RaceManager.prototype._updateStandings;
+    let results;
+    f.game.hud.showResults = (data) => { results = data; };
+    f.manager.race = RACE_BY_ID.dockside;
+    f.manager.phase = 'racing';
+    f.manager.lap = 2;
+    f.manager.nextIdx = 0;
+    f.manager.time = 45;
+    f.manager._finish();
+    assert.equal(f.manager.position, 1);
+    assert.deepEqual(f.game.save.completed, ['dockside']);
+    assert.equal(f.game.save.wins, 1);
+    assert.equal(results.position, 1);
+    assert.equal(results.unlockName, 'SUNSET STRIP');
+  } finally {
+    if (previous === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previous;
+  }
+});
+
 test('split-screen and online finishes never enter the career race average', () => {
   const split = raceFixture();
   split.manager.race = RACE_BY_ID.dockside;
