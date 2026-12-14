@@ -8,6 +8,7 @@ test('owner dashboard includes the controls required before the login gate is sh
     'leaderboardPublishedAt', 'leaderboardNextRefreshAt', 'leaderboardRefreshAt',
     'leaderboardSave', 'leaderboardCancel',
   ];
+  assert.match(html, /<div id="adminSignIn" class="admin-signin">/);
   for (const id of ids) {
     assert.match(html, new RegExp(`id="${id}"`), `admin.html is missing ${id}`);
   }
