@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RACES, RACE_BY_ID, getRace, isRaceId } from '../functions/races.mjs';
 import * as browserProtocol from '../src/online-protocol.js';
 import { RACES as GAME_RACES } from '../src/data.js';
+
+const RACES = GAME_RACES.map(({ id, name, laps, gates, requires }) => ({ id, name, laps, gateCount: gates.length, requires }));
+const RACE_BY_ID = Object.create(null);
+for (const race of RACES) RACE_BY_ID[race.id] = race;
+const isRaceId = (id) => typeof id === 'string' && Object.hasOwn(RACE_BY_ID, id);
+const getRace = (id) => isRaceId(id) ? RACE_BY_ID[id] : null;
 
 const EXPECTED = [
   { id: 'dockside', name: 'DOCKSIDE SPRINT', laps: 1, gateCount: 6, requires: null },

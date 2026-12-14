@@ -261,6 +261,7 @@
               <input id="gatePass" class="gate-input" type="password" name="password" maxlength="64"
                      autocomplete="current-password" placeholder="at least 8 characters" />
             </label>
+            <div id="gateHcaptcha" class="h-captcha" data-sitekey="__HCAPTCHA_SITE_KEY__"></div>
             <button id="gateSubmit" class="btn btn-primary gate-submit" type="submit">
               <span class="btn-tag">ENTER</span><span id="gateSubmitLabel">SIGN IN</span><span class="btn-arrow">›</span>
             </button>
@@ -765,11 +766,9 @@
     <div id="hintBox" class="hidden"></div>
   </div>
 
-  <script async defer src="https://challenges.cloudflare.com/turnstile/v0/api.js" id="turnstileScript"></script>
   <script type="module" src="./src/client-error.js"></script>
   <script src="./vendor/realtimekit/browser.js"></script>
-  <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js"
-          data-cf-beacon='{"token": "065f387d9fc14894b1bf2e54d268a7ea"}'></script>
+  <script async defer src="https://js.hcaptcha.com/1/api.js"></script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

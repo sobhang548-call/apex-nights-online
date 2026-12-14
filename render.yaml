@@ -1,9 +1,0 @@
-services:
-  - type: web
-    name: apex-nights-online
-    runtime: node
-    plan: free
-    buildCommand: npm ci && node scripts/build.mjs
-    startCommand: npm start
-    healthCheckPath: /api/health
-    autoDeploy: true

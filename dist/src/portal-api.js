@@ -6,9 +6,9 @@
 // hosted deployment, so a copy opened from disk or a plain local server has no
 // Worker behind it — and the one useful thing left to say is where the real
 // site lives.
-export const SITE_URL = 'https://apex-nights-racing.apex-nights.workers.dev/';
+export const SITE_URL = 'https://apex-nights-online-production.up.railway.app/';
 const LOCAL_HOSTS = ['', 'localhost', '127.0.0.1', '[::1]'];
-const HOSTED = /(^|\.)workers\.dev$/i.test(window.location.hostname)
+const HOSTED = /(^|\.)up\.railway\.app$/i.test(window.location.hostname)
   || LOCAL_HOSTS.slice(1).includes(window.location.hostname);
 
 export const MESSAGES = {
@@ -26,9 +26,8 @@ export const MESSAGES = {
   invalid_realname: 'Your real name is required — use 2 to 60 characters.',
   invalid_password: 'Passwords need at least 8 characters.',
   invalid_input: 'Check the name and password.',
-  turnstile_required: 'Complete the security check, then try again.',
-  turnstile_failed: 'The security check expired or failed. Complete a new one and try again.',
-  turnstile_unavailable: 'The security service is not answering. Please try again shortly.',
+  hcaptcha_required: 'Complete the security check, then try again.',
+  hcaptcha_failed: 'The security check expired or failed. Complete a new one and try again.',
   invalid_event: 'That event is not recognised.',
   invalid_lap: 'That lap time is not usable.',
   invalid_race: 'That race is not on the online leaderboard.',

@@ -6,6 +6,11 @@ let player = null;
 let mode = 'signin';
 
 const $ = (id) => document.getElementById(id);
+const captchaToken = () => {
+  const widget = $('gateHcaptcha');
+  return widget?.dataset.sitekey && widget.dataset.sitekey !== '__HCAPTCHA_SITE_KEY__'
+    ? (globalThis.hcaptcha?.getResponse?.(widget) || '') : '';
+};
 const bounded = (value, min, max, fallback) => (
   typeof value === 'number' && Number.isFinite(value) ? Math.min(Math.max(value, min), max) : fallback);
 
@@ -41,8 +46,11 @@ async function authenticate(input) {
   const path = input.mode === 'join' ? '/api/register'
     : input.mode === 'owner' ? '/api/claim-owner' : '/api/login';
   const body = { username: input.username, password: input.password };
+  const token = captchaToken();
+  if (token) body.hcaptchaToken = token;
   if (input.mode !== 'signin') body.realName = input.realName;
   const out = await request(path, body);
+  globalThis.hcaptcha?.reset?.();
   if (!out.ok) return out;
   if (!isUser(out.data.user)) return { ok: false, message: MESSAGES.server };
   const admin = out.data.admin === true || out.data.user.admin === true;
@@ -63,6 +71,8 @@ export async function gate() {
   $('gateHelp')?.addEventListener('click', () => toggleHelper());
 
   gate.classList.remove('hidden');
+  const captcha = $('gateHcaptcha');
+  if (!captcha?.dataset.sitekey || captcha.dataset.sitekey === '__HCAPTCHA_SITE_KEY__') captcha?.classList.add('hidden');
   setMode('signin');
   const status = await request('/api/status');
   if (status.ok) {

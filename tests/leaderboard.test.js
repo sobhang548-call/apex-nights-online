@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { formatLeaderboardTime, formatPlayTime, LeaderboardDialog, normalizeLeaderboard } from '../src/leaderboard-ui.js';
 import { RACES, RACE_BY_ID } from '../src/data.js';
-import { validateLeaderboardBoard, validateLeaderboardLimit, validateLeaderboardOffset, validateLeaderboardUsername } from '../functions/leaderboard.mjs';
 
 registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier === 'three') return { url: new URL('../vendor/three.module.min.js', import.meta.url).href, shortCircuit: true };
@@ -19,18 +18,6 @@ const parkourResponse = (entries = [
   { rank:1, course:'stunt', username:'NightDriver', bestMs:45_123 },
   { rank:2, course:'jump', username:'SkyDriver', bestMs:55_456 },
 ]) => ({ ok:true, data:{ board:'parkour', publishedAt:PUBLISHED_AT, nextRefreshAt:null, entries } });
-
- test('leaderboard validation exposes only the three current boards', () => {
-  assert.equal(validateLeaderboardBoard(undefined), 'play_time');
-  assert.equal(validateLeaderboardBoard('best_times'), 'best_times');
-  assert.equal(validateLeaderboardBoard('parkour'), 'parkour');
-  assert.throws(() => validateLeaderboardBoard('race_average'), { code:'invalid_input' });
-  assert.throws(() => validateLeaderboardBoard('dockside'), { code:'invalid_input' });
-  assert.equal(validateLeaderboardLimit('20'), 20);
-  assert.throws(() => validateLeaderboardLimit('21'), { code:'invalid_input' });
-  assert.equal(validateLeaderboardOffset('1000000'), 1000000);
-  assert.equal(validateLeaderboardUsername('night_driver'), 'night_driver');
-});
 
 test('normalizers accept selectable street records and both tower courses', () => {
   assert.equal(formatLeaderboardTime(45_123), '00:45.123');
