@@ -1773,7 +1773,8 @@ function showSignIn(message) {
   playersAction.classList.add('hidden');
   shellEl.classList.add('hidden');
   signInEl.classList.remove('hidden');
-  ownerMsg.textContent = message || '';
+  const notice = message || 'Enter the owner name and password to continue.';
+  ownerMsg.textContent = notice;
   ownerMsg.classList.remove('is-good');
   ownerMsg.classList.toggle('is-bad', !!message);
   $('ownerUser').focus();
