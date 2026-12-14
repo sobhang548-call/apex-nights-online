@@ -126,6 +126,14 @@ async function ask(text) {
   status.textContent = 'Thinking…';
   row('user', text);
   input.value = '';
+  // Controller help is deterministic and should not be replaced by a generic
+  // model response, especially for PlayStation setup and button mapping.
+  if (/playstation|ps4|ps5|dualshock|dualsense|controller|gamepad|keyboard|bind/.test(text.toLowerCase())) {
+    row('assistant', localAnswer(text));
+    status.textContent = 'Game controls help';
+    setBusy(false);
+    return;
+  }
   const requestId = crypto.randomUUID();
   const out = await api('/api/helper/message', { body: { requestId, text } });
   if (version !== generation) return;
