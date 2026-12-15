@@ -47,6 +47,13 @@ db.exec(`
     last_seen_at INTEGER NOT NULL,
     last_device TEXT NOT NULL DEFAULT ''
   );
+  CREATE TABLE IF NOT EXISTS activity_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    play_ms INTEGER NOT NULL DEFAULT 0,
+    races INTEGER NOT NULL DEFAULT 0
+  );
 `);
 
 // Older Railway volumes predate phone collection. Add the nullable-safe column
@@ -157,6 +164,17 @@ export function saveMetric(metric) {
       first_seen_at=excluded.first_seen_at, last_seen_at=excluded.last_seen_at, last_device=excluded.last_device`)
     .run(metric.id, metric.playerId || null, metric.visitorKey || null, metric.visits || 0,
       metric.playMs || 0, metric.races || 0, metric.firstSeenAt, metric.lastSeenAt, metric.lastDevice || '');
+}
+
+export function saveActivityEvent(playerId, event) {
+  if (!playerId || (!event.playMs && !event.races)) return;
+  db.prepare('INSERT INTO activity_events (player_id, at, play_ms, races) VALUES (?, ?, ?, ?)')
+    .run(playerId, Number(event.at) || Date.now(), Math.max(0, Math.round(Number(event.playMs) || 0)), Math.max(0, Math.round(Number(event.races) || 0)));
+}
+
+export function loadActivityEvents() {
+  return db.prepare('SELECT player_id, at, play_ms, races FROM activity_events ORDER BY at ASC').all()
+    .map((row) => ({ playerId: row.player_id, at: Number(row.at), playMs: Number(row.play_ms) || 0, races: Number(row.races) || 0 }));
 }
 
 export { file as persistenceFile };

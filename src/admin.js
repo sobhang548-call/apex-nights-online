@@ -294,6 +294,7 @@ function rosterRow(row) {
   const entry = {
     tr: document.createElement('tr'),
     name: cell('', 'name'),
+    phone: cell('', 'phone'),
     state: cell('', 'state'),
     seen: cell('', 'admin-ts'),
     visits: cell('', 'num'),
@@ -307,10 +308,11 @@ function rosterRow(row) {
   // The card layout the roster falls back to on a narrow window reads its labels
   // from here, so thead can stay the single source of truth for the wide table.
   entry.seen.dataset.label = 'LAST SEEN';
+  entry.phone.dataset.label = 'PHONE';
   entry.visits.dataset.label = 'VISITS';
   entry.races.dataset.label = 'RACES';
   entry.play.dataset.label = 'PLAY TIME';
-  entry.tr.append(entry.name, entry.state, entry.seen, entry.visits, entry.races, entry.play, entry.acts);
+  entry.tr.append(entry.name, entry.phone, entry.state, entry.seen, entry.visits, entry.races, entry.play, entry.acts);
   // Anywhere on the row opens the driver, so a click still lands even when the
   // far-right button is the one sitting under something.
   entry.tr.addEventListener('click', (event) => {
@@ -322,7 +324,7 @@ function rosterRow(row) {
 }
 
 function paintRosterName(entry, row) {
-  const key = JSON.stringify([row.username, row.real_name, row.admin === true]);
+    const key = JSON.stringify([row.username, row.real_name, row.phone, row.admin === true]);
   if (entry.nameKey === key) return;
   entry.nameKey = key;
   entry.name.replaceChildren();
@@ -388,6 +390,7 @@ function renderPlayers(items, total) {
     const entry = rosterRow(row);
     live.add(row.id);
     paintRosterName(entry, row);
+    put(entry.phone, typeof row.phone === 'string' && row.phone ? row.phone : '—');
     paintRosterState(entry, row);
     paintRosterActs(entry, row);
     put(entry.visits, num(row.visits));
@@ -1032,10 +1035,10 @@ const LEADERBOARD_DAY_MS = 86_400_000;
 const LEADERBOARD_MAX_SCHEDULE_MS = 366 * LEADERBOARD_DAY_MS;
 const LEADERBOARD_USERNAME = /^[a-z0-9][a-z0-9_-]{2,23}$/;
 const LEADERBOARD_PERIODS = Object.freeze([
-  { key: 'today', label: 'Today' },
-  { key: '7d', label: 'Last 7 days' },
-  { key: '30d', label: 'Last 30 days' },
-  { key: 'all', label: 'All-time' },
+  { key: 'yesterday', label: 'Yesterday' },
+  { key: 'last_week', label: 'Last week' },
+  { key: 'last_month', label: 'Last month' },
+  { key: 'last_year', label: 'Last year' },
 ]);
 const leaderboardNumber = new Intl.NumberFormat('en-US');
 
@@ -1533,6 +1536,9 @@ function renderDetail(data) {
   // so an empty card means the driver joined before that and is not a data fault.
   if (typeof player.real_name === 'string' && player.real_name) {
     cards.unshift(statCard('Real name', player.real_name));
+  }
+  if (typeof player.phone === 'string' && player.phone) {
+    cards.unshift(statCard('Phone', player.phone));
   }
   detailStats.append(...cards);
   detailNote.textContent = `Device: ${player.last_device || '—'}`;

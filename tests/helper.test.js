@@ -436,7 +436,7 @@ test('offline fallback distinguishes published leaderboards from owner period su
     /frozen (?:published )?snapshots?/i,
     /public refresh.*published snapshot.*(?:does not|not).*recompute/i,
     /owner.*one-time refresh/i,
-    /Today.*Last 7 days.*Last 30 days.*All-time.*owner dashboard/i,
+    /Yesterday.*Last week.*Last month.*Last year.*owner dashboard/i,
   ]) assert.match(answer, rule);
 });
 
