@@ -1,3 +1,4 @@
+// Module responsibility: vehicle and world visual effects.
 import * as THREE from "three";
 import { POINT_SCALE } from "../util.js";
 

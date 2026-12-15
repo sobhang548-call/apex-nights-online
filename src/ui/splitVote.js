@@ -1,3 +1,4 @@
+// Module responsibility: split-screen vote presentation and input.
 import { RACES, RACE_BY_ID } from "../data.js";
 
 const $ = (id) => document.getElementById(id);

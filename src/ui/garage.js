@@ -1,3 +1,4 @@
+// Module responsibility: garage screen presentation and upgrade controls.
 import {
   UPGRADES,
   upgradeCost,

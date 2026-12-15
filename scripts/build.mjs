@@ -1,3 +1,4 @@
+// Module responsibility: deterministic source-to-dist publication build.
 import {
   cp,
   readdir,

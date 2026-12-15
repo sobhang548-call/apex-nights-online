@@ -1,3 +1,4 @@
+// Module responsibility: online race state and remote participant coordination.
 import { CAR_BY_ID, RACE_BY_ID, purchasedCosmetics } from "../data.js";
 import { applyRemotePose, separateOnlineVehicles } from "./online-collision.js";
 

@@ -1,3 +1,4 @@
+// Module responsibility: chase camera modes and cinematic camera motion.
 import * as THREE from "three";
 import { clamp, damp, smoothstep, wrapAngle } from "../util.js";
 

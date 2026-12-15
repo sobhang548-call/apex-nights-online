@@ -1,3 +1,4 @@
+// Module responsibility: player and traffic vehicle simulation and presentation.
 import * as THREE from "three";
 import { buildCarModel, disposeCarModel } from "./model.js";
 import { computeStats } from "../data.js";

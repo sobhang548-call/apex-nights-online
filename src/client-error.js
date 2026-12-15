@@ -1,3 +1,4 @@
+// Module responsibility: safe client-error reporting and redaction.
 import { request } from "./portal-api.js";
 
 const VERSION = "2.3.0";

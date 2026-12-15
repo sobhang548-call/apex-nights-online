@@ -1,3 +1,4 @@
+// Module responsibility: shared math, formatting, and browser utility functions.
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const damp = (current, target, lambda, dt) =>

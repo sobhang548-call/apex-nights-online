@@ -1,3 +1,4 @@
+// Module responsibility: vehicle preview scene presentation.
 import * as THREE from "three";
 import { buildCarModel, disposeCarModel } from "../car/model.js";
 

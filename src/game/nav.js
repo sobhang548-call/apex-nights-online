@@ -1,3 +1,4 @@
+// Module responsibility: navigation routes, beacons, and map guidance.
 import * as THREE from "three";
 import { ROAD_LINES, RING, AVENUES, COAST_BRIDGES } from "../data.js";
 import { inAirfieldSite } from "../world/city.js";

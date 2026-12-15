@@ -1,3 +1,4 @@
+// Module responsibility: APEX Tower entry and return-pose state.
 function validPose(pose) {
   return (
     pose &&

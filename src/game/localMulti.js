@@ -1,3 +1,4 @@
+// Module responsibility: local split-screen participant coordination.
 import * as THREE from "three";
 import {
   CAR_BY_ID,

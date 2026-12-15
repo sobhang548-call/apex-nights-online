@@ -1,3 +1,4 @@
+// Module responsibility: vehicle specification panel presentation.
 import { computeStats } from "../data.js";
 import { clamp } from "../util.js";
 

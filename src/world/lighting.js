@@ -1,3 +1,4 @@
+// Module responsibility: city lighting fixtures and pooled light updates.
 const TIERS = ["low", "medium", "high", "ultra"];
 const AUTO_SIZES = { low: 768, medium: 1280, high: 2048, ultra: 4096 };
 const LOW_SIZES = { low: 512, medium: 768, high: 1280, ultra: 1280 };

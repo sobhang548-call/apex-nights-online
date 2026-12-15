@@ -1,3 +1,4 @@
+// Module responsibility: online free-roam session coordination.
 import { CAR_BY_ID, purchasedCosmetics } from "../data.js";
 import { getTowerSpawn } from "../world/apex-tower.js";
 import { applyRemotePose, separateOnlineVehicles } from "./online-collision.js";

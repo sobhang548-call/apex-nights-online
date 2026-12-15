@@ -1,3 +1,4 @@
+// Module responsibility: browser authentication gate and session lifecycle callbacks.
 import { isUser, MESSAGES, request } from "./portal-api.js";
 import { toggleHelper } from "./helper.js";
 

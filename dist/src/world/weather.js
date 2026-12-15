@@ -1,3 +1,4 @@
+// Module responsibility: weather state, particles, and visual transitions.
 import * as THREE from "three";
 import { lerp, clamp, mulberry32, POINT_SCALE } from "../util.js";
 

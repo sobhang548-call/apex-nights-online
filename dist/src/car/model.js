@@ -1,3 +1,4 @@
+// Module responsibility: vehicle geometry, materials, and model assembly.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RIMS, SPOILERS, NEONS } from "../data.js";

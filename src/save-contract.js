@@ -1,3 +1,4 @@
+// Module responsibility: save-shape defaults, migration, and validation.
 const finiteTimestamp = (value) =>
   Number.isFinite(value) && value >= 0 ? value : null;
 

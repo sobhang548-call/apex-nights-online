@@ -1,3 +1,4 @@
+// Module responsibility: sky, sun, fog, and shadow presentation.
 import * as THREE from "three";
 import { clamp, lerp, smoothstep, createCanvas, mulberry32 } from "../util.js";
 import { shadowMapConfig } from "./lighting.js";

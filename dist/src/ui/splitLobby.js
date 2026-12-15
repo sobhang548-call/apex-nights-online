@@ -1,3 +1,4 @@
+// Module responsibility: split-screen lobby presentation and controls.
 import { CAR_BY_ID, PAINTS } from "../data.js";
 
 const $ = (id) => document.getElementById(id);

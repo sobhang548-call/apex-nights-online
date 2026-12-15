@@ -1,3 +1,4 @@
+// Module responsibility: SQLite schema, migrations, and durable game records.
 import crypto from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";

@@ -859,6 +859,7 @@ export class World {
     this.lampPositions = [];
     this.lampLightIds = [];
     this.night = 0;
+    this._lastMaterialNight = null;
     this._lampTimer = 0;
     this._glowTimer = 0;
     this.performanceRelief = 0;
@@ -10728,27 +10729,37 @@ export class World {
         return { mat, style, night: FACADE_NIGHT[style] ?? 0.85 };
       });
     }
-    for (const f of this._facadeList) {
-      const mat = f.mat;
-      mat.emissiveIntensity = night * 1.15;
-      // Albedo is authored for noon and dimmed to the style's night value, so
-      // glass towers keep their daylight tone without turning into black slabs.
-      mat.color.setScalar(1 - (1 - f.night) * night);
-      mat.envMapIntensity =
-        (f.style === "glass" ? 1.3 : 0.4) * (1 - night * 0.35);
-    }
-    this.mats.storefront.emissiveIntensity = night * 1.5;
-    this.mats.lampHead.emissiveIntensity = 0.15 + night * 5.0;
-    this.mats.pool.opacity = clamp(night * 0.55, 0, 0.55);
-    this.poolMesh.visible = night > 0.06;
-    this.lampPoints.material.opacity = clamp(night * 0.9, 0, 0.9);
-    this.lampPoints.visible = night > 0.06;
-    this.mats.billboard.color.setScalar(1 - night * 0.35);
+    // The sun moves continuously, but these values are only visible after a
+    // few thousandths of a night-cycle change. Material writes are GPU uniform
+    // traffic, so keep the exact first-frame update and skip imperceptible
+    // repeats while the car is catching up after a hitch.
+    if (
+      this._lastMaterialNight === null ||
+      Math.abs(night - this._lastMaterialNight) >= 0.003
+    ) {
+      for (const f of this._facadeList) {
+        const mat = f.mat;
+        mat.emissiveIntensity = night * 1.15;
+        // Albedo is authored for noon and dimmed to the style's night value, so
+        // glass towers keep their daylight tone without turning into black slabs.
+        mat.color.setScalar(1 - (1 - f.night) * night);
+        mat.envMapIntensity =
+          (f.style === "glass" ? 1.3 : 0.4) * (1 - night * 0.35);
+      }
+      this.mats.storefront.emissiveIntensity = night * 1.5;
+      this.mats.lampHead.emissiveIntensity = 0.15 + night * 5.0;
+      this.mats.pool.opacity = clamp(night * 0.55, 0, 0.55);
+      this.poolMesh.visible = night > 0.06;
+      this.lampPoints.material.opacity = clamp(night * 0.9, 0, 0.9);
+      this.lampPoints.visible = night > 0.06;
+      this.mats.billboard.color.setScalar(1 - night * 0.35);
 
-    // damp night asphalt: sharper reflections of lamps and neon
-    this.mats.asphalt.roughness = 0.94 - night * 0.2;
-    this.mats.asphalt.metalness = 0.02 + night * 0.14;
-    this.mats.concrete.roughness = 0.9 - night * 0.08;
+      // Damp night asphalt: sharper reflections of lamps and neon.
+      this.mats.asphalt.roughness = 0.94 - night * 0.2;
+      this.mats.asphalt.metalness = 0.02 + night * 0.14;
+      this.mats.concrete.roughness = 0.9 - night * 0.08;
+      this._lastMaterialNight = night;
+    }
     this._fillGlowPool(night, focus, visualDt);
 
     this.waterMat.uniforms.time.value = this._time;

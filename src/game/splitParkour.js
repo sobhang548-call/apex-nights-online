@@ -1,3 +1,4 @@
+// Module responsibility: split-screen parkour race coordination.
 import {
   getParkourCourse,
   createParkourEvent,

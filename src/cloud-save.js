@@ -1,3 +1,4 @@
+// Module responsibility: account-scoped cloud progress synchronization.
 import {
   careerPayload,
   careerProgress,

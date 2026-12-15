@@ -1,3 +1,4 @@
+// Module responsibility: split-screen garage presentation and controls.
 import {
   CAR_BY_ID,
   PAINTS,

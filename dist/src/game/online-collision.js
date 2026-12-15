@@ -1,3 +1,4 @@
+// Module responsibility: online vehicle collision resolution helpers.
 const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const MAX_OFFSET = 12;
 const CONTACT_HOLD = 0.18;

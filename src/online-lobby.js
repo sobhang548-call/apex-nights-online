@@ -1,3 +1,4 @@
+// Module responsibility: online room lobby controls and readiness flow.
 import { CAR_BY_ID, RACE_BY_ID } from "./data.js";
 import { getParkourCourse } from "./game/parkour.js";
 import { OnlineTransport } from "./online.js";

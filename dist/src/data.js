@@ -1,3 +1,4 @@
+// Module responsibility: static game data for cars, races, challenges, and tuning.
 // ─────────────────────────────────────────────────────────────
 // APEX NIGHTS — game data. All cars are original designs inspired
 // by the great German and Italian performance machines.

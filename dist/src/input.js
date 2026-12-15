@@ -1,3 +1,4 @@
+// Module responsibility: keyboard, gamepad, and action-edge input state.
 const BLOCK_DEFAULT = new Set([
   "Space",
   "ArrowUp",

@@ -1,3 +1,4 @@
+// Module responsibility: settings screen controls and persistence.
 import {
   ACTIONS,
   PAD_LABELS,

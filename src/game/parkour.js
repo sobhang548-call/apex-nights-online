@@ -1,3 +1,4 @@
+// Module responsibility: parkour course definitions and local challenge state.
 export const PARKOUR_COUNTDOWN_MS = 3000;
 export const PARKOUR_INTERMISSION_MS = 2500;
 

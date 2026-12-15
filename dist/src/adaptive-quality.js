@@ -1,3 +1,4 @@
+// Module responsibility: adaptive quality governor and bounded render/traffic profiles.
 const LEVELS = Object.freeze([
   Object.freeze({
     renderScale: 1,

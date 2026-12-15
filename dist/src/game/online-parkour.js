@@ -1,3 +1,4 @@
+// Module responsibility: online parkour session coordination.
 import { CAR_BY_ID, purchasedCosmetics } from "../data.js";
 import { applyRemotePose } from "./online-collision.js";
 import { getParkourCourse, parkourActiveAttempt } from "./parkour.js";

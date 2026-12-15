@@ -1,3 +1,4 @@
+// Module responsibility: voice-room client lifecycle and microphone controls.
 const TOKEN_MAX_BYTES = 16 * 1024;
 const MAX_TOKEN_LIFE_MS = 16 * 60 * 1000;
 const encoder = new TextEncoder();

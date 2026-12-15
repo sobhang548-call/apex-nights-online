@@ -1,3 +1,4 @@
+// Module responsibility: leaderboard dialog rendering and board selection.
 import { RACES, RACE_BY_ID } from "./data.js";
 
 const USER_NAME = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,23}$/;

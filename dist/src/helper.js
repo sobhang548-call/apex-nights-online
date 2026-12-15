@@ -1,3 +1,4 @@
+// Module responsibility: shared browser helpers and small utility primitives.
 let panel, log, input, send, status, toggle;
 let wired = false;
 let generation = 0;

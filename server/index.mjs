@@ -1,3 +1,4 @@
+// Module responsibility: HTTP, WebSocket, authentication, leaderboard, and metrics server.
 import http from "node:http";
 import crypto from "node:crypto";
 import { createReadStream } from "node:fs";

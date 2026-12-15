@@ -1,3 +1,4 @@
+// Module responsibility: dealer screen presentation and purchase controls.
 import { CARS, CAR_BY_ID, BRANDS, emptyCosmetics } from "../data.js";
 import { ensureCarState } from "../storage.js";
 import { formatMoney } from "../util.js";
