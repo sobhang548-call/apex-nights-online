@@ -69,6 +69,9 @@ const leaderboardSave = $('leaderboardSave');
 const leaderboardCancel = $('leaderboardCancel');
 const leaderboardPeriodsEl = $('leaderboardPeriods');
 const leaderboardEmpty = $('leaderboardEmpty');
+const leaderboardRaceSelect = $('leaderboardRaceSelect');
+const leaderboardRaceRecordsEl = $('leaderboardRaceRecords');
+const leaderboardRaceEmpty = $('leaderboardRaceEmpty');
 const leaderboardCards = [...document.querySelectorAll('.leaderboard-schedule-card[data-board]')];
 let leaderboardState = null;
 let leaderboardWriteBusy = false;
@@ -1040,7 +1043,20 @@ const LEADERBOARD_PERIODS = Object.freeze([
   { key: 'last_month', label: 'Last month' },
   { key: 'last_year', label: 'Last year' },
 ]);
+const OWNER_RACES = Object.freeze([
+  ['dockside', 'DOCKSIDE SPRINT'], ['sunset', 'SUNSET STRIP'], ['downtown', 'DOWNTOWN DASH'],
+  ['neon', 'NEON MILE'], ['harbor', 'HARBOR GP'], ['industrial', 'INDUSTRIAL LOOP'],
+  ['coast', 'COAST RUN'], ['zenith', 'ZENITH RUN'], ['midtown', 'MIDTOWN MAYHEM'],
+  ['ring', 'RING OF FIRE'], ['king', 'KING OF THE CITY'], ['legend', 'CITY LEGEND'],
+]);
 const leaderboardNumber = new Intl.NumberFormat('en-US');
+
+for (const [value, label] of OWNER_RACES) {
+  const option = document.createElement('option');
+  option.value = value;
+  option.textContent = label;
+  leaderboardRaceSelect.append(option);
+}
 
 function isoInstant(value) {
   if (typeof value !== 'string' || !value) return null;
@@ -1097,14 +1113,13 @@ function updateLeaderboardInputLimits() {
 function leaderboardRows(raw, board) {
   if (!Array.isArray(raw)) return [];
   const rows = [];
-  for (const row of raw.slice(0, 3)) {
+  for (const row of raw.slice(0, 20)) {
     if (!row || typeof row.username !== 'string' || !LEADERBOARD_USERNAME.test(row.username)) continue;
     if (board === 'playTime') {
       if (!Number.isSafeInteger(row.playMs) || row.playMs <= 0) continue;
       rows.push({ username: row.username, playMs: row.playMs });
-    } else if (Number.isSafeInteger(row.averageMs) && row.averageMs > 0
-      && Number.isSafeInteger(row.raceCount) && row.raceCount >= 3) {
-      rows.push({ username: row.username, averageMs: row.averageMs, raceCount: row.raceCount });
+    } else if (Number.isSafeInteger(row.bestMs) && row.bestMs > 0) {
+      rows.push({ username: row.username, bestMs: row.bestMs, raceId: row.raceId });
     }
   }
   return rows;
@@ -1115,14 +1130,19 @@ function normalizeLeaderboard(data, fallbackPeriods) {
   const source = Array.isArray(data.periods) ? data.periods : fallbackPeriods;
   const periods = LEADERBOARD_PERIODS.map((period) => {
     const found = Array.isArray(source) ? source.find((item) => item && item.key === period.key) : null;
-    return { key: period.key, label: period.label, playTime: leaderboardRows(found?.playTime, 'playTime'), raceAverage: leaderboardRows(found?.raceAverage, 'raceAverage') };
+    return { key: period.key, label: period.label, playTime: leaderboardRows(found?.playTime, 'playTime') };
   });
   const schedules = {};
   for (const card of leaderboardCards) {
     const key = card.dataset.board;
     schedules[key] = data.schedules?.[key] === null ? null : isoInstant(data.schedules?.[key]);
   }
-  return { publishedAt: isoInstant(data.publishedAt), nextRefreshAt: schedules.play_time || null, schedules, periods };
+  return {
+    publishedAt: isoInstant(data.publishedAt), nextRefreshAt: schedules.play_time || null, schedules, periods,
+    raceId: typeof data.raceId === 'string' ? data.raceId : 'dockside',
+    raceName: typeof data.raceName === 'string' ? data.raceName : 'DOCKSIDE SPRINT',
+    raceRecords: leaderboardRows(data.raceRecords, 'race'),
+  };
 }
 
 function paintLeaderboardTime(node, value) {
@@ -1137,6 +1157,7 @@ function paintLeaderboardBusy() {
     if (cancel) cancel.disabled = leaderboardWriteBusy || !leaderboardState?.schedules?.[card.dataset.board];
     card.querySelector('[data-refresh]')?.toggleAttribute('disabled', leaderboardWriteBusy);
   }
+  leaderboardRaceSelect.disabled = leaderboardWriteBusy;
   leaderboardScheduleEl.setAttribute('aria-busy', String(leaderboardWriteBusy));
 }
 
@@ -1150,6 +1171,7 @@ function paintLeaderboardMetadata() {
     const input = card.querySelector('[data-refresh]');
     if (input && !leaderboardWriteBusy && !leaderboardInputDirty) input.value = next ? localInputValue(next) : '';
   }
+  if (leaderboardState?.raceId && leaderboardRaceSelect.value !== leaderboardState.raceId) leaderboardRaceSelect.value = leaderboardState.raceId;
   paintLeaderboardBusy();
 }
 
@@ -1164,58 +1186,73 @@ function leaderboardEmptyMessage() {
   return scheduled.length ? `${scheduled.length} public leaderboard schedule${scheduled.length === 1 ? '' : 's'} active.` : 'No refresh is scheduled. Each public board remains frozen until its owner schedules a refresh.';
 }
 
-function leaderboardRow(entry, board, rank, periodLabel, maxPlayMs, fastestAverageMs) {
+function leaderboardRow(entry, board, rank, maxValue) {
   const row = document.createElement('li');
-  row.className = `leaderboard-dashboard-row is-${board === 'playTime' ? 'play' : 'average'}`;
+  row.className = `leaderboard-dashboard-row is-${board === 'playTime' ? 'play' : 'race'}`;
   row.tabIndex = 0;
-  const share = board === 'playTime' ? (maxPlayMs > 0 ? (entry.playMs / maxPlayMs) * 100 : 0) : (fastestAverageMs > 0 ? (fastestAverageMs / entry.averageMs) * 100 : 0);
+  const share = board === 'playTime'
+    ? (maxValue > 0 ? (entry.playMs / maxValue) * 100 : 0)
+    : (entry.bestMs > 0 && maxValue > 0 ? (maxValue / entry.bestMs) * 100 : 0);
   row.style.setProperty('--leaderboard-bar', `${Math.max(2, Math.min(100, Math.round(share)))}%`);
   const rankNode = document.createElement('span'); rankNode.className = 'leaderboard-dashboard-rank'; rankNode.textContent = String(rank);
   const name = document.createElement('span'); name.className = 'leaderboard-dashboard-name'; name.textContent = entry.username;
   const value = document.createElement('span'); value.className = 'leaderboard-dashboard-value';
   const main = document.createElement('b'); const detail = document.createElement('small');
   if (board === 'playTime') { main.textContent = fmtDuration(entry.playMs); detail.textContent = `${leaderboardNumber.format(entry.playMs)} ms`; }
-  else { main.textContent = fmtLap(entry.averageMs); detail.textContent = `${leaderboardNumber.format(entry.averageMs)} ms · ${entry.raceCount} races`; }
+  else { main.textContent = fmtLap(entry.bestMs); detail.textContent = `${leaderboardNumber.format(entry.bestMs)} ms`; }
   value.append(main, detail); const bar = document.createElement('i'); bar.className = 'leaderboard-dashboard-bar'; bar.setAttribute('aria-hidden', 'true'); row.append(rankNode, name, value, bar); return row;
 }
 
-function leaderboardBoard(period, board, maxPlayMs, fastestAverageMs) {
+function leaderboardBoard(period, board, maxPlayMs) {
   const section = document.createElement('section');
-  const id = `leaderboard-${period.key}-${board === 'playTime' ? 'play-time' : 'race-average'}`;
-  section.className = `leaderboard-dashboard-board is-${board === 'playTime' ? 'play' : 'average'}`; section.setAttribute('aria-labelledby', id);
-  const heading = document.createElement('h5'); heading.id = id; heading.textContent = board === 'playTime' ? 'PLAY TIME' : 'RACE AVERAGE'; section.append(heading);
-  const entries = period[board];
+  const id = `leaderboard-${period.key}-play-time`;
+  section.className = 'leaderboard-dashboard-board is-play'; section.setAttribute('aria-labelledby', id);
+  const heading = document.createElement('h5'); heading.id = id; heading.textContent = 'PLAY TIME'; section.append(heading);
+  const entries = period.playTime;
   if (!entries.length) { const empty = document.createElement('p'); empty.className = 'leaderboard-dashboard-no-data'; empty.textContent = 'No qualifying drivers.'; section.append(empty); return section; }
-  const list = document.createElement('ol'); for (const [index, entry] of entries.entries()) list.append(leaderboardRow(entry, board, index + 1, period.label, maxPlayMs, fastestAverageMs)); section.append(list); return section;
+  const list = document.createElement('ol'); for (const [index, entry] of entries.entries()) list.append(leaderboardRow(entry, board, index + 1, maxPlayMs)); section.append(list); return section;
 }
 
 function renderLeaderboardPeriods(periods) {
   clear(leaderboardPeriodsEl);
   const playValues = periods.flatMap((period) => period.playTime.map((entry) => entry.playMs));
-  const averageValues = periods.flatMap((period) => period.raceAverage.map((entry) => entry.averageMs));
-  const maxPlayMs = playValues.length ? Math.max(...playValues) : 0; const fastestAverageMs = averageValues.length ? Math.min(...averageValues) : 0;
-  const empty = !playValues.length && !averageValues.length; leaderboardPeriodsEl.classList.toggle('hidden', empty); leaderboardEmpty.classList.toggle('hidden', !empty); if (empty) return;
-  for (const period of periods) { const card = document.createElement('article'); card.className = 'leaderboard-dashboard-period'; card.setAttribute('role', 'listitem'); const heading = document.createElement('h4'); heading.textContent = period.label; card.append(heading, leaderboardBoard(period, 'playTime', maxPlayMs, fastestAverageMs), leaderboardBoard(period, 'raceAverage', maxPlayMs, fastestAverageMs)); leaderboardPeriodsEl.append(card); }
+  const maxPlayMs = playValues.length ? Math.max(...playValues) : 0;
+  const empty = !playValues.length;
+  leaderboardPeriodsEl.classList.toggle('hidden', empty);
+  leaderboardEmpty.classList.toggle('hidden', !empty);
+  if (empty) return;
+  for (const period of periods) {
+    const card = document.createElement('article'); card.className = 'leaderboard-dashboard-period'; card.setAttribute('role', 'listitem');
+    const heading = document.createElement('h4'); heading.textContent = period.label; card.append(heading, leaderboardBoard(period, 'playTime', maxPlayMs)); leaderboardPeriodsEl.append(card);
+  }
+}
+
+function renderLeaderboardRace(records) {
+  clear(leaderboardRaceRecordsEl);
+  const fastest = records.length ? records[0].bestMs : 0;
+  leaderboardRaceRecordsEl.classList.toggle('hidden', !records.length);
+  leaderboardRaceEmpty.classList.toggle('hidden', !!records.length);
+  for (const [index, entry] of records.entries()) leaderboardRaceRecordsEl.append(leaderboardRow(entry, 'race', index + 1, fastest));
 }
 
 function resetLeaderboardDashboard() {
-  leaderboardTicket += 1; leaderboardState = null; leaderboardWriteBusy = false; leaderboardInputDirty = false; clear(leaderboardPeriodsEl); leaderboardPeriodsEl.classList.add('hidden'); leaderboardEmpty.classList.remove('hidden');
+  leaderboardTicket += 1; leaderboardState = null; leaderboardWriteBusy = false; leaderboardInputDirty = false; clear(leaderboardPeriodsEl); clear(leaderboardRaceRecordsEl); leaderboardPeriodsEl.classList.add('hidden'); leaderboardEmpty.classList.remove('hidden'); leaderboardRaceRecordsEl.classList.add('hidden'); leaderboardRaceEmpty.classList.remove('hidden');
   updateLeaderboardInputLimits(); leaderboardTimezoneNote.textContent = `Inputs use ${browserTimezone()} browser-local time and are converted to UTC ISO instants. Published and scheduled timestamps use UTC.`; paintLeaderboardMetadata(); setLeaderboardStatus('Loading the publication schedules…', false, 'loading');
 }
 
 async function refreshLeaderboards() {
   if (!owner || leaderboardWriteBusy) return;
-  const ticket = ++leaderboardTicket; const out = await request('/api/admin/leaderboard'); if (ticket !== leaderboardTicket || !owner) return;
+  const ticket = ++leaderboardTicket; const raceId = leaderboardRaceSelect.value || 'dockside'; const out = await request(`/api/admin/leaderboard?raceId=${encodeURIComponent(raceId)}`); if (ticket !== leaderboardTicket || !owner) return;
   if (!out.ok) { setLeaderboardStatus(out.message, true, 'error'); return; }
   const next = normalizeLeaderboard(out.data); if (!next) { setLeaderboardStatus(MESSAGES.server, true, 'error'); return; }
-  leaderboardState = next; paintLeaderboardMetadata(); renderLeaderboardPeriods(next.periods); if (['loading', 'error'].includes(leaderboardScheduleStatus.dataset.state)) setLeaderboardStatus(leaderboardEmptyMessage());
+  leaderboardState = next; paintLeaderboardMetadata(); renderLeaderboardPeriods(next.periods); renderLeaderboardRace(next.raceRecords); if (['loading', 'error'].includes(leaderboardScheduleStatus.dataset.state)) setLeaderboardStatus(leaderboardEmptyMessage());
 }
 
 async function writeLeaderboardSchedule(board, refreshAt, successMessage) {
   if (!owner || leaderboardWriteBusy) return;
   const ticket = ++leaderboardTicket; leaderboardWriteBusy = true; paintLeaderboardBusy(); setLeaderboardStatus(refreshAt ? `Saving the ${board} refresh time…` : `Cancelling the ${board} schedule…`, false, 'loading');
   try {
-    const out = await request('/api/admin/leaderboard', { board, refreshAt });
+    const out = await request(`/api/admin/leaderboard?raceId=${encodeURIComponent(leaderboardRaceSelect.value || 'dockside')}`, { board, refreshAt });
     if (ticket !== leaderboardTicket || !owner) return;
     if (!out.ok) { setLeaderboardStatus(out.code === 'invalid_input' ? 'The server rejected that time. Choose a future instant within 366 days and try again.' : out.message, true, 'error'); return; }
     const next = normalizeLeaderboard(out.data, leaderboardState?.periods); if (!next) { setLeaderboardStatus(MESSAGES.server, true, 'error'); return; }
@@ -1237,6 +1274,7 @@ for (const card of leaderboardCards) {
   card.querySelector('[data-save]')?.addEventListener('click', () => saveLeaderboardCard(card));
   card.querySelector('[data-cancel]')?.addEventListener('click', () => { if (leaderboardState?.schedules?.[card.dataset.board]) void writeLeaderboardSchedule(card.dataset.board, null, `${card.querySelector('b')?.textContent || 'This'} schedule cancelled.`); });
 }
+leaderboardRaceSelect.addEventListener('change', () => { if (!leaderboardWriteBusy) void refreshLeaderboards(); });
 
 async function refreshChart() {
   const out = await request(`/api/admin/activity?days=${nights}`);

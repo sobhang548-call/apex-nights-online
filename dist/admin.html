@@ -139,10 +139,21 @@
         <p class="chart-note">Public boards show verified career records. Each board has its own optional refresh schedule.</p>
         <div class="chart-legend" aria-label="Leaderboard chart colors">
           <span class="chart-key"><i class="chart-swatch is-drivers" aria-hidden="true"></i>PLAY TIME · LONGER IS BETTER</span>
-          <span class="chart-key"><i class="chart-swatch is-returning" aria-hidden="true"></i>RACE AVERAGE · LOWER IS BETTER</span>
         </div>
         <div class="leaderboard-dashboard-periods" id="leaderboardPeriods" role="list" aria-label="Top three drivers yesterday, last week, last month, and last year"></div>
-        <div class="admin-empty" id="leaderboardEmpty">No qualifying leaderboard records yet.</div>
+        <div class="admin-empty" id="leaderboardEmpty">No qualifying play-time records yet.</div>
+        <section class="leaderboard-dashboard-race" aria-labelledby="leaderboardRaceTitle">
+          <div class="admin-panel-head leaderboard-dashboard-head">
+            <h4 id="leaderboardRaceTitle">BEST RACE RECORDS</h4>
+            <span class="admin-panel-note">Select a race to see its fastest players</span>
+          </div>
+          <label class="leaderboard-dashboard-race-picker">
+            <span class="ctl-name">RACE</span>
+            <select id="leaderboardRaceSelect" aria-label="Select a race for the owner leaderboard"></select>
+          </label>
+          <ol class="leaderboard-dashboard-race-records" id="leaderboardRaceRecords"></ol>
+          <div class="admin-empty hidden" id="leaderboardRaceEmpty">No completed records for this race yet.</div>
+        </section>
       </section>
     </div>
 
