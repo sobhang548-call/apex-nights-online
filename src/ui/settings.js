@@ -93,12 +93,6 @@ export class SettingsUI {
       this.refreshQuality();
       this.persist("Render scale updated.");
     });
-    $("trafficDensityRange").addEventListener("input", (e) => {
-      this.game.save.settings.trafficDensity = Number(e.target.value);
-      this.applyAdvanced(this.game.save.settings, "traffic");
-      this.refreshQuality();
-      this.persist("Traffic density updated.");
-    });
     $("shadowQualitySelect").addEventListener("change", (e) => {
       this.game.save.settings.shadowQuality = e.target.value;
       this.applyAdvanced(this.game.save.settings, "shadow");
@@ -121,7 +115,6 @@ export class SettingsUI {
         effects: defaults.effects,
         weather: defaults.weather,
         renderScale: defaults.renderScale,
-        trafficDensity: defaults.trafficDensity,
         shadowQuality: defaults.shadowQuality,
         effectsQuality: defaults.effectsQuality,
       });
@@ -376,7 +369,6 @@ export class SettingsUI {
       quality,
       volume,
       renderScale,
-      trafficDensity,
       shadowQuality,
       effectsQuality,
     } = this.game.save.settings;
@@ -396,8 +388,6 @@ export class SettingsUI {
     }
     $("renderScaleRange").value = String(renderScale);
     $("renderScaleValue").textContent = `${renderScale}%`;
-    $("trafficDensityRange").value = String(trafficDensity);
-    $("trafficDensityValue").textContent = `${trafficDensity}%`;
     $("shadowQualitySelect").value = shadowQuality;
     $("effectsQualitySelect").value = effectsQuality;
     this.refreshAdaptiveQuality();

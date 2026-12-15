@@ -135,6 +135,16 @@
               ><span>24</span>
             </div>
           </div>
+          <button
+            type="button"
+            id="hudHelpButton"
+            class="hud-help"
+            aria-label="Open driving help"
+            title="Driving help"
+          >
+            <span aria-hidden="true">?</span>
+            <span>HELP</span>
+          </button>
           <div class="hud-hint">
             <span class="kb-only"
               ><kbd>Q</kbd><kbd>E</kbd> GEARS <span class="sep"></span>
@@ -1131,19 +1141,6 @@
                   ><output id="adaptiveQualityValue">AUTO · FULL</output>
                 </div>
                 <div class="setting-row">
-                  <label for="trafficDensityRange">TRAFFIC DENSITY</label>
-                  <input
-                    type="range"
-                    id="trafficDensityRange"
-                    min="50"
-                    max="130"
-                    step="5"
-                    value="100"
-                  /><output id="trafficDensityValue" for="trafficDensityRange"
-                    >100%</output
-                  >
-                </div>
-                <div class="setting-row">
                   <label for="shadowQualitySelect">SHADOW DETAIL</label>
                   <select id="shadowQualitySelect">
                     <option value="auto">AUTO</option>
@@ -1236,10 +1233,11 @@
                   Audio and start with PERFORMANCE if frames stutter, BALANCED
                   for the default look, or QUALITY when your GPU has headroom.
                   ADAPTIVE PERFORMANCE protects frame rate automatically. Keep
-                  RENDER SCALE at 100% for a sharp 1080p image; lower traffic or
-                  set SHADOW DETAIL to LOW COST before making the picture
-                  blurry. HIGH DETAIL shadows and CINEMATIC EFFECTS DETAIL cost
-                  more GPU power.
+                  RENDER SCALE at 100% for a sharp 1080p image; set SHADOW
+                  DETAIL to LOW COST before making the picture blurry. Traffic
+                  automatically adapts to your quality preset and frame rate.
+                  HIGH DETAIL shadows and CINEMATIC EFFECTS DETAIL cost more GPU
+                  power.
                 </p>
                 <p class="guide-p">
                   <strong>Split-screen:</strong> drivers join by pressing

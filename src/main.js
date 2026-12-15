@@ -955,6 +955,15 @@ async function boot() {
     audio.ui();
     settingsUI.open();
   });
+  $("hudHelpButton").addEventListener("click", () => {
+    audio.ui();
+    // Help is available while driving without creating a second tutorial. Pause
+    // first so opening the guide never leaves the car moving underneath it.
+    if (game.state === "play" || game.state === "split") game.openPause();
+    if (game.state !== "paused") return;
+    settingsUI.open();
+    settingsUI.selectTab($("settingsTabGuide"));
+  });
 
   window.addEventListener("keydown", (e) => {
     if (e.code === "Escape") {

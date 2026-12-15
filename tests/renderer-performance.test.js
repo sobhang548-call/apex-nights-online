@@ -48,10 +48,7 @@ test("graphics controls reapply only the setting that changed", async () => {
     settings,
     /this\.applyAdvanced\(this\.game\.save\.settings, 'renderScale'\)/,
   );
-  assert.match(
-    settings,
-    /this\.applyAdvanced\(this\.game\.save\.settings, 'traffic'\)/,
-  );
+  assert.doesNotMatch(settings, /trafficDensityRange|applyAdvanced\(this\.game\.save\.settings, 'traffic'/);
   assert.match(
     settings,
     /this\.applyAdvanced\(this\.game\.save\.settings, 'shadow'\)/,

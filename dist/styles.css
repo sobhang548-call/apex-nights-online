@@ -508,6 +508,39 @@ kbd {
   align-items: center;
   gap: 5px;
 }
+.hud-help {
+  pointer-events: auto;
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid rgba(37, 224, 255, 0.34);
+  border-radius: 3px;
+  padding: 6px 9px;
+  color: var(--cyan);
+  background: rgba(8, 18, 25, 0.78);
+  font: 600 9px/1 inherit;
+  letter-spacing: 0.16em;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, transform 0.18s;
+}
+.hud-help span:first-child {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.hud-help:hover,
+.hud-help:focus-visible {
+  border-color: var(--cyan);
+  background: rgba(37, 224, 255, 0.16);
+  transform: translateY(-1px);
+  outline: none;
+}
 .hud-hint .sep {
   width: 1px;
   height: 10px;

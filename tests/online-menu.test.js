@@ -27,6 +27,25 @@ test("main menu keeps career, local, and options but has no direct Online entry"
   }
 });
 
+test("in-game help opens the existing guide and traffic density is not user-facing", async () => {
+  const [html, main, settings] = await Promise.all([
+    read("index.html").then(normalizeMarkup),
+    readCode("src/main.js"),
+    readCode("src/ui/settings.js"),
+  ]);
+  assert.match(
+    html,
+    /id="hudHelpButton"[^>]*aria-label="Open driving help"/,
+  );
+  assert.doesNotMatch(html, /trafficDensityRange|TRAFFIC DENSITY/);
+  assert.match(
+    main,
+    /if \(game\.state === 'play' \|\| game\.state === 'split'\) game\.openPause\(\)/,
+  );
+  assert.match(main, /settingsUI\.selectTab\(\$\('settingsTabGuide'\)\)/);
+  assert.doesNotMatch(settings, /trafficDensityRange|Traffic density updated/);
+});
+
 test("online lobby markup describes Apex Tower free roam instead of a Dockside one-lap race", async () => {
   const html = await read("index.html").then(normalizeMarkup);
   const lobby =
