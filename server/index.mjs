@@ -172,6 +172,20 @@ const cookie = (req, name) =>
     .map((v) => v.trim())
     .find((v) => v.startsWith(`${name}=`))
     ?.slice(name.length + 1);
+const appendCookie = (res, value) => {
+  const current = res.getHeader("set-cookie");
+  res.setHeader(
+    "set-cookie",
+    current ? [...(Array.isArray(current) ? current : [current]), value] : [value],
+  );
+};
+const browserKey = (req, res) => {
+  const existing = cookie(req, "apex_visitor");
+  if (existing) return existing;
+  const value = crypto.randomUUID();
+  appendCookie(res, `apex_visitor=${value}; SameSite=Lax; Path=/; Max-Age=31536000`);
+  return value;
+};
 const identity = (req) => {
   const token = cookie(req, "apex_session");
   return token ? sessions.get(sessionKey(token)) || null : null;
@@ -331,6 +345,15 @@ function requireUser(req, res) {
   const user = identity(req);
   if (!user) {
     json(res, 401, { error: "login_required" });
+    return null;
+  }
+  if (user.state === "suspended") {
+    const token = cookie(req, "apex_session");
+    if (token) {
+      sessions.delete(sessionKey(token));
+      deleteSession(token);
+    }
+    json(res, 403, { error: "account_suspended" });
     return null;
   }
   return user;
@@ -733,6 +756,7 @@ async function api(req, res, pathname) {
     const username = String(body.username || "").trim();
     const password = String(body.password || "");
     const phone = String(body.phone || "").trim();
+    const visitorKey = browserKey(req, res);
     const captcha = await verifyHCaptcha(body.hcaptchaToken, req);
     if (!captcha.ok) return json(res, 400, { error: captcha.error });
     if (!/^[A-Za-z0-9]{3,24}$/.test(username))
@@ -749,15 +773,25 @@ async function api(req, res, pathname) {
       [...accounts.values()].some((account) => account.admin === true)
     )
       return json(res, 409, { error: "owner_claimed" });
+    if (
+      [...accounts.values()].some(
+        (account) =>
+          account.state === "suspended" &&
+          account.suspendedBrowserKey === visitorKey,
+      )
+    )
+      return json(res, 403, { error: "account_suspended" });
     const key = username.toLowerCase();
     let user = accounts.get(key);
     if (pathname !== "/api/login" && user)
       return json(res, 409, { error: "username_taken" });
     if (
       pathname === "/api/login" &&
-      (!user || !passwordOk(password, user.password))
+      (!user || user.state === "suspended" || !passwordOk(password, user.password))
     )
-      return json(res, 401, { error: "invalid_credentials" });
+      return json(res, user?.state === "suspended" ? 403 : 401, {
+        error: user?.state === "suspended" ? "account_suspended" : "invalid_credentials",
+      });
     if (!user) {
       user = {
         id: id(),
@@ -767,15 +801,20 @@ async function api(req, res, pathname) {
         password: passwordHash(password),
         createdAt: now(),
         admin: pathname === "/api/claim-owner",
+        state: "active",
+        suspendedBrowserKey: "",
+        browserKey: visitorKey,
       };
       accounts.set(key, user);
       saveAccount(key, user);
     }
+    user.browserKey = visitorKey;
+    saveAccount(key, user);
     const token = crypto.randomBytes(32).toString("hex");
     sessions.set(sessionKey(token), user);
     saveSession(token, user);
-    res.setHeader(
-      "set-cookie",
+    appendCookie(
+      res,
       `apex_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`,
     );
     return json(res, 200, {
@@ -789,8 +828,8 @@ async function api(req, res, pathname) {
       sessions.delete(sessionKey(token));
       deleteSession(token);
     }
-    res.setHeader(
-      "set-cookie",
+    appendCookie(
+      res,
       "apex_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
     );
     return json(res, 200, { ok: true });
@@ -971,14 +1010,7 @@ async function api(req, res, pathname) {
       return json(res, 200, { ok: true, rows: [] });
     const body = await parseBody(req);
     const user = identity(req);
-    let key = cookie(req, "apex_visitor");
-    if (!key) {
-      key = crypto.randomUUID();
-      res.setHeader(
-        "set-cookie",
-        `apex_visitor=${key}; SameSite=Lax; Path=/; Max-Age=31536000`,
-      );
-    }
+    const key = browserKey(req, res);
     touchMetric(user ? user.id : key, user ? "player" : "visitor", body, true);
     return json(res, 200, { ok: true });
   }
@@ -1020,7 +1052,7 @@ async function api(req, res, pathname) {
             username: account.username,
             real_name: account.realName,
             phone: account.phone || "",
-            state: "active",
+            state: account.state === "suspended" ? "suspended" : "active",
             admin: account.admin === true,
             visits: metric.visits,
             races: Math.max(metric.races, Number(payload.races) || 0),
@@ -1112,8 +1144,35 @@ async function api(req, res, pathname) {
         (item) => item.id === playerId,
       );
       if (!account) return json(res, 404, { error: "player_not_found" });
-      if (req.method === "POST")
-        return json(res, 200, { ok: true, sessionsRevoked: 0, revoked: 0 });
+      if (req.method === "POST") {
+        const body = await parseBody(req);
+        const action = body.action;
+        if (!["suspend", "reinstate", "signout"].includes(action))
+          return json(res, 400, { error: "invalid_state" });
+        if (account.admin === true)
+          return json(res, 403, { error: "owner_protected" });
+        let sessionsRevoked = 0;
+        for (const [key, sessionUser] of sessions) {
+          if (sessionUser.id !== account.id) continue;
+          sessions.delete(key);
+          deleteSession(key);
+          sessionsRevoked++;
+        }
+        if (action === "suspend") {
+          account.state = "suspended";
+          account.suspendedBrowserKey = account.browserKey || "";
+        } else if (action === "reinstate") {
+          account.state = "active";
+          account.suspendedBrowserKey = "";
+        }
+        saveAccount(account.username.toLowerCase(), account);
+        return json(res, 200, {
+          ok: true,
+          state: account.state,
+          sessionsRevoked,
+          revoked: sessionsRevoked,
+        });
+      }
       return json(res, 200, {
         ok: true,
         player: {
@@ -1121,7 +1180,7 @@ async function api(req, res, pathname) {
           username: account.username,
           real_name: account.realName,
           phone: account.phone || "",
-          state: "active",
+          state: account.state === "suspended" ? "suspended" : "active",
           admin: account.admin === true,
           visits: metricFor(account.id).visits,
           races: Math.max(

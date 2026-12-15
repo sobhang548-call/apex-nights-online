@@ -20,7 +20,10 @@ db.exec(`
     real_name TEXT NOT NULL,
     phone TEXT NOT NULL DEFAULT '',
     password TEXT NOT NULL,
-    admin INTEGER NOT NULL DEFAULT 0
+    admin INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL DEFAULT 'active',
+    suspended_browser_key TEXT NOT NULL DEFAULT '',
+    browser_key TEXT NOT NULL DEFAULT ''
   );
   CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -66,6 +69,14 @@ const accountColumns = db
   .map((row) => row.name);
 if (!accountColumns.includes("phone"))
   db.exec("ALTER TABLE accounts ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
+if (!accountColumns.includes("state"))
+  db.exec("ALTER TABLE accounts ADD COLUMN state TEXT NOT NULL DEFAULT 'active'");
+if (!accountColumns.includes("suspended_browser_key"))
+  db.exec(
+    "ALTER TABLE accounts ADD COLUMN suspended_browser_key TEXT NOT NULL DEFAULT ''",
+  );
+if (!accountColumns.includes("browser_key"))
+  db.exec("ALTER TABLE accounts ADD COLUMN browser_key TEXT NOT NULL DEFAULT ''");
 
 export const sessionKey = (token) =>
   crypto.createHash("sha256").update(token).digest("hex");
@@ -74,7 +85,7 @@ export function loadAccounts() {
   const accounts = new Map();
   for (const row of db
     .prepare(
-      "SELECT username_key, id, username, real_name, phone, password, admin FROM accounts",
+      "SELECT username_key, id, username, real_name, phone, password, admin, state, suspended_browser_key, browser_key FROM accounts",
     )
     .all()) {
     accounts.set(row.username_key, {
@@ -84,6 +95,9 @@ export function loadAccounts() {
       phone: row.phone || "",
       password: row.password,
       admin: row.admin === 1,
+      state: row.state === "suspended" ? "suspended" : "active",
+      suspendedBrowserKey: row.suspended_browser_key || "",
+      browserKey: row.browser_key || "",
     });
   }
   return accounts;
@@ -160,11 +174,12 @@ export function loadMetrics() {
 
 export function saveAccount(key, user) {
   db.prepare(
-    `INSERT INTO accounts (username_key, id, username, real_name, phone, password, admin)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO accounts (username_key, id, username, real_name, phone, password, admin, state, suspended_browser_key, browser_key)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(username_key) DO UPDATE SET
       id=excluded.id, username=excluded.username, real_name=excluded.real_name, phone=excluded.phone,
-      password=excluded.password, admin=excluded.admin`,
+      password=excluded.password, admin=excluded.admin, state=excluded.state,
+      suspended_browser_key=excluded.suspended_browser_key, browser_key=excluded.browser_key`,
   ).run(
     key,
     user.id,
@@ -173,6 +188,9 @@ export function saveAccount(key, user) {
     user.phone || "",
     user.password,
     user.admin ? 1 : 0,
+    user.state === "suspended" ? "suspended" : "active",
+    user.suspendedBrowserKey || "",
+    user.browserKey || "",
   );
 }
 
