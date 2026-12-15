@@ -157,7 +157,7 @@ function localAnswer(text) {
     return "Normal cornering stays planted. Brake and tap the handbrake to start a drift, then feed in throttle and countersteer without scrubbing away speed. Drifting recharges nitrous. Lift off to coast, and avoid collisions that can break the drift chain.";
   }
   if (/race|map|traffic|speed trap/.test(q)) {
-    return "Race markers appear around the city. Finish in first place to record a win, unlock more events, and earn payouts. Speed traps and drift zones pay extra cash. Press M or use the map to find races and the garage.";
+    return "Race markers appear around the city. Complete races in sequence: after you win the second race, the next event marker turns amber so you can find it. Finish in first place to record a public race win, unlock the next event, and earn the main payout; other finishes do not create a public leaderboard record. Press M or use the map and cyan navigation arrow to find races, fuel stations, and the garage. Speed traps and drift zones pay extra cash.";
   }
   if (/login|sign|account|password|owner|suspend/.test(q)) {
     return "Use SIGN IN for an existing account or CREATE ACCOUNT for a new driver. New accounts require a driver name, real name, reachable phone number, and a password of at least 8 characters. Phone numbers may include a leading +, spaces, parentheses, or hyphens. One browser holds one account; creating another replaces it after confirmation. Never share your password, verification codes, cookies, tokens, secrets, save contents, or personal data. This helper cannot change accounts.";
