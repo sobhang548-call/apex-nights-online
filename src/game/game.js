@@ -843,6 +843,21 @@ export class Game {
         // In split the single-player minimap is hidden and every driver has their
         // own chip, so redrawing it would cost layers nobody can see.
         if (!(this.multi && this.multi.active)) {
+          const onlinePeers = this.raceManager?.online
+            ? this.raceManager.remotes
+                .filter((remote) => remote?.vehicle?.pos)
+                .map((remote) => ({
+                  pos: remote.vehicle.pos,
+                  color: "#ff5b5b",
+                }))
+            : this.onlineRoam?.active
+              ? this.raceManager.remotes
+                  .filter((remote) => remote?.vehicle?.pos)
+                  .map((remote) => ({
+                    pos: remote.vehicle.pos,
+                    color: "#25e0ff",
+                  }))
+              : null;
           this.minimap.draw(
             this._miniAcc,
             this.player,
@@ -851,6 +866,7 @@ export class Game {
             this.nav,
             this.traffic,
             this.world,
+            onlinePeers,
           );
         }
         this._miniAcc = 0;
