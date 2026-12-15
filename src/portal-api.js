@@ -94,12 +94,27 @@ export async function request(path, body, options) {
     init.body = JSON.stringify(body);
   }
   let response;
+  let timedOut = false;
+  let timeoutResolve;
+  const timeoutPromise = new Promise((resolve) => {
+    timeoutResolve = () => {
+      timedOut = true;
+      resolve(null);
+    };
+  });
+  const timeoutHandle = setTimeout(timeoutResolve, timeoutMs);
   try {
-    response = await fetch(path, init);
+    response = await Promise.race([fetch(path, init), timeoutPromise]);
+    if (!response) {
+      controller.abort();
+      return { ok: false, code: "network", message: MESSAGES.network };
+    }
   } catch {
     return { ok: false, code: "network", message: MESSAGES.network };
   } finally {
+    clearTimeout(timeoutHandle);
     clearTimeout(timeout);
+    if (timedOut) controller.abort();
   }
   let data = null;
   try {
