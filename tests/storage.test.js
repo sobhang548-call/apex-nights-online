@@ -133,6 +133,18 @@ test("advanced audio settings have defaults and are bounded when loaded", () => 
   assert.equal(loaded.weather, 45);
 });
 
+test("legacy race wins restore the completed chain used by map unlock markers", () => {
+  installStorage();
+  setSavePlayer("one");
+  const save = newSave();
+  save.completed = ["dockside"];
+  save.raceWins = { sunset: true, notARealRace: true };
+  writeSave(save, { touch: false });
+
+  const loaded = loadSave();
+  assert.deepEqual(loaded.completed, ["dockside", "sunset"]);
+});
+
 test("failed gameplay writes notify cloud sync and identify the storage failure", () => {
   installStorage();
   setSavePlayer("one");

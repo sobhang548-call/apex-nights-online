@@ -4,6 +4,7 @@ import {
   SAVE_KEY,
   START_MONEY,
   CAR_BY_ID,
+  RACES,
   GARAGE,
   emptyUpgrades,
   emptyCosmetics,
@@ -193,6 +194,17 @@ export function loadSave() {
     if (typeof save.money !== "number" || !isFinite(save.money))
       save.money = START_MONEY;
     if (!Array.isArray(save.completed)) save.completed = [];
+    // Older builds recorded first-place race results in raceWins but did not
+    // always add the event to completed. Reconcile those valid IDs on load so
+    // the next career marker cannot remain locked after a real win.
+    const knownRaceIds = new Set(RACES.map((race) => race.id));
+    const completed = new Set(
+      save.completed.filter((id) => knownRaceIds.has(id)),
+    );
+    for (const [id, won] of Object.entries(save.raceWins || {})) {
+      if (won === true && knownRaceIds.has(id)) completed.add(id);
+    }
+    save.completed = [...completed];
     save.trapBest = save.trapBest || {};
     save.driftBest = save.driftBest || {};
     if (!isFinite(save.speedRecord)) save.speedRecord = 0;
