@@ -93,61 +93,171 @@ const saveBoardState = (key, state) => { settings.leaderboards[key] = state; sav
 const savePayload = (user) => saves.get(user.id)?.payload && typeof saves.get(user.id).payload === 'object' ? saves.get(user.id).payload : {};
 function metricFor(id, kind = 'player') {
   let metric = metrics.get(id);
-  if (!metric) { const t = now(); metric = { id, playerId: kind === 'player' ? id : null, visitorKey: kind === 'visitor' ? id : null, visits:0, playMs:0, races:0, firstSeenAt:t, lastSeenAt:t, lastDevice:'' }; metrics.set(id, metric); }
+  if (!metric) {
+    const t = now();
+    metric = {
+      id,
+      playerId: kind === 'player' ? id : null,
+      visitorKey: kind === 'visitor' ? id : null,
+      visits: 0,
+      playMs: 0,
+      races: 0,
+      firstSeenAt: t,
+      lastSeenAt: t,
+      lastDevice: '',
+    };
+    metrics.set(id, metric);
+  }
   return metric;
 }
+
+// Heartbeats update the cumulative metric used by the roster. Player heartbeats
+// also become immutable events so the owner can inspect rolling time periods.
 function touchMetric(id, kind, body = {}, incrementVisit = false) {
-  const metric = metricFor(id, kind); const t = now();
+  const metric = metricFor(id, kind);
+  const t = now();
   if (incrementVisit) metric.visits += 1;
   const elapsed = Number(body.playMs);
   if (Number.isFinite(elapsed) && elapsed > 0 && elapsed <= 120000) {
-    const playMs = Math.round(elapsed); metric.playMs += playMs;
-    if (kind === 'player') { const event = { playerId:id, at:t, playMs, races:0 }; activityEvents.push(event); saveActivityEvent(id, event); }
+    const playMs = Math.round(elapsed);
+    metric.playMs += playMs;
+    if (kind === 'player') {
+      const event = { playerId: id, at: t, playMs, races: 0 };
+      activityEvents.push(event);
+      saveActivityEvent(id, event);
+    }
   }
   metric.lastSeenAt = t;
   if (body.device) metric.lastDevice = String(body.device).slice(0, 120);
-  saveMetric(metric); return metric;
+  saveMetric(metric);
+  return metric;
 }
+
 function raceRecords(raceId) {
   const rows = [];
-  for (const account of accounts.values()) { const payload = savePayload(account); const value = Number(payload.best?.[raceId]); if (Number.isFinite(value) && value >= 1 && value <= 3600) rows.push({ username:account.username, bestMs:Math.round(value * 1000) }); }
-  return rows.sort((a,b) => a.bestMs - b.bestMs || a.username.localeCompare(b.username));
+  for (const account of accounts.values()) {
+    const payload = savePayload(account);
+    const value = Number(payload.best?.[raceId]);
+    if (Number.isFinite(value) && value >= 1 && value <= 3600) {
+      rows.push({ username: account.username, bestMs: Math.round(value * 1000) });
+    }
+  }
+  return rows.sort((a, b) => a.bestMs - b.bestMs || a.username.localeCompare(b.username));
 }
+
 function parkourRecords(course) {
-  const key = course === 'jump' ? 'jumpBest' : 'parkourBest'; const rows = [];
-  for (const account of accounts.values()) { const value = Number(savePayload(account)[key]); if (Number.isFinite(value) && value >= 1 && value <= 3600) rows.push({ username:account.username, bestMs:Math.round(value * 1000), course }); }
-  return rows.sort((a,b) => a.bestMs - b.bestMs || a.username.localeCompare(b.username));
+  const key = course === 'jump' ? 'jumpBest' : 'parkourBest';
+  const rows = [];
+  for (const account of accounts.values()) {
+    const value = Number(savePayload(account)[key]);
+    if (Number.isFinite(value) && value >= 1 && value <= 3600) {
+      rows.push({ username: account.username, bestMs: Math.round(value * 1000), course });
+    }
+  }
+  return rows.sort((a, b) => a.bestMs - b.bestMs || a.username.localeCompare(b.username));
 }
+
 function playTimeRows() {
-  return [...accounts.values()].map(account => { const metric=metricFor(account.id); const payload=savePayload(account); const playMs=Math.max(metric.playMs, Number(payload.playMs)||0, Number(payload.playTimeMs)||0); return { username:account.username, playMs:Math.round(playMs) }; }).filter(row => row.playMs>0).sort((a,b)=>b.playMs-a.playMs || a.username.localeCompare(b.username));
+  return [...accounts.values()]
+    .map((account) => {
+      const metric = metricFor(account.id);
+      const payload = savePayload(account);
+      const playMs = Math.max(
+        metric.playMs,
+        Number(payload.playMs) || 0,
+        Number(payload.playTimeMs) || 0,
+      );
+      return { username: account.username, playMs: Math.round(playMs) };
+    })
+    .filter((row) => row.playMs > 0)
+    .sort((a, b) => b.playMs - a.playMs || a.username.localeCompare(b.username));
 }
+
 function liveEntries(board, raceId = 'dockside') {
-  if (board === 'best_times') return raceRecords(raceId).slice(0,20).map((row,index) => ({ rank:index+1, raceId, ...row }));
-  if (board === 'parkour') return parkourRecords(raceId === 'jump' ? 'jump' : 'stunt').slice(0,20).map((row,index) => ({ rank:index+1, ...row }));
-  return playTimeRows().slice(0,20).map((row,index)=>({rank:index+1,...row}));
+  if (board === 'best_times') {
+    return raceRecords(raceId).slice(0, 20)
+      .map((row, index) => ({ rank: index + 1, raceId, ...row }));
+  }
+  if (board === 'parkour') {
+    const course = raceId === 'jump' ? 'jump' : 'stunt';
+    return parkourRecords(course).slice(0, 20)
+      .map((row, index) => ({ rank: index + 1, ...row }));
+  }
+  return playTimeRows().slice(0, 20)
+    .map((row, index) => ({ rank: index + 1, ...row }));
 }
+
 function publicBoard(board, raceId = 'dockside') {
   maybeRefreshBoards();
-  const key = boardKey(board, raceId); const state = scheduleState(key); const live = liveEntries(board, raceId);
+  const key = boardKey(board, raceId);
+  const state = scheduleState(key);
+  const live = liveEntries(board, raceId);
   // Do not let an empty snapshot created before any player heartbeat hide later values.
   const entries = state.snapshot?.entries?.length || !live.length ? (state.snapshot?.entries || live) : live;
-  return { ok:true, data:{ board, ...(board === 'best_times' ? { raceId } : {}), ...(board === 'parkour' ? { course:raceId === 'jump' ? 'jump' : 'stunt' } : {}), publishedAt:state.snapshot?.publishedAt || publishedAt(), nextRefreshAt:state.refreshAt, entries } };
+  return {
+    ok: true,
+    data: {
+      board,
+      ...(board === 'best_times' ? { raceId } : {}),
+      ...(board === 'parkour' ? { course: raceId === 'jump' ? 'jump' : 'stunt' } : {}),
+      publishedAt: state.snapshot?.publishedAt || publishedAt(),
+      nextRefreshAt: state.refreshAt,
+      entries,
+    },
+  };
 }
+
 function refreshBoard(key, raceId = 'dockside') {
-  const state=scheduleState(key); const board=key==='play_time'?'play_time':key==='best_times'?'best_times':'parkour';
-  const snapshot={ publishedAt:publishedAt(), entries:liveEntries(board,raceId) }; saveBoardState(key,{ refreshAt:null, snapshot }); return snapshot;
+  const state = scheduleState(key);
+  const board = key === 'play_time' ? 'play_time' : key === 'best_times' ? 'best_times' : 'parkour';
+  const snapshot = { publishedAt: publishedAt(), entries: liveEntries(board, raceId) };
+  saveBoardState(key, { refreshAt: null, snapshot });
+  return snapshot;
 }
+
 function maybeRefreshBoards() {
-  for (const key of BOARD_KEYS) { const state=scheduleState(key); if (state.refreshAt && Date.parse(state.refreshAt) <= now()) refreshBoard(key, key === 'parkour_jump' ? 'jump' : 'dockside'); }
+  for (const key of BOARD_KEYS) {
+    const state = scheduleState(key);
+    if (state.refreshAt && Date.parse(state.refreshAt) <= now()) {
+      refreshBoard(key, key === 'parkour_jump' ? 'jump' : 'dockside');
+    }
+  }
 }
-function activityData() { const drivers=[], arrivals=[], lastSeen=[]; for (const account of accounts.values()) { const metric=metricFor(account.id); const createdAt=new Date(metric.firstSeenAt || account.createdAt || now()).toISOString(); const updatedAt=new Date(metric.lastSeenAt || saves.get(account.id)?.updatedAt || now()).toISOString(); drivers.push(createdAt); arrivals.push({id:account.id,at:createdAt}); lastSeen.push({id:account.id,at:updatedAt}); } return {drivers,arrivals,lastSeen,players:[]}; }
+
+function activityData() {
+  const drivers = [];
+  const arrivals = [];
+  const lastSeen = [];
+  for (const account of accounts.values()) {
+    const metric = metricFor(account.id);
+    const createdAt = new Date(metric.firstSeenAt || account.createdAt || now()).toISOString();
+    const updatedAt = new Date(metric.lastSeenAt || saves.get(account.id)?.updatedAt || now()).toISOString();
+    drivers.push(createdAt);
+    arrivals.push({ id: account.id, at: createdAt });
+    lastSeen.push({ id: account.id, at: updatedAt });
+  }
+  return { drivers, arrivals, lastSeen, players: [] };
+}
+
 function periodRows(days) {
   const end = now(); const start = end - days * 86400000; const totals = new Map();
   for (const event of activityEvents) {
     if (event.at < start || event.at > end) continue;
-    const row = totals.get(event.playerId) || { playMs:0, races:0 }; row.playMs += event.playMs || 0; row.races += event.races || 0; totals.set(event.playerId, row);
+    const row = totals.get(event.playerId) || { playMs: 0, races: 0 };
+    row.playMs += event.playMs || 0;
+    row.races += event.races || 0;
+    totals.set(event.playerId, row);
   }
-  return [...totals.entries()].map(([playerId, value]) => { const account=[...accounts.values()].find(item => item.id === playerId); return account ? { username:account.username, playMs:value.playMs, races:value.races } : null; }).filter(Boolean).filter(row => row.playMs > 0).sort((a,b)=>b.playMs-a.playMs || a.username.localeCompare(b.username)).slice(0,3).map(({username,playMs})=>({username,playMs}));
+  return [...totals.entries()]
+    .map(([playerId, value]) => {
+      const account = [...accounts.values()].find((item) => item.id === playerId);
+      return account ? { username: account.username, playMs: value.playMs, races: value.races } : null;
+    })
+    .filter(Boolean)
+    .filter((row) => row.playMs > 0)
+    .sort((a, b) => b.playMs - a.playMs || a.username.localeCompare(b.username))
+    .slice(0, 3)
+    .map(({ username, playMs }) => ({ username, playMs }));
 }
 function adminPeriods() {
   return [

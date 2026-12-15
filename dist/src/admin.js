@@ -327,7 +327,7 @@ function rosterRow(row) {
 }
 
 function paintRosterName(entry, row) {
-    const key = JSON.stringify([row.username, row.real_name, row.phone, row.admin === true]);
+  const key = JSON.stringify([row.username, row.real_name, row.phone, row.admin === true]);
   if (entry.nameKey === key) return;
   entry.nameKey = key;
   entry.name.replaceChildren();
@@ -1030,10 +1030,10 @@ function exportChartCsv() {
   URL.revokeObjectURL(url);
 }
 
-// ── owner leaderboard schedule and live period comparison ───────────────────
+// ── owner leaderboard schedules, periods, and race records ──────────────────
 // The public boards are durable snapshots. This panel deliberately reads the
-// owner-only live period API instead: it compares career records without
-// changing what the public sees between publications.
+// owner-only live API instead: it compares recent activity and selected race
+// records without changing what the public sees between publications.
 const LEADERBOARD_DAY_MS = 86_400_000;
 const LEADERBOARD_MAX_SCHEDULE_MS = 366 * LEADERBOARD_DAY_MS;
 const LEADERBOARD_USERNAME = /^[a-z0-9][a-z0-9_-]{2,23}$/;
@@ -1051,6 +1051,8 @@ const OWNER_RACES = Object.freeze([
 ]);
 const leaderboardNumber = new Intl.NumberFormat('en-US');
 
+// Keep the selector's labels in one place. The server validates the IDs against
+// its own race catalog; these labels are only presentation text for the owner.
 for (const [value, label] of OWNER_RACES) {
   const option = document.createElement('option');
   option.value = value;
@@ -1119,6 +1121,8 @@ function leaderboardRows(raw, board) {
       if (!Number.isSafeInteger(row.playMs) || row.playMs <= 0) continue;
       rows.push({ username: row.username, playMs: row.playMs });
     } else if (Number.isSafeInteger(row.bestMs) && row.bestMs > 0) {
+      // Race records are already sorted by the server. The client still
+      // validates every field because this page renders authenticated data.
       rows.push({ username: row.username, bestMs: row.bestMs, raceId: row.raceId });
     }
   }
@@ -1137,6 +1141,8 @@ function normalizeLeaderboard(data, fallbackPeriods) {
     const key = card.dataset.board;
     schedules[key] = data.schedules?.[key] === null ? null : isoInstant(data.schedules?.[key]);
   }
+  // One response refreshes both panels. Keeping them in one normalized object
+  // prevents the schedule poll from displaying records from a different race.
   return {
     publishedAt: isoInstant(data.publishedAt), nextRefreshAt: schedules.play_time || null, schedules, periods,
     raceId: typeof data.raceId === 'string' ? data.raceId : 'dockside',
@@ -1190,6 +1196,8 @@ function leaderboardRow(entry, board, rank, maxValue) {
   const row = document.createElement('li');
   row.className = `leaderboard-dashboard-row is-${board === 'playTime' ? 'play' : 'race'}`;
   row.tabIndex = 0;
+  // Play time is larger-is-better; race times are smaller-is-better. Invert
+  // the race ratio so the fastest record receives the longest bar.
   const share = board === 'playTime'
     ? (maxValue > 0 ? (entry.playMs / maxValue) * 100 : 0)
     : (entry.bestMs > 0 && maxValue > 0 ? (maxValue / entry.bestMs) * 100 : 0);
@@ -1228,6 +1236,8 @@ function renderLeaderboardPeriods(periods) {
 }
 
 function renderLeaderboardRace(records) {
+  // The API returns best times in ascending order, so the first record is the
+  // reference value for the visual comparison bars.
   clear(leaderboardRaceRecordsEl);
   const fastest = records.length ? records[0].bestMs : 0;
   leaderboardRaceRecordsEl.classList.toggle('hidden', !records.length);
@@ -1242,10 +1252,20 @@ function resetLeaderboardDashboard() {
 
 async function refreshLeaderboards() {
   if (!owner || leaderboardWriteBusy) return;
-  const ticket = ++leaderboardTicket; const raceId = leaderboardRaceSelect.value || 'dockside'; const out = await request(`/api/admin/leaderboard?raceId=${encodeURIComponent(raceId)}`); if (ticket !== leaderboardTicket || !owner) return;
+  const ticket = ++leaderboardTicket;
+  const raceId = leaderboardRaceSelect.value || 'dockside';
+  const out = await request(`/api/admin/leaderboard?raceId=${encodeURIComponent(raceId)}`);
+  if (ticket !== leaderboardTicket || !owner) return;
   if (!out.ok) { setLeaderboardStatus(out.message, true, 'error'); return; }
-  const next = normalizeLeaderboard(out.data); if (!next) { setLeaderboardStatus(MESSAGES.server, true, 'error'); return; }
-  leaderboardState = next; paintLeaderboardMetadata(); renderLeaderboardPeriods(next.periods); renderLeaderboardRace(next.raceRecords); if (['loading', 'error'].includes(leaderboardScheduleStatus.dataset.state)) setLeaderboardStatus(leaderboardEmptyMessage());
+  const next = normalizeLeaderboard(out.data);
+  if (!next) { setLeaderboardStatus(MESSAGES.server, true, 'error'); return; }
+  leaderboardState = next;
+  paintLeaderboardMetadata();
+  renderLeaderboardPeriods(next.periods);
+  renderLeaderboardRace(next.raceRecords);
+  if (['loading', 'error'].includes(leaderboardScheduleStatus.dataset.state)) {
+    setLeaderboardStatus(leaderboardEmptyMessage());
+  }
 }
 
 async function writeLeaderboardSchedule(board, refreshAt, successMessage) {
