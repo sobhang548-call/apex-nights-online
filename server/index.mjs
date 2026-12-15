@@ -1017,10 +1017,16 @@ const server = http.createServer(async (req, res) => {
     });
     if (extname(file) === ".html") {
       const html = await readFile(file, "utf8");
+      const siteKey = String(process.env.HCAPTCHA_SITE_KEY || "").trim();
       return res.end(
         html.replaceAll(
           "__HCAPTCHA_SITE_KEY__",
-          String(process.env.HCAPTCHA_SITE_KEY || ""),
+          siteKey,
+        ).replace(
+          /\s*<script async defer src="https:\/\/js\.hcaptcha\.com\/1\/api\.js"><\/script>/,
+          siteKey
+            ? '\n    <script async defer src="https://js.hcaptcha.com/1/api.js"></script>'
+            : "",
         ),
       );
     }

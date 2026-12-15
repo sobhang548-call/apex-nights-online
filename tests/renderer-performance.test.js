@@ -39,6 +39,13 @@ test("integrated ultra keeps a larger traffic budget than high", async () => {
   assert.match(main, /q === 'ultra'\s*\? \(?leanGpu \? 38 : 52\)?/);
 });
 
+test("software renderers use a bounded boot target and recover from context loss", async () => {
+  const main = await readCode("src/main.js");
+  assert.match(main, /const MAX_PIXELS = softwareGL \? 1600 \* 900 : 3200 \* 1800/);
+  assert.match(main, /webglcontextlost/);
+  assert.match(main, /GRAPHICS CONTEXT LOST — reload to retry/);
+});
+
 test("graphics controls reapply only the setting that changed", async () => {
   const [main, settings] = await Promise.all([
     readCode("src/main.js"),

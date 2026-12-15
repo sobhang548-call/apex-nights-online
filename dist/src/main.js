@@ -145,6 +145,11 @@ async function boot() {
     powerPreference: "high-performance",
     stencil: false,
   });
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    setLoading(100, "GRAPHICS CONTEXT LOST — reload to retry");
+    void reportClientError(new Error("WebGL context lost during game boot"), "boot");
+  }, { once: true, passive: false });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
@@ -298,7 +303,10 @@ async function boot() {
   // high-DPI laptops and did not make the CSS-sized picture visibly larger.
   // Keeping the presentation size large while bounding the GPU buffer is the
   // smoother result.
-  const MAX_PIXELS = 3200 * 1800;
+  // Browser software renderers have a much smaller practical GPU budget than
+  // discrete cards. Capping their post-processing target prevents the city boot
+  // from taking the tab down before the first playable frame appears.
+  const MAX_PIXELS = softwareGL ? 1600 * 900 : 3200 * 1800;
   const baseRatio = () => {
     const q = effQuality();
     const dpr = window.devicePixelRatio || 1;
