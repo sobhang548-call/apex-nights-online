@@ -268,9 +268,6 @@ function renderStats(o) {
     ["Drivers registered", o.playersTotal, "is-accent"],
     ["Seen in 24h", o.playersLast24h, ""],
     ["Seen in 7d", o.playersLast7d, ""],
-    ["Visitor browsers", o.visitorsTotal, "is-cyan"],
-    ["Without account", o.visitorsUnlinked, ""],
-    ["New visitors 24h", o.visitorsUnlinkedLast24h, ""],
   ];
   for (const [label, value, kind] of cards) {
     const card = document.createElement("div");
