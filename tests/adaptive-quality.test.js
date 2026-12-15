@@ -180,7 +180,7 @@ test("performance mode slows moving daylight shadow refreshes to protect high-sp
     lean: true,
     split: false,
   };
-  assert.equal(shadowInterval({ ...base, quality: "low" }), 1 / 20);
+  assert.equal(shadowInterval({ ...base, quality: "low" }), 1);
   assert.equal(shadowInterval({ ...base, quality: "medium" }), 1 / 30);
   assert.equal(shadowInterval({ ...base, quality: "ultra" }), 1 / 30);
 });

@@ -109,6 +109,17 @@ test("moving street props force a fresh shadow even when the shadow focus is sta
   );
 });
 
+test("flight-board texture uploads are staggered instead of batched on a one-second tick", async () => {
+  const city = await readCode("src/world/city.js");
+  assert.match(city, /this\._boardCursor = 0/);
+  assert.match(city, /const start = this\._boardCursor % count/);
+  assert.match(city, /this\._boardCursor = start \+ 1/);
+  assert.doesNotMatch(
+    city,
+    /for \(const f of this\.flightFields\) \{\s*const b = f\.board/,
+  );
+});
+
 test("split screen restores the career car transmission instead of deriving it from isPlayer", async () => {
   const source = await read("src/game/localMulti.js");
   assert.match(source, /this\.prevManual = g\.player\.manual/);

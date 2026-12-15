@@ -10286,21 +10286,32 @@ export class World {
   _updateFlightBoards() {
     const clock = this._planeClock;
     const tick = Math.floor(clock);
-    if (tick === this._boardTick) return;
-    this._boardTick = tick;
-    for (const f of this.flightFields) {
-      const b = f.board;
-      if (!b) continue;
-      const rows = this._flightRows(f, clock);
-      const key =
-        this._flightClock(clock) +
-        "|" +
-        rows.map((r) => r.time + r.place + r.status).join("|");
-      if (key === b.key) continue;
-      b.key = key;
-      this._drawFlightBoard(f, b, rows);
-      b.tex.needsUpdate = true;
+    if (tick !== this._boardTick) {
+      this._boardTick = tick;
+      this._boardCursor = 0;
     }
+    // A 2048×1024 CanvasTexture upload is a large synchronous transfer. Updating
+    // every airport board in the same second made forward driving pause whenever
+    // the one-second clock tick arrived, then the fixed-step loop amplified that
+    // hitch into a visible freeze. Keep the board text correct while spreading
+    // the board uploads over successive frames.
+    const fields = this.flightFields;
+    if (!fields.length) return;
+    const count = fields.length;
+    const start = this._boardCursor % count;
+    this._boardCursor = start + 1;
+    const f = fields[start];
+    const b = f.board;
+    if (!b) return;
+    const rows = this._flightRows(f, clock);
+    const key =
+      this._flightClock(clock) +
+      "|" +
+      rows.map((r) => r.time + r.place + r.status).join("|");
+    if (key === b.key) return;
+    b.key = key;
+    this._drawFlightBoard(f, b, rows);
+    b.tex.needsUpdate = true;
   }
 
   _flightRows(f, clock) {
