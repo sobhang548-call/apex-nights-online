@@ -141,6 +141,7 @@ export function shadowInterval({
   aloft,
   lean,
   split,
+  quality = "medium",
   relief = 0,
 }) {
   // A moving daylight shadow map is a full depth render of the city. Thirty
@@ -148,7 +149,9 @@ export function shadowInterval({
   // pass on every driving frame, which was the largest recurring GPU hitch.
   const base =
     moving && night < 0.7 && !aloft
-      ? 1 / 30
+      ? quality === "low"
+        ? 1 / 20
+        : 1 / 30
       : aloft
         ? lean
           ? 1 / 12

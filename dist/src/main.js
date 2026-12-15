@@ -1255,6 +1255,7 @@ async function boot() {
       aloft,
       lean: leanGpu,
       split: splitDriving,
+      quality: effQuality(),
       relief: adaptiveQuality.profile.shadowRelief,
     });
     if (

@@ -172,6 +172,19 @@ test("moving daylight shadows use a stable 30 Hz cadence before adaptive relief"
   assert.equal(shadowInterval({ ...base, night: 1 }), 0.25);
 });
 
+test("performance mode slows moving daylight shadow refreshes to protect high-speed driving", () => {
+  const base = {
+    moving: true,
+    night: 0,
+    aloft: false,
+    lean: true,
+    split: false,
+  };
+  assert.equal(shadowInterval({ ...base, quality: "low" }), 1 / 20);
+  assert.equal(shadowInterval({ ...base, quality: "medium" }), 1 / 30);
+  assert.equal(shadowInterval({ ...base, quality: "ultra" }), 1 / 30);
+});
+
 test("the renderer combines saved scale and traffic choices with the adaptive profile", async () => {
   const main = normalizeCode(await readFile(
     new URL("../src/main.js", import.meta.url),
@@ -196,7 +209,7 @@ test("the renderer combines saved scale and traffic choices with the adaptive pr
   );
   assert.match(
     main,
-    /shadowInterval\(\{[^\n]*leanGpu,[^\n]*splitDriving,[^\n]*relief: adaptiveQuality\.profile\.shadowRelief/,
+    /shadowInterval\(\{[^\n]*lean: leanGpu,[^\n]*split: splitDriving,[^\n]*quality: effQuality\(\),[^\n]*relief: adaptiveQuality\.profile\.shadowRelief/,
   );
 });
 
