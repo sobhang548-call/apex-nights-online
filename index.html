@@ -1229,10 +1229,10 @@
                 </p>
                 <p class="guide-p">
                   Complete the first race, then the second race. When the
-                  second race is won, the next event marker turns
+                  second race is finished, the next event marker turns
                   <strong>amber</strong> so it is easy to find. Only a
                   <strong>1st-place</strong> finish creates a public race
-                  record; every finish still helps you learn the route.
+                  record; every finish advances the career route.
                 </p>
                 <p class="guide-p">
                   Watch the fuel gauge while exploring. Stop at any glowing
@@ -1270,9 +1270,10 @@
                 </p>
                 <p class="guide-p">
                   Race markers are scattered across the city. Finish
-                  <strong>1st</strong> to bank the big payout and unlock new
-                  challenges in sequence. The next available race is highlighted
-                  amber; use the map and cyan navigation arrow to locate it.
+                  <strong>1st</strong> to bank the big payout and record the
+                  race publicly. Completing an event unlocks new challenges in
+                  sequence. The next available race is highlighted amber; use
+                  the map and cyan navigation arrow to locate it.
                   Speed traps and drift zones pay cash in free roam.
                 </p>
                 <p class="guide-p">
@@ -1328,7 +1329,20 @@
                 </div>
               </div>
             </div>
+            <button id="firstTimeStartButton" class="btn btn-primary hidden" type="button">I’M READY — START GAME</button>
           </section>
+        </div>
+      </div>
+
+      <div id="firstTimePrompt" class="screen hidden" role="dialog" aria-modal="true" aria-labelledby="firstTimePromptTitle">
+        <div class="modal narrow">
+          <div class="kicker">WELCOME TO APEX NIGHTS</div>
+          <h2 id="firstTimePromptTitle">Have you played APEX NIGHTS before?</h2>
+          <p class="guide-p">Choose an option before starting your first career drive. You can always reopen the tutorial from Settings.</p>
+          <div class="button-row">
+            <button class="btn btn-primary" type="button" data-first-time-known>I KNOW THE GAME</button>
+            <button class="btn btn-ghost" type="button" data-first-time-new>I’M NEW — SHOW TUTORIAL</button>
+          </div>
         </div>
       </div>
 

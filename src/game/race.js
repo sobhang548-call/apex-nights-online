@@ -2829,18 +2829,20 @@ export class RaceManager {
     }
     this.save.races = (this.save.races || 0) + 1;
     let unlockName = null;
+    // Finishing the event advances the career route; leaderboard records and
+    // win counters remain first-place-only. This keeps a non-winning second
+    // race from leaving the next marker permanently grey.
+    if (!Array.isArray(this.save.completed)) this.save.completed = [];
+    if (!this.save.completed.includes(race.id)) this.save.completed.push(race.id);
+    const next = RACES.find(
+      (r) => r.requires === race.id && !this.save.completed.includes(r.id),
+    );
+    if (next) unlockName = next.name;
     if (pos === 1) {
       this.save.wins = (this.save.wins || 0) + 1;
-      if (!Array.isArray(this.save.completed)) this.save.completed = [];
-      if (!this.save.completed.includes(race.id))
-        this.save.completed.push(race.id);
       if (!this.save.raceWins || typeof this.save.raceWins !== "object")
         this.save.raceWins = {};
       this.save.raceWins[race.id] = true;
-      const next = RACES.find(
-        (r) => r.requires === race.id && !this.save.completed.includes(r.id),
-      );
-      if (next) unlockName = next.name;
     }
     // Persist the career mutation before notifying the portal. The notification
     // is asynchronous and can trigger account/cloud work; it must never observe

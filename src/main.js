@@ -132,6 +132,13 @@ function setLoading(pct, text) {
 }
 
 async function boot() {
+  // Create the audio driver before authentication so the sign-in/create-account
+  // gesture can unlock the browser AudioContext. The old lifecycle created it
+  // only after gate(), which missed the only user gesture most browsers allow.
+  const audio = new GameAudio();
+  const primeAudio = () => audio.init();
+  window.addEventListener("pointerdown", primeAudio, { once: true, passive: true });
+  window.addEventListener("keydown", primeAudio, { once: true });
   // No GPU work at all until the portal reports a live session. The account screen
   // is plain HTML over a black canvas, so the renderer, the city build and the
   // whole post chain now wait for the driver to commit rather than warming up
@@ -401,7 +408,6 @@ async function boot() {
 
   const owned = save.owned[save.active] || save.owned.sp320;
   const def = CAR_BY_ID[save.active] || CAR_BY_ID.sp320;
-  const audio = new GameAudio();
   audio.applySettings(save.settings);
   const player = new Vehicle(scene, def, owned.upgrades, owned.cosmetics, {
     isPlayer: true,
@@ -829,6 +835,12 @@ async function boot() {
   clearInterval(tipTimer);
   loading.screen.classList.add("hidden");
 
+  // Start the menu soundtrack as soon as the authenticated menu is ready. If
+  // authentication unlocked audio, this begins immediately; otherwise the
+  // pre-auth gesture listeners above and the menu controls resume it safely.
+  audio.init();
+  audio.startMenuMusic();
+
   window.addEventListener("resize", () => {
     const w = window.innerWidth,
       h = window.innerHeight;
@@ -842,14 +854,12 @@ async function boot() {
     audio.init();
     if (game.state === "menu") audio.startMenuMusic();
   };
-  window.addEventListener("pointerdown", unlockAudio, { once: true });
+  window.addEventListener("pointerdown", unlockAudio, { once: true, passive: true });
   window.addEventListener("keydown", unlockAudio, { once: true });
 
   $("btnStart").addEventListener("click", () => {
-    audio.init();
-    audio.ui();
-    $("menuScreen").classList.add("hidden");
-    game.startRun();
+    if (!returning && firstTimePrompt && !firstTimePrompt.classList.contains("hidden")) return;
+    startCareer();
   });
 
   $("btnLocal").addEventListener("click", () => {
@@ -968,6 +978,34 @@ async function boot() {
     applyAdvanced,
   );
   game.settingsUI = settingsUI;
+
+  // New drivers get a non-blocking choice before their first run. Returning
+  // careers never see this. A new driver who chooses the tutorial can read the
+  // existing manual and then use its explicit completion button to start.
+  const firstTimePrompt = $("firstTimePrompt");
+  const firstTimeStart = $("firstTimeStartButton");
+  const startCareer = () => {
+    firstTimePrompt?.classList.add("hidden");
+    firstTimeStart?.classList.add("hidden");
+    audio.init();
+    audio.ui();
+    $("menuScreen").classList.add("hidden");
+    game.startRun();
+  };
+  if (!returning && firstTimePrompt) {
+    firstTimePrompt.classList.remove("hidden");
+    firstTimePrompt.querySelector("[data-first-time-known]")?.addEventListener("click", startCareer);
+    firstTimePrompt.querySelector("[data-first-time-new]")?.addEventListener("click", () => {
+      firstTimePrompt.classList.add("hidden");
+      firstTimeStart?.classList.remove("hidden");
+      settingsUI.open();
+      settingsUI.selectTab($("settingsTabGuide"));
+    });
+  }
+  firstTimeStart?.addEventListener("click", () => {
+    settingsUI.close();
+    startCareer();
+  });
   $("btnSettings").addEventListener("click", () => {
     audio.ui();
     settingsUI.open();
