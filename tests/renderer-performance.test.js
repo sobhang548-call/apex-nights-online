@@ -36,7 +36,8 @@ const readCode = (path) => read(path).then(normalizeCode);
 
 test("integrated ultra keeps a larger traffic budget than high", async () => {
   const main = await readCode("src/main.js");
-  assert.match(main, /q === 'ultra'\s*\? \(?leanGpu \? 38 : 52\)?/);
+  assert.match(main, /q === 'ultra'\s*\?\s*leanGpu\s*\?\s*softwareGL\s*\?\s*8\s*:\s*38\s*:\s*52/);
+  assert.match(main, /softwareGL\s*\?\s*16\s*:\s*null/);
 });
 
 test("software renderers use a bounded boot target and recover from context loss", async () => {

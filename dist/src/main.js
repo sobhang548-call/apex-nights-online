@@ -251,18 +251,26 @@ async function boot() {
   const trafficBase = (q) =>
     q === "ultra"
       ? leanGpu
-        ? 38
+        ? softwareGL
+          ? 8
+          : 38
         : 52
       : q === "high"
         ? leanGpu
-          ? 34
+          ? softwareGL
+            ? 8
+            : 34
           : 46
         : q === "low"
           ? leanGpu
-            ? 14
+            ? softwareGL
+              ? 8
+              : 14
             : 22
           : leanGpu
-            ? 24
+            ? softwareGL
+              ? 8
+              : 24
             : 34;
   // The owner's traffic control scales this preset's own number rather than
   // replacing it, so an integrated GPU still starts from its lean target and only
@@ -374,7 +382,11 @@ async function boot() {
     sky,
     quality,
     leanGpu,
-    Number.isFinite(chunkOverride) && chunkOverride > 0 ? chunkOverride : null,
+    Number.isFinite(chunkOverride) && chunkOverride > 0
+      ? chunkOverride
+      : softwareGL
+        ? 16
+        : null,
   );
   const weather = new WeatherSystem(scene);
   // The starting sky the owner asked for. The weather scheduler keeps running from
