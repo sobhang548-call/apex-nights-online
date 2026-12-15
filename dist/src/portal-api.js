@@ -24,6 +24,7 @@ export const MESSAGES = {
   username_taken: 'That name is already on the grid.',
   invalid_username: 'Driver names are 3 to 24 letters or numbers.',
   invalid_realname: 'Your real name is required — use 2 to 60 characters.',
+  invalid_phone: 'Enter a valid phone number, including the country code when possible.',
   invalid_password: 'Passwords need at least 8 characters.',
   invalid_input: 'Check the name and password.',
   hcaptcha_required: 'Complete the security check, then try again.',

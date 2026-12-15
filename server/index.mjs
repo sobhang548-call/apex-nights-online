@@ -121,7 +121,7 @@ function refreshBoard(key, raceId = 'dockside') {
   const snapshot={ publishedAt:publishedAt(), entries:liveEntries(board,raceId) }; saveBoardState(key,{ refreshAt:null, snapshot }); return snapshot;
 }
 function maybeRefreshBoards() {
-  for (const key of BOARD_KEYS) { const state=scheduleState(key); if (state.refreshAt && Date.parse(state.refreshAt) <= now()) { if (key === 'best_times') saveBoardState(key, { refreshAt:null, snapshot:null }); else refreshBoard(key, key === 'parkour_jump' ? 'jump' : 'dockside'); } }
+  for (const key of BOARD_KEYS) { const state=scheduleState(key); if (state.refreshAt && Date.parse(state.refreshAt) <= now()) refreshBoard(key, key === 'parkour_jump' ? 'jump' : 'dockside'); }
 }
 function activityData() { const drivers=[], arrivals=[], lastSeen=[]; for (const account of accounts.values()) { const metric=metricFor(account.id); const createdAt=new Date(metric.firstSeenAt || account.createdAt || now()).toISOString(); const updatedAt=new Date(metric.lastSeenAt || saves.get(account.id)?.updatedAt || now()).toISOString(); drivers.push(createdAt); arrivals.push({id:account.id,at:createdAt}); lastSeen.push({id:account.id,at:updatedAt}); } return {drivers,arrivals,lastSeen,players:[]}; }
 function adminPeriods() {
@@ -129,6 +129,17 @@ function adminPeriods() {
   return ['today','last7','last30','all'].map((key,index)=>({key,label:['Today','Last 7 days','Last 30 days','All time'][index],playTime,raceAverage:[]}));
 }
 function roomResponse(room) { return { room: snapshot(room) }; }
+function helperMessages(messages) { return { ok:true, state:'ready', complete:true, messages:messages.map(item => ({ role:item.role, text:String(item.text).slice(0,4000) })) }; }
+function helperReply(text) {
+  const q = String(text).toLowerCase();
+  if (/schedule|refresh|leaderboard|standings/.test(q)) return 'I checked the leaderboard workflow: the owner dashboard now saves each board independently. Choose a future local time on PLAY TIME, RACE RECORDS, APEX PARKOUR TOWER, or SKYLINE TOWER JUMP and press that card’s SAVE button. The server stores one UTC schedule per board and publishes a fresh snapshot when that board’s time arrives. If a board still looks unchanged, refresh the public page after the scheduled time and check that its card shows the time in UTC.';
+  if (/sign|login|account|password|phone|register/.test(q)) return 'For account problems, use CREATE ACCOUNT and complete driver name, real name, phone number, and password. For an existing account use SIGN IN without re-registering. If the form rejects a phone number, enter digits with an optional leading +, spaces, parentheses, or hyphens; never send a password or verification code in HELP.';
+  if (/freeze|fr[iy]z|stuck|crash|tower|parkour|jump/.test(q)) return 'For a freeze near a tower, press Reset once, wait for the car to stop, and approach the marked barrier from the street side. If it repeats, lower render scale and effects in SETTINGS, reload, and describe the exact tower and last action here so I can narrow the check.';
+  if (/lag|fps|slow|stutter|performance/.test(q)) return 'For lag, open SETTINGS → QUALITY & AUDIO, choose PERFORMANCE, lower render scale, reduce shadows and effects, and close other GPU-heavy tabs. Then report whether the problem is constant or only happens near traffic, towers, or online rooms.';
+  if (/voice|mic|microphone|room/.test(q)) return 'For room voice, confirm you explicitly joined the microphone, grant browser permission, and check that the correct input device is selected. Leave and rejoin the room if the indicator is stuck; never paste tokens or private account details here.';
+  if (/play time|playtime|race record|parkour leaderboard/.test(q)) return 'Play time is counted by visible in-game heartbeats after sign-in. Stay on the game tab for at least 30 seconds, then reopen the leaderboard. Race and parkour records appear only after a valid completed run is submitted.';
+  return 'Tell me what you expected, what happened instead, and where it happened. I can check account registration, sign-in, play time, leaderboards and schedules, tower freezes, performance, controls, online rooms, voice, cloud saves, and settings. Do not include passwords, phone verification codes, cookies, tokens, or save contents.';
+}
 function createRoom(user) { let code; do code = newCode(); while (rooms.has(code)); const t = now(); const room = { code, hostId:user.id, status:'lobby', raceId:null, laps:null, players:[], sequence:0, createdAt:t, updatedAt:t, startedAt:null, startAt:null, seed:null, expiresAt:t + 1800000 }; room.players.push(playerFor(user, 1, 0)); rooms.set(code, room); return room; }
 function joinRoom(room, user, ws) { let p = room.players.find(x => x.id === user.id); if (!p) { if (room.status !== 'lobby') return { error:'race_started' }; if (room.players.length >= 4) return { error:'room_full' }; const slot = [0,1,2,3].find(s => !room.players.some(x => x.slot === s)); p = playerFor(user, room.players.length + 1, slot); room.players.push(p); } p.username = user.username; p.ws = ws; return { player:p }; }
 function clearRace(room) { room.status = 'roam'; room.raceId = null; room.laps = null; room.startedAt = null; room.startAt = null; room.seed = null; for (const p of room.players) { p.result = null; p.lastState = null; } }
@@ -137,14 +148,16 @@ async function api(req, res, pathname) {
   if (pathname === '/api/status') return json(res, 200, { ok:true, playersTotal:accounts.size, ownerClaimed:[...accounts.values()].some(account => account.admin === true), tuning:settings.tuning, access:settings.access });
   if (pathname === '/api/register' || pathname === '/api/login' || pathname === '/api/claim-owner') {
     const body = await parseBody(req); const username = String(body.username || '').trim(); const password = String(body.password || '');
+    const phone = String(body.phone || '').trim();
     const captcha = await verifyHCaptcha(body.hcaptchaToken, req); if (!captcha.ok) return json(res, 400, { error: captcha.error });
     if (!/^[A-Za-z0-9]{3,24}$/.test(username)) return json(res, 400, { error:'invalid_username' });
     if (password.length < 8 || password.length > 64) return json(res, 400, { error:'invalid_password' });
+    if (pathname === '/api/register' && !/^\+?[0-9][0-9 ()-]{6,22}$/.test(phone)) return json(res, 400, { error:'invalid_phone' });
     if (pathname === '/api/claim-owner' && [...accounts.values()].some(account => account.admin === true)) return json(res, 409, { error:'owner_claimed' });
     const key = username.toLowerCase(); let user = accounts.get(key);
     if (pathname !== '/api/login' && user) return json(res, 409, { error:'username_taken' });
     if (pathname === '/api/login' && (!user || !passwordOk(password, user.password))) return json(res, 401, { error:'invalid_credentials' });
-    if (!user) { user = { id:id(), username, realName:String(body.realName || username).slice(0,60), password:passwordHash(password), createdAt:now(), admin:pathname === '/api/claim-owner' }; accounts.set(key, user); saveAccount(key, user); }
+    if (!user) { user = { id:id(), username, realName:String(body.realName || username).slice(0,60), phone:pathname === '/api/register' ? phone : '', password:passwordHash(password), createdAt:now(), admin:pathname === '/api/claim-owner' }; accounts.set(key, user); saveAccount(key, user); }
     const token = crypto.randomBytes(32).toString('hex'); sessions.set(sessionKey(token), user); saveSession(token, user); res.setHeader('set-cookie', `apex_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`); return json(res, 200, { user:{ id:user.id, username:user.username, admin:user.admin }, admin:user.admin });
   }
   if (pathname === '/api/logout') { const token = cookie(req, 'apex_session'); if (token) { sessions.delete(sessionKey(token)); deleteSession(token); } res.setHeader('set-cookie','apex_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'); return json(res, 200, { ok:true }); }

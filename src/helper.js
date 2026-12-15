@@ -104,7 +104,7 @@ function localAnswer(text) {
     return 'Race markers appear around the city. Finish in first place to record a win, unlock more events, and earn payouts. Speed traps and drift zones pay extra cash. Press M or use the map to find races and the garage.';
   }
   if (/login|sign|account|password|owner|suspend/.test(q)) {
-    return 'Use SIGN IN for an existing account or CREATE ACCOUNT for a new driver. New names use 3–24 letters or numbers, a real name uses 2–60 characters, and passwords need at least 8 characters. One browser holds one account; creating another replaces it after confirmation. Never share your password, cookies, tokens, secrets, save contents, or personal data. This helper cannot change accounts.';
+    return 'Use SIGN IN for an existing account or CREATE ACCOUNT for a new driver. New accounts require a driver name, real name, reachable phone number, and a password of at least 8 characters. Phone numbers may include a leading +, spaces, parentheses, or hyphens. One browser holds one account; creating another replaces it after confirmation. Never share your password, verification codes, cookies, tokens, secrets, save contents, or personal data. This helper cannot change accounts.';
   }
   return 'I can help with accounts, cloud saves, performance, graphics, controls, planted driving and drifting, cars, parkour, local split-screen, online play, dynamic weather, room voice, leaderboards, and settings. Try “How do cloud saves resolve conflicts?” or “How do I join an online room?” Never share passwords, cookies, tokens, secrets, save contents, or personal data.';
 }

@@ -17,6 +17,7 @@ db.exec(`
     id TEXT NOT NULL UNIQUE,
     username TEXT NOT NULL,
     real_name TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT '',
     password TEXT NOT NULL,
     admin INTEGER NOT NULL DEFAULT 0
   );
@@ -48,15 +49,22 @@ db.exec(`
   );
 `);
 
+// Older Railway volumes predate phone collection. Add the nullable-safe column
+// in place so existing drivers can still sign in and new registrations can save
+// their number without resetting account data.
+const accountColumns = db.prepare('PRAGMA table_info(accounts)').all().map((row) => row.name);
+if (!accountColumns.includes('phone')) db.exec("ALTER TABLE accounts ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
+
 export const sessionKey = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
 export function loadAccounts() {
   const accounts = new Map();
-  for (const row of db.prepare('SELECT username_key, id, username, real_name, password, admin FROM accounts').all()) {
+  for (const row of db.prepare('SELECT username_key, id, username, real_name, phone, password, admin FROM accounts').all()) {
     accounts.set(row.username_key, {
       id: row.id,
       username: row.username,
       realName: row.real_name,
+      phone: row.phone || '',
       password: row.password,
       admin: row.admin === 1,
     });
@@ -113,12 +121,12 @@ export function loadMetrics() {
 }
 
 export function saveAccount(key, user) {
-  db.prepare(`INSERT INTO accounts (username_key, id, username, real_name, password, admin)
-    VALUES (?, ?, ?, ?, ?, ?)
+  db.prepare(`INSERT INTO accounts (username_key, id, username, real_name, phone, password, admin)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(username_key) DO UPDATE SET
-      id=excluded.id, username=excluded.username, real_name=excluded.real_name,
+      id=excluded.id, username=excluded.username, real_name=excluded.real_name, phone=excluded.phone,
       password=excluded.password, admin=excluded.admin`)
-    .run(key, user.id, user.username, user.realName, user.password, user.admin ? 1 : 0);
+    .run(key, user.id, user.username, user.realName, user.phone || '', user.password, user.admin ? 1 : 0);
 }
 
 export function saveSession(token, user) {

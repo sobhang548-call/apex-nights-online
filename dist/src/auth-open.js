@@ -42,6 +42,7 @@ function setMode(next) {
     tab.setAttribute('aria-selected', selected ? 'true' : 'false');
   }
   $('gateRealField')?.classList.toggle('hidden', mode === 'signin');
+  $('gatePhoneField')?.classList.toggle('hidden', mode !== 'join');
   const label = $('gateSubmitLabel');
   if (label) label.textContent = mode === 'signin' ? 'SIGN IN' : mode === 'join' ? 'CREATE ACCOUNT' : 'CLAIM OWNER SEAT';
 }
@@ -80,6 +81,7 @@ async function authenticate(input) {
   const token = captchaToken();
   if (token) body.hcaptchaToken = token;
   if (input.mode !== 'signin') body.realName = input.realName;
+  if (input.mode === 'join') body.phone = input.phone;
   const out = await request(path, body);
   try {
     globalThis.hcaptcha?.reset?.();
@@ -101,6 +103,7 @@ export async function gate() {
   const user = $('gateUser');
   const pass = $('gatePass');
   const real = $('gateReal');
+  const phone = $('gatePhone');
   const count = $('gateCount');
   if (!gate || !form || !user || !pass) throw new Error('Open account gate markup is missing.');
   $('gateHelp')?.addEventListener('click', () => toggleHelper());
@@ -121,15 +124,19 @@ export async function gate() {
       const username = user.value.trim();
       const password = pass.value;
       const realName = real?.value.trim() || '';
+      const phoneNumber = phone?.value.trim() || '';
       if (!username || !password) return setMessage('Enter your name and password.', 'bad');
       if (mode !== 'signin' && (username.length < 3 || username.length > 24 || realName.length < 2)) {
         return setMessage('Enter a valid driver name and real name.', 'bad');
+      }
+      if (mode === 'join' && !/^\+?[0-9][0-9 ()-]{6,22}$/.test(phoneNumber)) {
+        return setMessage('Enter a valid phone number, including the country code when possible.', 'bad');
       }
       submit.disabled = true;
       if (label) label.textContent = 'WORKING…';
       let out;
       try {
-        out = await authenticate({ mode, username, password, realName });
+        out = await authenticate({ mode, username, password, realName, phone: phoneNumber });
       } catch {
         out = { ok: false, code: 'network', message: MESSAGES.network };
       } finally {
