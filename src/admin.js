@@ -1916,9 +1916,9 @@ function rosterRowFor(id) {
 const heldAfter = (actionName) => actionName === "suspend";
 
 // A running game only learns its session was ended on its next keep-alive, which
-// is 30s (HEARTBEAT_MS in auth.js). Without this the owner watches the car keep
+// is 10s (HEARTBEAT_MS in auth-open.js). Without this the owner watches the car keep
 // driving and reads a landed action as a dead button.
-const KICK_NOTE = " They reach the sign-in screen within 30 seconds.";
+const KICK_NOTE = " They reach the sign-in screen within 10 seconds.";
 
 function applyLocalState(id, state) {
   const row = rosterRowFor(id);

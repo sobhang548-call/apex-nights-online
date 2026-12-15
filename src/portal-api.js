@@ -77,7 +77,13 @@ export function messageFor(code) {
 }
 
 export async function request(path, body, options) {
-  const init = { method: body ? "POST" : "GET", credentials: "same-origin" };
+  const init = {
+    method: body ? "POST" : "GET",
+    credentials: "same-origin",
+    // Leaderboards and owner metrics are live data. Do not let a browser or
+    // intermediary reuse an older empty response after the server has data.
+    ...(body ? {} : { cache: "no-store" }),
+  };
   if (options && options.keepalive) init.keepalive = true;
   if (body) {
     init.headers = { "content-type": "application/json" };

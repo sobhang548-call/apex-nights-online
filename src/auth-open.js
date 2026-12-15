@@ -11,7 +11,9 @@ export let player = null;
 let mode = "signin";
 let heartbeatTimer = null;
 let heartbeatLastAt = 0;
-const HEARTBEAT_MS = 30_000;
+// Keep the dashboard and public play-time board responsive without increasing
+// the amount of data recorded: the server still bounds every heartbeat delta.
+const HEARTBEAT_MS = 10_000;
 const MAX_HEARTBEAT_MS = 120_000;
 
 const $ = (id) => document.getElementById(id);
