@@ -187,10 +187,10 @@ export class VoiceController {
           audio: true,
           video: false,
           mediaConfiguration: {
-            audio: {
-              echoCancellation: true,
-              noiseSupression: true,
-              autoGainControl: true,
+              audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
             },
           },
         },

@@ -63,7 +63,7 @@ const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const raceMeta = {
   dockside: { laps: 1, gateCount: 6, requires: null },
   sunset: { laps: 1, gateCount: 5, requires: "dockside" },
-  downtown: { laps: 2, gateCount: 4, requires: "dockside" },
+  downtown: { laps: 2, gateCount: 4, requires: "sunset" },
   neon: { laps: 1, gateCount: 5, requires: "downtown" },
   harbor: { laps: 2, gateCount: 4, requires: "neon" },
   industrial: { laps: 2, gateCount: 4, requires: "neon" },
@@ -240,6 +240,92 @@ function broadcast(room, type, extra = {}) {
 }
 function roomFor(code) {
   return rooms.get(code);
+}
+function realtimeConfig() {
+  const accountId = String(
+    process.env.REALTIMEKIT_ACCOUNT_ID ||
+      process.env.CLOUDFLARE_ACCOUNT_ID ||
+      process.env.CF_ACCOUNT_ID ||
+      "",
+  ).trim();
+  const appId = String(
+    process.env.REALTIMEKIT_APP_ID || process.env.CF_REALTIMEKIT_APP_ID || "",
+  ).trim();
+  const apiToken = String(
+    process.env.REALTIMEKIT_API_TOKEN ||
+      process.env.CLOUDFLARE_API_TOKEN ||
+      process.env.CF_API_TOKEN ||
+      "",
+  ).trim();
+  const preset = String(
+    process.env.REALTIMEKIT_PRESET_NAME || "group_call_host",
+  ).trim();
+  return accountId && appId && apiToken
+    ? { accountId, appId, apiToken, preset }
+    : null;
+}
+async function realtimeRequest(path, config, body) {
+  const response = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${config.accountId}/realtime/kit/${config.appId}${path}`,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${config.apiToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    },
+  );
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("realtime_invalid_response");
+  }
+  if (!response.ok || data?.success === false)
+    throw new Error("realtime_request_failed");
+  return data?.result || data;
+}
+async function ensureVoiceMeeting(room, config) {
+  if (room.voiceMeetingId) return room.voiceMeetingId;
+  if (!room.voiceMeetingPromise) {
+    room.voiceMeetingPromise = realtimeRequest("/meetings", config, {
+      title: `APEX NIGHTS room ${room.code}`,
+    })
+      .then((result) => {
+        const meetingId = String(result?.id || result?.meeting_id || "").trim();
+        if (!meetingId) throw new Error("realtime_invalid_response");
+        room.voiceMeetingId = meetingId;
+        return meetingId;
+      })
+      .finally(() => {
+        room.voiceMeetingPromise = null;
+      });
+  }
+  return room.voiceMeetingPromise;
+}
+async function issueVoiceToken(room, user) {
+  const config = realtimeConfig();
+  if (!config) return { ok: false, error: "voice_unavailable" };
+  try {
+    const meetingId = await ensureVoiceMeeting(room, config);
+    const expiresOn = new Date(now() + 15 * 60 * 1000).toISOString();
+    const result = await realtimeRequest(
+      `/meetings/${encodeURIComponent(meetingId)}/participants`,
+      config,
+      {
+        name: String(user.username || "Driver").slice(0, 60),
+        preset_name: config.preset,
+        custom_participant_id: user.id,
+        token: { expires_on: expiresOn },
+      },
+    );
+    const authToken = String(result?.authToken || result?.token || "").trim();
+    if (!authToken) return { ok: false, error: "voice_unavailable" };
+    return { ok: true, authToken, expiresAt: expiresOn };
+  } catch {
+    return { ok: false, error: "voice_unavailable" };
+  }
 }
 function requireUser(req, res) {
   const user = identity(req);
@@ -635,6 +721,7 @@ async function api(req, res, pathname) {
       ),
       tuning: settings.tuning,
       access: settings.access,
+      voice: { configured: Boolean(realtimeConfig()) },
     });
   if (
     pathname === "/api/register" ||
@@ -866,6 +953,17 @@ async function api(req, res, pathname) {
     return room
       ? json(res, 200, roomResponse(room))
       : json(res, 404, { error: "room_not_found" });
+  }
+  const voiceMatch = pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})\/voice$/);
+  if (voiceMatch && req.method === "POST") {
+    const room = roomFor(voiceMatch[1]);
+    if (!room) return json(res, 404, { error: "room_closed" });
+    if (!room.players.some((player) => player.id === user.id))
+      return json(res, 403, { error: "voice_forbidden" });
+    const result = await issueVoiceToken(room, user);
+    return result.ok
+      ? json(res, 200, result)
+      : json(res, 503, { error: result.error });
   }
   if (pathname === "/api/visit" || pathname === "/api/client-error") {
     if (pathname === "/api/client-error")

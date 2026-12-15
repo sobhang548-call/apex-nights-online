@@ -150,7 +150,7 @@ test("voice explicitly requests browser echo cancellation for microphone capture
     mediaConfiguration: {
       audio: {
         echoCancellation: true,
-        noiseSupression: true,
+        noiseSuppression: true,
         autoGainControl: true,
       },
     },
