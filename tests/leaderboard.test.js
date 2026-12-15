@@ -436,7 +436,7 @@ function raceFixture() {
   return { manager, game, calls, player };
 }
 
-test("every official career event reports its player race time exactly once at finish", () => {
+test("non-winning career finishes do not report public race records", () => {
   const previous = globalThis.localStorage;
   globalThis.localStorage = { setItem() {} };
   try {
@@ -447,7 +447,7 @@ test("every official career event reports its player race time exactly once at f
       f.manager.time = 45.1234;
       f.manager.position = 2;
       f.manager._finish();
-      assert.deepEqual(f.calls, [[45123, race.id, 2]], race.id);
+      assert.deepEqual(f.calls, [], race.id);
       assert.equal(f.game.save.races, 1, race.id);
     }
   } finally {
@@ -474,6 +474,7 @@ test("finishing first ranks the player first and unlocks the next career race", 
     f.manager._finish();
     assert.equal(f.manager.position, 1);
     assert.deepEqual(f.game.save.completed, ["dockside"]);
+    assert.equal(f.game.save.raceWins.dockside, true);
     assert.equal(f.game.save.wins, 1);
     assert.equal(results.position, 1);
     assert.equal(results.unlockName, "SUNSET STRIP");

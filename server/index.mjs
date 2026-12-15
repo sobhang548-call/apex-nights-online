@@ -337,6 +337,10 @@ function raceRecords(raceId) {
   const rows = [];
   for (const account of accounts.values()) {
     const payload = savePayload(account);
+    const wonRace =
+      payload.raceWins?.[raceId] === true ||
+      (Array.isArray(payload.completed) && payload.completed.includes(raceId));
+    if (!wonRace) continue;
     const value = Number(payload.best?.[raceId]);
     if (Number.isFinite(value) && value >= 1 && value <= 3600) {
       rows.push({
@@ -807,14 +811,16 @@ async function api(req, res, pathname) {
       best: { ...((current.payload || {}).best || {}) },
     };
     const seconds = runMs / 1000;
-    if (
-      !Number.isFinite(payload.best[raceId]) ||
-      seconds < payload.best[raceId]
-    )
-      payload.best[raceId] = seconds;
     payload.races = Math.max(0, Number(payload.races) || 0) + 1;
-    if (Number(body.position) === 1)
+    if (Number(body.position) === 1) {
+      if (
+        !Number.isFinite(payload.best[raceId]) ||
+        seconds < payload.best[raceId]
+      )
+        payload.best[raceId] = seconds;
+      payload.raceWins = { ...(payload.raceWins || {}), [raceId]: true };
       payload.wins = Math.max(0, Number(payload.wins) || 0) + 1;
+    }
     const save = { revision: current.revision + 1, updatedAt: now(), payload };
     saves.set(user.id, save);
     saveCareer(user.id, save);

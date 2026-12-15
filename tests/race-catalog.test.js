@@ -36,7 +36,7 @@ const EXPECTED = [
     name: "DOWNTOWN DASH",
     laps: 2,
     gateCount: 4,
-    requires: "dockside",
+    requires: "sunset",
   },
   {
     id: "neon",

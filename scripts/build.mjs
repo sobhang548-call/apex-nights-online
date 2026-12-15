@@ -20,6 +20,8 @@ const inputs = [
   "admin.html",
   "styles.css",
   "favicon.svg",
+  "robots.txt",
+  "sitemap.xml",
   "assets",
   "src",
   "vendor",

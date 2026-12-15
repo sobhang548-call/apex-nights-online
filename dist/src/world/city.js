@@ -9305,7 +9305,8 @@ export class World {
   }
 
   // ── Petrol stations ───────────────────────────────────────────────────────
-  // Six forecourts: two on existing aprons, four on dedicated blocks that also
+  // Ten forecourts: several on existing aprons, with additional roadside stops
+  // spread across the north, south, east and west districts.
   // carry a small service garage. The player fuels up on the street, never in
   // the garage, so only the positions are published: this.fuelStops drives the
   // game-layer prompt, this.garageStops the extra garage doors.
@@ -9372,6 +9373,38 @@ export class World {
         pad: true,
         door: { x: -320, z: -655.8, yaw: 0 },
         service: { x: -366, z: -606, name: "WEST GATE GARAGE" },
+      },
+      {
+        x: 720,
+        z: -400,
+        yaw: -Math.PI / 2,
+        name: "EASTSIDE FUEL",
+        price: "UNL 2.08 · OPEN 24H",
+        door: { x: 735.8, z: -400, yaw: Math.PI / 2 },
+      },
+      {
+        x: -720,
+        z: 240,
+        yaw: Math.PI / 2,
+        name: "WESTSIDE FUEL",
+        price: "UNL 2.01 · SELF 24H",
+        door: { x: -735.8, z: 240, yaw: -Math.PI / 2 },
+      },
+      {
+        x: 560,
+        z: -880,
+        yaw: 0,
+        name: "NORTH LOOP FUEL",
+        price: "UNL 2.11 · NIGHT SHOP",
+        door: { x: 560, z: -895.8, yaw: 0 },
+      },
+      {
+        x: -560,
+        z: 880,
+        yaw: Math.PI,
+        name: "SOUTH LOOP FUEL",
+        price: "UNL 1.98 · OPEN 24H",
+        door: { x: -560, z: 895.8, yaw: Math.PI },
       },
     ];
     for (const s of spots) {

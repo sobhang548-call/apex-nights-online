@@ -1216,7 +1216,7 @@ export const RACES = [
     requires: null,
     difficulty: 1,
     rivals: ["sp320", "sp320", "sp320"],
-    tip: "Win to unlock DOWNTOWN DASH.",
+    tip: "Win to unlock SUNSET STRIP.",
     blurb:
       "A tight sprint from the docks into the financial district. Watch the 90-degree corners.",
   },
@@ -1255,7 +1255,7 @@ export const RACES = [
       { x: -240, z: -240 },
     ],
     payout: [18000, 6000, 2200],
-    requires: "dockside",
+    requires: "sunset",
     difficulty: 1.5,
     rivals: ["sp320", "s43", "sp440"],
     tip: "Two laps around the towers. Brake before the hairpin at 240.",

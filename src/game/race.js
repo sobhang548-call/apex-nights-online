@@ -2834,6 +2834,9 @@ export class RaceManager {
       if (!Array.isArray(this.save.completed)) this.save.completed = [];
       if (!this.save.completed.includes(race.id))
         this.save.completed.push(race.id);
+      if (!this.save.raceWins || typeof this.save.raceWins !== "object")
+        this.save.raceWins = {};
+      this.save.raceWins[race.id] = true;
       const next = RACES.find(
         (r) => r.requires === race.id && !this.save.completed.includes(r.id),
       );
@@ -2845,7 +2848,7 @@ export class RaceManager {
     writeSave(this.save);
     // The portal keeps its own tally and best run for the owner's dashboard. The
     // local save above stays the single source of truth for gameplay.
-    if (this.game.portalRace)
+    if (pos === 1 && this.game.portalRace)
       this.game.portalRace(Math.round(time * 1000), race.id, pos);
 
     if (payout > 0) {
