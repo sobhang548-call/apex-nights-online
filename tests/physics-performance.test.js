@@ -1,10 +1,14 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { register } from 'node:module';
+import test from "node:test";
+import assert from "node:assert/strict";
+import { register } from "node:module";
 
-const threeUrl = new URL('../vendor/three.module.min.js', import.meta.url).href;
-const geometryUtilsUrl = new URL('../vendor/addons/utils/BufferGeometryUtils.js', import.meta.url).href;
-register(`data:text/javascript,${encodeURIComponent(`
+const threeUrl = new URL("../vendor/three.module.min.js", import.meta.url).href;
+const geometryUtilsUrl = new URL(
+  "../vendor/addons/utils/BufferGeometryUtils.js",
+  import.meta.url,
+).href;
+register(
+  `data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === 'three') return { url: ${JSON.stringify(threeUrl)}, shortCircuit: true };
     if (specifier === 'three/addons/utils/BufferGeometryUtils.js') {
@@ -12,9 +16,11 @@ register(`data:text/javascript,${encodeURIComponent(`
     }
     return nextResolve(specifier, context);
   }
-`)}`, import.meta.url);
-const THREE = await import('three');
-const { PhysicsWorld } = await import('../src/physics.js');
+`)}`,
+  import.meta.url,
+);
+const THREE = await import("three");
+const { PhysicsWorld } = await import("../src/physics.js");
 
 function fixture() {
   const scene = new THREE.Scene();
@@ -23,9 +29,9 @@ function fixture() {
       return null;
     },
     props: [
-      { type: 'cone', x: 0, z: 0 },
-      { type: 'cone', x: 3, z: 0 },
-      { type: 'barrel', x: 6, z: 0 },
+      { type: "cone", x: 0, z: 0 },
+      { type: "cone", x: 3, z: 0 },
+      { type: "barrel", x: 6, z: 0 },
     ],
   });
   const player = {
@@ -37,12 +43,14 @@ function fixture() {
   return { world, player };
 }
 
-test('sleeping street props do not rewrite matrices or upload instance buffers', () => {
+test("sleeping street props do not rewrite matrices or upload instance buffers", () => {
   const { world, player } = fixture();
   const calls = { cone: 0, barrel: 0 };
   let matrixWrites = 0;
   for (const body of world.bodies) {
-    body.writeMatrix = () => { matrixWrites++; };
+    body.writeMatrix = () => {
+      matrixWrites++;
+    };
     const mesh = world.meshes[body.type].mesh;
     const setMatrixAt = mesh.setMatrixAt.bind(mesh);
     mesh.setMatrixAt = (...args) => {
@@ -50,7 +58,12 @@ test('sleeping street props do not rewrite matrices or upload instance buffers',
       setMatrixAt(...args);
     };
   }
-  const versions = Object.fromEntries(Object.entries(world.meshes).map(([key, slot]) => [key, slot.mesh.instanceMatrix.version]));
+  const versions = Object.fromEntries(
+    Object.entries(world.meshes).map(([key, slot]) => [
+      key,
+      slot.mesh.instanceMatrix.version,
+    ]),
+  );
 
   world.update(1 / 60, player);
 
@@ -61,7 +74,7 @@ test('sleeping street props do not rewrite matrices or upload instance buffers',
   }
 });
 
-test('moving props remain visible to the shadow freshness check', () => {
+test("moving props remain visible to the shadow freshness check", () => {
   const { world, player } = fixture();
   assert.equal(world.hasMovingProps, false);
   world.bodies[0].sleeping = false;
@@ -69,13 +82,16 @@ test('moving props remain visible to the shadow freshness check', () => {
   assert.equal(world.hasMovingProps, true);
 });
 
-test('only instance types containing awake props are uploaded', () => {
+test("only instance types containing awake props are uploaded", () => {
   const { world, player } = fixture();
   const body = world.bodies[0];
   body.sleeping = false;
   body.pos.x = 1;
   let matrixWrites = 0;
-  for (const prop of world.bodies) prop.writeMatrix = () => { matrixWrites++; };
+  for (const prop of world.bodies)
+    prop.writeMatrix = () => {
+      matrixWrites++;
+    };
   const coneVersion = world.meshes.cone.mesh.instanceMatrix.version;
   const barrelVersion = world.meshes.barrel.mesh.instanceMatrix.version;
 

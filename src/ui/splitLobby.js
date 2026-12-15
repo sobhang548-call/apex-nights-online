@@ -1,4 +1,4 @@
-import { CAR_BY_ID, PAINTS } from '../data.js';
+import { CAR_BY_ID, PAINTS } from "../data.js";
 
 const $ = (id) => document.getElementById(id);
 const MAX_DRIVERS = 4;
@@ -11,54 +11,54 @@ const HEXES = PAINTS.map((p) => p.hex);
 export class SplitLobby {
   constructor(game) {
     this.game = game;
-    this.screen = $('multiScreen');
-    this.grid = $('lobbySlots');
-    this.hint = $('multiPads');
-    this.startBtn = $('lobbyStart');
-    this.parkourOpenBtn = $('splitParkourOpen');
-    this.parkourScreen = $('splitParkour');
+    this.screen = $("multiScreen");
+    this.grid = $("lobbySlots");
+    this.hint = $("multiPads");
+    this.startBtn = $("lobbyStart");
+    this.parkourOpenBtn = $("splitParkourOpen");
+    this.parkourScreen = $("splitParkour");
     this.roster = [];
     this.open_ = false;
     this.parkourOpen_ = false;
-    this._sig = '';
-    this._notice = '';
+    this._sig = "";
+    this._notice = "";
     this._wire();
   }
 
   _wire() {
-    this.startBtn?.addEventListener('click', () => this.enterCity());
-    this.parkourOpenBtn?.addEventListener('click', () => this.openParkour());
-    this.parkourScreen?.addEventListener('click', (e) => {
-      const course = e.target.closest('[data-parkour-course]');
+    this.startBtn?.addEventListener("click", () => this.enterCity());
+    this.parkourOpenBtn?.addEventListener("click", () => this.openParkour());
+    this.parkourScreen?.addEventListener("click", (e) => {
+      const course = e.target.closest("[data-parkour-course]");
       if (course) {
         this.startParkour(course.dataset.parkourCourse);
         return;
       }
       if (e.target.closest('[data-close="splitParkour"]')) this.closeParkour();
     });
-    this.grid?.addEventListener('click', (e) => {
-      const kick = e.target.closest('[data-kick]');
+    this.grid?.addEventListener("click", (e) => {
+      const kick = e.target.closest("[data-kick]");
       if (kick) {
         this.game.audio.ui();
         this.leave(Number(kick.dataset.kick));
         return;
       }
-      const paint = e.target.closest('[data-paint]');
+      const paint = e.target.closest("[data-paint]");
       if (paint) {
         this.setPaint(Number(paint.dataset.paint), paint.dataset.paintHex);
         return;
       }
-      const car = e.target.closest('[data-car]');
+      const car = e.target.closest("[data-car]");
       if (car) {
         this.cycleCar(Number(car.dataset.car), 1);
         return;
       }
-      const ready = e.target.closest('[data-ready]');
+      const ready = e.target.closest("[data-ready]");
       if (ready) {
         this.toggleReady(Number(ready.dataset.ready));
         return;
       }
-      if (e.target.closest('[data-join]')) this.join('keyboard', null);
+      if (e.target.closest("[data-join]")) this.join("keyboard", null);
     });
   }
 
@@ -73,10 +73,10 @@ export class SplitLobby {
       ready: false,
     }));
     this.open_ = true;
-    this._sig = '';
-    this._notice = '';
+    this._sig = "";
+    this._notice = "";
     this.closeParkour();
-    this.screen?.classList.remove('hidden');
+    this.screen?.classList.remove("hidden");
     const multi = this.game.multi;
     // Coming back from the city the cars are still out there — rebuild
     // them from the roster so each driver keeps the body and paint they chose.
@@ -88,13 +88,13 @@ export class SplitLobby {
   close() {
     this.open_ = false;
     this.closeParkour();
-    this.screen?.classList.add('hidden');
+    this.screen?.classList.add("hidden");
   }
 
   openParkour() {
     if (!this.open_) return false;
     this.parkourOpen_ = true;
-    this.parkourScreen?.classList.remove('hidden');
+    this.parkourScreen?.classList.remove("hidden");
     this.updateParkourCourses();
     this.game.audio.ui();
     return true;
@@ -102,7 +102,7 @@ export class SplitLobby {
 
   closeParkour() {
     this.parkourOpen_ = false;
-    this.parkourScreen?.classList.add('hidden');
+    this.parkourScreen?.classList.add("hidden");
   }
 
   handleEscape() {
@@ -112,21 +112,22 @@ export class SplitLobby {
   }
 
   updateParkourCourses() {
-    const buttons = this.parkourScreen?.querySelectorAll('[data-parkour-course]') || [];
+    const buttons =
+      this.parkourScreen?.querySelectorAll("[data-parkour-course]") || [];
     for (const button of buttons) button.disabled = this.roster.length < 2;
   }
 
   startParkour(courseId) {
     const multi = this.game.multi;
     if (!this.open_ || this.roster.length < 2 || !multi?.players.length) {
-      this._notice = 'SEQUENTIAL PARKOUR NEEDS AT LEAST 2 DRIVERS';
+      this._notice = "SEQUENTIAL PARKOUR NEEDS AT LEAST 2 DRIVERS";
       this.render();
       return false;
     }
     this.closeParkour();
     const started = this.game.startSplitParkour(courseId);
     if (!started) {
-      this._notice = 'PARKOUR COULD NOT START — CHECK THE LOCAL SESSION';
+      this._notice = "PARKOUR COULD NOT START — CHECK THE LOCAL SESSION";
       this.render();
     }
     return !!started;
@@ -136,7 +137,7 @@ export class SplitLobby {
   _ownedIds() {
     const save = this.game.save;
     const ids = Object.keys(save.owned || {}).filter((id) => CAR_BY_ID[id]);
-    return ids.length ? ids : ['sp320'];
+    return ids.length ? ids : ["sp320"];
   }
 
   _defaultCar(i) {
@@ -164,8 +165,13 @@ export class SplitLobby {
 
   join(device, padIndex) {
     if (!this.open_ || this.roster.length >= MAX_DRIVERS) return false;
-    if (device === 'keyboard' && this.roster.some((r) => r.device === 'keyboard')) return false;
-    if (padIndex != null && this.roster.some((r) => r.padIndex === padIndex)) return false;
+    if (
+      device === "keyboard" &&
+      this.roster.some((r) => r.device === "keyboard")
+    )
+      return false;
+    if (padIndex != null && this.roster.some((r) => r.padIndex === padIndex))
+      return false;
     const i = this.roster.length;
     const entry = {
       device,
@@ -189,7 +195,9 @@ export class SplitLobby {
     if (i < 1 || i >= this.roster.length) return false;
     this.roster.splice(i, 1);
     this.game.multi.removeDriver(i);
-    this.roster.forEach((r, k) => { r.name = `P${k + 1}`; });
+    this.roster.forEach((r, k) => {
+      r.name = `P${k + 1}`;
+    });
     this.render();
     return true;
   }
@@ -207,7 +215,10 @@ export class SplitLobby {
     const entry = this.roster[i];
     const owned = this._ownedIds();
     if (!entry || owned.length < 2) return;
-    this.setCar(i, owned[(owned.indexOf(entry.carId) + dir + owned.length) % owned.length]);
+    this.setCar(
+      i,
+      owned[(owned.indexOf(entry.carId) + dir + owned.length) % owned.length],
+    );
   }
 
   setPaint(i, hex) {
@@ -244,13 +255,13 @@ export class SplitLobby {
   // Every driver is ready: hand the same cars over to the live city session.
   enterCity() {
     if (this.roster.length < 2) {
-      this._notice = 'NEED 2 DRIVERS — PRESS A / ✕ ON A PAD OR ENTER';
+      this._notice = "NEED 2 DRIVERS — PRESS A / ✕ ON A PAD OR ENTER";
       this.render();
       return;
     }
     if (!this.allReady()) {
       const pending = this.roster.filter((r) => !r.ready).map((r) => r.name);
-      this._notice = `WAITING FOR ${pending.join(', ')} TO GET READY`;
+      this._notice = `WAITING FOR ${pending.join(", ")} TO GET READY`;
       this.render();
       return;
     }
@@ -272,56 +283,64 @@ export class SplitLobby {
         continue;
       }
       const def = CAR_BY_ID[r.carId] || CAR_BY_ID.sp320;
-      const swatches = HEXES.map((hex) => `
-        <button class="ls-swatch${hex === r.paint ? ' active' : ''}" style="background:${hex}"
-          data-paint="${i}" data-paint-hex="${hex}" title="Paint"></button>`).join('');
+      const swatches = HEXES.map(
+        (hex) => `
+        <button class="ls-swatch${hex === r.paint ? " active" : ""}" style="background:${hex}"
+          data-paint="${i}" data-paint-hex="${hex}" title="Paint"></button>`,
+      ).join("");
       rows.push(`
-        <div class="lobby-slot filled ${r.ready ? 'ready' : ''}" data-slot="${i}">
+        <div class="lobby-slot filled ${r.ready ? "ready" : ""}" data-slot="${i}">
           <div class="ls-head">
             <span class="ls-dot"></span>
             <span class="ls-name">${r.name}</span>
-            <span class="ls-device">${r.device === 'keyboard' ? 'KEYBOARD' : this._padLabel(r.padIndex)}</span>
-            ${i > 0 ? `<button class="ls-kick" data-kick="${i + 1}" title="Remove driver">×</button>` : ''}
+            <span class="ls-device">${r.device === "keyboard" ? "KEYBOARD" : this._padLabel(r.padIndex)}</span>
+            ${i > 0 ? `<button class="ls-kick" data-kick="${i + 1}" title="Remove driver">×</button>` : ""}
           </div>
           <div class="ls-car" data-car="${i}">${def.brand} ${def.name} · <small>CHANGE</small></div>
           <div class="ls-swatches">${swatches}</div>
-          <button class="ls-ready${r.ready ? ' on' : ''}" data-ready="${i}">
-            ${r.ready ? 'READY · WAITING FOR THE FIELD' : 'READY UP'}
+          <button class="ls-ready${r.ready ? " on" : ""}" data-ready="${i}">
+            ${r.ready ? "READY · WAITING FOR THE FIELD" : "READY UP"}
           </button>
           <div class="ls-keys">${this._keyHint(r)}</div>
         </div>`);
     }
-    this.grid.innerHTML = rows.join('');
+    this.grid.innerHTML = rows.join("");
     if (this.startBtn) {
       const n = this.roster.length;
       const pending = this.roster.filter((r) => !r.ready).map((r) => r.name);
       this.startBtn.disabled = !this.allReady();
-      this.startBtn.textContent = n < 2
-        ? 'WAITING FOR DRIVERS'
-        : this.allReady()
-          ? 'ENTER THE CITY ›'
-          : `WAITING FOR ${pending.join(', ')}`;
+      this.startBtn.textContent =
+        n < 2
+          ? "WAITING FOR DRIVERS"
+          : this.allReady()
+            ? "ENTER THE CITY ›"
+            : `WAITING FOR ${pending.join(", ")}`;
     }
     this.renderHint();
     this.updateParkourCourses();
   }
 
   _keyHint(r) {
-    if (r.device === 'keyboard') {
-      return '<kbd>Q</kbd><kbd>E</kbd> CAR · <kbd>Z</kbd><kbd>X</kbd> PAINT · <kbd>ENTER</kbd> READY';
+    if (r.device === "keyboard") {
+      return "<kbd>Q</kbd><kbd>E</kbd> CAR · <kbd>Z</kbd><kbd>X</kbd> PAINT · <kbd>ENTER</kbd> READY";
     }
     const label = this._padLabel(r.padIndex);
-    if (label === 'NO PAD') return 'PAD LOST — CLICK TO CUSTOMISE';
+    if (label === "NO PAD") return "PAD LOST — CLICK TO CUSTOMISE";
     return `${label} · <kbd>D-PAD</kbd> CAR/PAINT · <kbd>X</kbd> READY`;
   }
 
   _padLabel(padIndex) {
     const pad = this.game.input.padSlots.find((s) => s.index === padIndex);
-    const id = String(pad ? pad.name : '').toLowerCase();
-    if (!pad) return 'NO PAD';
-    if (id.includes('xbox') || id.includes('045e')) return 'XBOX PAD';
-    if (id.includes('dualsense') || id.includes('playstation') || id.includes('wireless controller')) return 'DUALSENSE';
-    return 'CONTROLLER';
+    const id = String(pad ? pad.name : "").toLowerCase();
+    if (!pad) return "NO PAD";
+    if (id.includes("xbox") || id.includes("045e")) return "XBOX PAD";
+    if (
+      id.includes("dualsense") ||
+      id.includes("playstation") ||
+      id.includes("wireless controller")
+    )
+      return "DUALSENSE";
+    return "CONTROLLER";
   }
 
   renderHint() {
@@ -331,34 +350,37 @@ export class SplitLobby {
     const ready = this.roster.filter((r) => r.ready).length;
     if (this._notice) {
       this.hint.textContent = this._notice;
-      this.hint.style.color = 'var(--amber)';
+      this.hint.style.color = "var(--amber)";
       return;
     }
-    this.hint.textContent = joined < 2
-      ? `${n} CONTROLLER${n === 1 ? '' : 'S'} CONNECTED · ${joined} / ${MAX_DRIVERS} DRIVERS IN THE LOBBY`
-      : `${joined} DRIVERS · ${ready} / ${joined} READY · EVERYONE IN, THEN THE CITY IS YOURS`;
-    this.hint.style.color = this.allReady() ? 'var(--green)' : 'var(--cyan)';
+    this.hint.textContent =
+      joined < 2
+        ? `${n} CONTROLLER${n === 1 ? "" : "S"} CONNECTED · ${joined} / ${MAX_DRIVERS} DRIVERS IN THE LOBBY`
+        : `${joined} DRIVERS · ${ready} / ${joined} READY · EVERYONE IN, THEN THE CITY IS YOURS`;
+    this.hint.style.color = this.allReady() ? "var(--green)" : "var(--cyan)";
   }
 
   // ── per-frame input ───────────────────────────────────────
   update() {
     if (!this.open_ || this.parkourOpen_) return;
     const input = this.game.input;
-    if (input.pressed('KeyP') || input.padSlots.some((s) => s.start)) {
+    if (input.pressed("KeyP") || input.padSlots.some((s) => s.start)) {
       this.openParkour();
       return;
     }
     const free = this.roster.length < MAX_DRIVERS;
-    const kbIndex = this.roster.findIndex((r) => r.device === 'keyboard');
-    const enter = input.pressed('Enter') || input.pressed('NumpadEnter');
+    const kbIndex = this.roster.findIndex((r) => r.device === "keyboard");
+    const enter = input.pressed("Enter") || input.pressed("NumpadEnter");
 
     if (enter) {
-      if (free && kbIndex < 0) this.join('keyboard', null);
+      if (free && kbIndex < 0) this.join("keyboard", null);
       else if (kbIndex >= 0) this.toggleReady(kbIndex);
     }
     if (kbIndex >= 0) {
-      const car = (input.pressed('KeyQ') ? -1 : 0) + (input.pressed('KeyE') ? 1 : 0);
-      const col = (input.pressed('KeyZ') ? -1 : 0) + (input.pressed('KeyX') ? 1 : 0);
+      const car =
+        (input.pressed("KeyQ") ? -1 : 0) + (input.pressed("KeyE") ? 1 : 0);
+      const col =
+        (input.pressed("KeyZ") ? -1 : 0) + (input.pressed("KeyX") ? 1 : 0);
       if (car) this.cycleCar(kbIndex, car);
       if (col) this.cyclePaint(kbIndex, col);
     }
@@ -366,7 +388,7 @@ export class SplitLobby {
     for (const s of input.padSlots) {
       const i = this.roster.findIndex((r) => r.padIndex === s.index);
       if (i < 0) {
-        if (free && s.confirm) this.join('pad', s.index);
+        if (free && s.confirm) this.join("pad", s.index);
         continue;
       }
       if (s.submit) this.toggleReady(i);
@@ -376,11 +398,13 @@ export class SplitLobby {
       if (col) this.cyclePaint(i, col);
     }
 
-    const sig = this.roster.map((r) => `${r.device}${r.padIndex}|${r.carId}|${r.paint}|${r.ready}`).join(';')
-      + `|${input.pads.length}`;
+    const sig =
+      this.roster
+        .map((r) => `${r.device}${r.padIndex}|${r.carId}|${r.paint}|${r.ready}`)
+        .join(";") + `|${input.pads.length}`;
     if (sig !== this._sig) {
       this._sig = sig;
-      this._notice = '';
+      this._notice = "";
       this.render();
     }
   }

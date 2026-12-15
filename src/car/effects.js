@@ -1,14 +1,14 @@
-import * as THREE from 'three';
-import { POINT_SCALE } from '../util.js';
+import * as THREE from "three";
+import { POINT_SCALE } from "../util.js";
 
 function spriteTexture(inner, outer, soft = true) {
-  const c = document.createElement('canvas');
+  const c = document.createElement("canvas");
   c.width = c.height = 64;
-  const g = c.getContext('2d');
+  const g = c.getContext("2d");
   const grad = g.createRadialGradient(32, 32, soft ? 2 : 12, 32, 32, 31);
   grad.addColorStop(0, inner);
   grad.addColorStop(0.55, outer);
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, "rgba(0,0,0,0)");
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(c);
@@ -18,19 +18,19 @@ function spriteTexture(inner, outer, soft = true) {
 
 // Tall soft streak used for windscreen droplets (built once).
 function streakTexture() {
-  const c = document.createElement('canvas');
+  const c = document.createElement("canvas");
   c.width = 32;
   c.height = 64;
-  const g = c.getContext('2d');
+  const g = c.getContext("2d");
   const grad = g.createLinearGradient(0, 0, 0, 64);
-  grad.addColorStop(0, 'rgba(220,235,255,0)');
-  grad.addColorStop(0.4, 'rgba(220,235,255,0.85)');
-  grad.addColorStop(1, 'rgba(220,235,255,0)');
+  grad.addColorStop(0, "rgba(220,235,255,0)");
+  grad.addColorStop(0.4, "rgba(220,235,255,0.85)");
+  grad.addColorStop(1, "rgba(220,235,255,0)");
   g.fillStyle = grad;
   g.fillRect(11, 0, 10, 64);
   const grad2 = g.createRadialGradient(16, 46, 1, 16, 46, 8);
-  grad2.addColorStop(0, 'rgba(235,245,255,0.95)');
-  grad2.addColorStop(1, 'rgba(235,245,255,0)');
+  grad2.addColorStop(0, "rgba(235,245,255,0.95)");
+  grad2.addColorStop(1, "rgba(235,245,255,0)");
   g.fillStyle = grad2;
   g.beginPath();
   g.arc(16, 46, 8, 0, Math.PI * 2);
@@ -41,21 +41,26 @@ function streakTexture() {
 }
 
 function skidTexture() {
-  const c = document.createElement('canvas');
+  const c = document.createElement("canvas");
   c.width = 64;
   c.height = 64;
-  const g = c.getContext('2d');
+  const g = c.getContext("2d");
   const grad = g.createLinearGradient(0, 0, 64, 0);
-  grad.addColorStop(0, 'rgba(255,255,255,0)');
-  grad.addColorStop(0.22, 'rgba(255,255,255,0.9)');
-  grad.addColorStop(0.78, 'rgba(255,255,255,0.9)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  grad.addColorStop(0, "rgba(255,255,255,0)");
+  grad.addColorStop(0.22, "rgba(255,255,255,0.9)");
+  grad.addColorStop(0.78, "rgba(255,255,255,0.9)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
-  g.globalCompositeOperation = 'destination-out';
+  g.globalCompositeOperation = "destination-out";
   for (let i = 0; i < 90; i++) {
     g.fillStyle = `rgba(0,0,0,${Math.random() * 0.35})`;
-    g.fillRect(Math.random() * 64, Math.random() * 64, 2 + Math.random() * 4, 1 + Math.random() * 2);
+    g.fillRect(
+      Math.random() * 64,
+      Math.random() * 64,
+      2 + Math.random() * 4,
+      1 + Math.random() * 2,
+    );
   }
   const tex = new THREE.CanvasTexture(c);
   return tex;
@@ -63,10 +68,17 @@ function skidTexture() {
 
 function skidGeometry() {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([
-    -0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5,
-  ], 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+  g.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(
+      [-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5],
+      3,
+    ),
+  );
+  g.setAttribute(
+    "uv",
+    new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2),
+  );
   g.setIndex([0, 1, 2, 0, 2, 3]);
   g.computeVertexNormals();
   return g;
@@ -120,10 +132,22 @@ class ParticlePool {
     this.time = 0;
 
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aColor', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute(
+      "position",
+      new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage),
+    );
+    geo.setAttribute(
+      "aSize",
+      new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage),
+    );
+    geo.setAttribute(
+      "aAlpha",
+      new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage),
+    );
+    geo.setAttribute(
+      "aColor",
+      new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage),
+    );
     geo.setDrawRange(0, 0);
     this.geo = geo;
 
@@ -144,13 +168,33 @@ class ParticlePool {
     geo.setDrawRange(0, max);
   }
 
-  spawn(x, y, z, vx, vy, vz, size, grow, life, color, drag = 0.9, gravity = 0, kind = 0) {
+  spawn(
+    x,
+    y,
+    z,
+    vx,
+    vy,
+    vz,
+    size,
+    grow,
+    life,
+    color,
+    drag = 0.9,
+    gravity = 0,
+    kind = 0,
+  ) {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % this.max;
     const i3 = i * 3;
-    this.pos[i3] = x; this.pos[i3 + 1] = y; this.pos[i3 + 2] = z;
-    this.vel[i3] = vx; this.vel[i3 + 1] = vy; this.vel[i3 + 2] = vz;
-    this.col[i3] = color.r; this.col[i3 + 1] = color.g; this.col[i3 + 2] = color.b;
+    this.pos[i3] = x;
+    this.pos[i3 + 1] = y;
+    this.pos[i3 + 2] = z;
+    this.vel[i3] = vx;
+    this.vel[i3 + 1] = vy;
+    this.vel[i3 + 2] = vz;
+    this.col[i3] = color.r;
+    this.col[i3 + 1] = color.g;
+    this.col[i3 + 2] = color.b;
     this.size[i] = size;
     this.grow[i] = grow;
     this.life[i] = life;
@@ -164,14 +208,19 @@ class ParticlePool {
   }
 
   update(dt) {
-    const { pos, vel, life, maxLife, alpha, size, grow, drag, gravity, kind } = this;
+    const { pos, vel, life, maxLife, alpha, size, grow, drag, gravity, kind } =
+      this;
     this.time += dt;
     let any = false;
     for (let i = 0; i < this.max; i++) {
       if (life[i] <= 0) continue;
       any = true;
       life[i] -= dt;
-      if (life[i] <= 0) { pos[i * 3 + 1] = -500; alpha[i] = 0; continue; }
+      if (life[i] <= 0) {
+        pos[i * 3 + 1] = -500;
+        alpha[i] = 0;
+        continue;
+      }
       const i3 = i * 3;
       const d = Math.pow(drag[i], dt * 60);
       vel[i3] *= d;
@@ -185,7 +234,10 @@ class ParticlePool {
         pos[i3] += Math.sin(this.time * 1.6 + i) * 0.32 * dt;
         pos[i3 + 2] += Math.cos(this.time * 1.3 + i * 1.7) * 0.32 * dt;
       }
-      if (pos[i3 + 1] < 0.04) { pos[i3 + 1] = 0.04; vel[i3 + 1] = Math.abs(vel[i3 + 1]) * 0.15; }
+      if (pos[i3 + 1] < 0.04) {
+        pos[i3 + 1] = 0.04;
+        vel[i3 + 1] = Math.abs(vel[i3 + 1]) * 0.15;
+      }
       const t = life[i] / maxLife[i];
       // Puffs spread fastest while young; left unchecked a lingering one grows
       // past ten metres and swallows the chase view.
@@ -195,7 +247,8 @@ class ParticlePool {
         // Ramp in quickly, then a long soft tail so the puff lingers. The tail
         // fades to nothing: a six-metre sprite dying at a quarter opacity in
         // front of a chase camera reads as screen-filling fog.
-        alpha[i] = Math.min(1, age / 0.10) * (0.28 + 0.72 * t) * Math.min(1, t / 0.3);
+        alpha[i] =
+          Math.min(1, age / 0.1) * (0.28 + 0.72 * t) * Math.min(1, t / 0.3);
       } else {
         alpha[i] = t * Math.min(1, t * 3.2);
       }
@@ -243,15 +296,15 @@ const WIND_FRAG = `
 `;
 
 export class Effects {
-  constructor(scene, quality = 'medium', lean = false) {
+  constructor(scene, quality = "medium", lean = false) {
     this.scene = scene;
     // The 4K preset raises these pools only where the GPU has its own memory.
     // Every one of them is a per-frame transform and a transparent fill, which
     // is exactly what an integrated GPU is short of — so on that hardware the
     // preset's detail stays in the textures and the filtering, and the effects
     // budget matches the preset one rung below.
-    const full = (quality === 'high' || quality === 'ultra') && !lean;
-    const maxSkids = quality === 'low' ? 500 : full ? 3000 : 1600;
+    const full = (quality === "high" || quality === "ultra") && !lean;
+    const maxSkids = quality === "low" ? 500 : full ? 3000 : 1600;
     this.skidMax = maxSkids;
     this.skidIdx = 0;
     this.skidDirty = false;
@@ -259,8 +312,14 @@ export class Effects {
     this.skidMesh = new THREE.InstancedMesh(
       skidGeometry(),
       new THREE.MeshBasicMaterial({
-        map: skidTexture(), transparent: true, opacity: 0.52, depthWrite: false,
-        vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+        map: skidTexture(),
+        transparent: true,
+        opacity: 0.52,
+        depthWrite: false,
+        vertexColors: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
       }),
       maxSkids,
     );
@@ -277,17 +336,51 @@ export class Effects {
     this.skidMesh.instanceMatrix.needsUpdate = true;
     scene.add(this.skidMesh);
 
-    const smokeTex = spriteTexture('rgba(255,255,255,0.85)', 'rgba(190,190,190,0.4)');
-    const sparkTex = spriteTexture('rgba(255,255,220,1)', 'rgba(255,150,40,0.8)', false);
-    const glowTex = spriteTexture('rgba(255,255,255,0.95)', 'rgba(255,120,40,0.55)');
-    this.smoke = new ParticlePool(scene, quality === 'low' ? 140 : full ? 420 : 280, smokeTex, false);
-    this.sparks = new ParticlePool(scene, quality === 'low' ? 80 : 220, sparkTex, true);
+    const smokeTex = spriteTexture(
+      "rgba(255,255,255,0.85)",
+      "rgba(190,190,190,0.4)",
+    );
+    const sparkTex = spriteTexture(
+      "rgba(255,255,220,1)",
+      "rgba(255,150,40,0.8)",
+      false,
+    );
+    const glowTex = spriteTexture(
+      "rgba(255,255,255,0.95)",
+      "rgba(255,120,40,0.55)",
+    );
+    this.smoke = new ParticlePool(
+      scene,
+      quality === "low" ? 140 : full ? 420 : 280,
+      smokeTex,
+      false,
+    );
+    this.sparks = new ParticlePool(
+      scene,
+      quality === "low" ? 80 : 220,
+      sparkTex,
+      true,
+    );
     // Additive ember/glow pool used by the new optional brake/light hooks.
-    this.glow = new ParticlePool(scene, quality === 'low' ? 40 : full ? 140 : 90, glowTex, true);
+    this.glow = new ParticlePool(
+      scene,
+      quality === "low" ? 40 : full ? 140 : 90,
+      glowTex,
+      true,
+    );
     // Nitro needs its own pool: the spark sprite fades through orange, which turns
     // a blue jet into a brown cloud, and its halo is far wider than a tailpipe.
-    const nitroTex = spriteTexture('rgba(255,255,255,1)', 'rgba(90,190,255,0.5)', false);
-    this.nitro = new ParticlePool(scene, quality === 'low' ? 70 : 150, nitroTex, true);
+    const nitroTex = spriteTexture(
+      "rgba(255,255,255,1)",
+      "rgba(90,190,255,0.5)",
+      false,
+    );
+    this.nitro = new ParticlePool(
+      scene,
+      quality === "low" ? 70 : 150,
+      nitroTex,
+      true,
+    );
 
     // Windscreen droplets: prebuilt, parented to scene, only shown when a caller
     // drives it via windscreen(). Dormant cost is a single invisible draw.
@@ -330,9 +423,24 @@ export class Effects {
       this._ws.size[i] = 6 + rnd() * 10;
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this._ws.pos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aAlpha', new THREE.BufferAttribute(this._ws.alpha, 1).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aSize', new THREE.BufferAttribute(this._ws.size, 1).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute(
+      "position",
+      new THREE.BufferAttribute(this._ws.pos, 3).setUsage(
+        THREE.DynamicDrawUsage,
+      ),
+    );
+    geo.setAttribute(
+      "aAlpha",
+      new THREE.BufferAttribute(this._ws.alpha, 1).setUsage(
+        THREE.DynamicDrawUsage,
+      ),
+    );
+    geo.setAttribute(
+      "aSize",
+      new THREE.BufferAttribute(this._ws.size, 1).setUsage(
+        THREE.DynamicDrawUsage,
+      ),
+    );
     const mat = new THREE.ShaderMaterial({
       uniforms: { uMap: { value: streakTexture() }, uScale: POINT_SCALE },
       vertexShader: WIND_VERT,
@@ -351,7 +459,8 @@ export class Effects {
 
   /** Lay a rubber mark between two ground points. */
   addSkid(x0, z0, x1, z1, width = 0.3, strength = 1) {
-    const dx = x1 - x0, dz = z1 - z0;
+    const dx = x1 - x0,
+      dz = z1 - z0;
     const len = Math.hypot(dx, dz);
     if (len < 0.04 || len > 4) return;
     const angle = Math.atan2(dx, dz);
@@ -361,7 +470,10 @@ export class Effects {
     this._m.compose(this._v, this._q, this._s);
     this.skidMesh.setMatrixAt(this.skidIdx, this._m);
     const shade = 0.055 + 0.12 * (1 - Math.min(1, strength));
-    this.skidMesh.setColorAt(this.skidIdx, new THREE.Color(shade, shade, shade));
+    this.skidMesh.setColorAt(
+      this.skidIdx,
+      new THREE.Color(shade, shade, shade),
+    );
     this.skidIdx = (this.skidIdx + 1) % this.skidMax;
     this.skidDirty = true;
   }
@@ -371,16 +483,26 @@ export class Effects {
     // (grass = dust, damage = dark smoke) read differently without a new API.
     let col = this._smokeColor;
     if (tint < 0.4) col.copy(this._damageColor);
-    else if (tint < 0.62) col.copy(this._dustColor).multiplyScalar(0.6 + tint * 0.7);
+    else if (tint < 0.62)
+      col.copy(this._dustColor).multiplyScalar(0.6 + tint * 0.7);
     else col.setRGB(tint * 0.9, tint * 0.9, tint * 0.94);
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = Math.random() * 1.4 * power;
       this.smoke.spawn(
-        x + Math.cos(a) * r * 0.3, y + Math.random() * 0.2, z + Math.sin(a) * r * 0.3,
-        Math.cos(a) * r, 0.5 + Math.random() * 0.9, Math.sin(a) * r,
-        0.7 + Math.random() * 0.7, 2.2 + Math.random() * 1.8,
-        1.3 + Math.random() * 1.1, col, 0.965, 0.5, 1,
+        x + Math.cos(a) * r * 0.3,
+        y + Math.random() * 0.2,
+        z + Math.sin(a) * r * 0.3,
+        Math.cos(a) * r,
+        0.5 + Math.random() * 0.9,
+        Math.sin(a) * r,
+        0.7 + Math.random() * 0.7,
+        2.2 + Math.random() * 1.8,
+        1.3 + Math.random() * 1.1,
+        col,
+        0.965,
+        0.5,
+        1,
       );
     }
   }
@@ -390,10 +512,18 @@ export class Effects {
       const a = Math.random() * Math.PI * 2;
       const sp = (3 + Math.random() * 9) * power;
       this.sparks.spawn(
-        x, y + 0.2 + Math.random() * 0.4, z,
-        Math.cos(a) * sp + dirX * 3, 1.4 + Math.random() * 3.6, Math.sin(a) * sp + dirZ * 3,
-        0.1 + Math.random() * 0.14, -0.05, 0.24 + Math.random() * 0.42,
-        this._sparkColor, 0.9, -9.8,
+        x,
+        y + 0.2 + Math.random() * 0.4,
+        z,
+        Math.cos(a) * sp + dirX * 3,
+        1.4 + Math.random() * 3.6,
+        Math.sin(a) * sp + dirZ * 3,
+        0.1 + Math.random() * 0.14,
+        -0.05,
+        0.24 + Math.random() * 0.42,
+        this._sparkColor,
+        0.9,
+        -9.8,
       );
     }
   }
@@ -420,9 +550,15 @@ export class Effects {
         x + rx * len + (Math.random() - 0.5) * 0.03,
         y + ry * len + (Math.random() - 0.5) * 0.03,
         z + rz * len + (Math.random() - 0.5) * 0.03,
-        cvx + rx * jet, carVY + ry * jet + (Math.random() - 0.5) * 0.04, cvz + rz * jet,
-        0.17 - 0.05 * t, -0.4, 0.09 + Math.random() * 0.05,
-        col, 0.94, 0,
+        cvx + rx * jet,
+        carVY + ry * jet + (Math.random() - 0.5) * 0.04,
+        cvz + rz * jet,
+        0.17 - 0.05 * t,
+        -0.4,
+        0.09 + Math.random() * 0.05,
+        col,
+        0.94,
+        0,
       );
     }
   }
@@ -430,19 +566,28 @@ export class Effects {
   // ── new optional hooks (safe to call; unused until wired elsewhere) ────────
 
   /** Explicit surface plume: 'dust' | 'spray' | 'smoke' | 'gravel'. */
-  spawnPlume(x, y, z, kind = 'dust', power = 1) {
+  spawnPlume(x, y, z, kind = "dust", power = 1) {
     const col = this._smokeColor;
-    if (kind === 'spray') col.setRGB(0.8, 0.86, 0.95);
-    else if (kind === 'gravel') col.setRGB(0.5, 0.46, 0.42);
-    else if (kind === 'smoke') col.setRGB(0.7, 0.7, 0.72);
+    if (kind === "spray") col.setRGB(0.8, 0.86, 0.95);
+    else if (kind === "gravel") col.setRGB(0.5, 0.46, 0.42);
+    else if (kind === "smoke") col.setRGB(0.7, 0.7, 0.72);
     else col.copy(this._dustColor);
     const a = Math.random() * Math.PI * 2;
     const r = Math.random() * 1.2 * power;
     this.smoke.spawn(
-      x + Math.cos(a) * r * 0.25, y, z + Math.sin(a) * r * 0.25,
-      Math.cos(a) * r, 0.5 + Math.random() * 0.8, Math.sin(a) * r,
-      0.7 + Math.random() * 0.6, 2.0 + Math.random() * 1.6,
-      1.1 + Math.random() * 1.0, col, 0.965, 0.4, 1,
+      x + Math.cos(a) * r * 0.25,
+      y,
+      z + Math.sin(a) * r * 0.25,
+      Math.cos(a) * r,
+      0.5 + Math.random() * 0.8,
+      Math.sin(a) * r,
+      0.7 + Math.random() * 0.6,
+      2.0 + Math.random() * 1.6,
+      1.1 + Math.random() * 1.0,
+      col,
+      0.965,
+      0.4,
+      1,
     );
   }
 
@@ -450,18 +595,25 @@ export class Effects {
   brakeGlow(x, y, z, intensity = 1) {
     const amt = Math.min(1, intensity);
     this.glow.spawn(
-      x, y, z,
-      (Math.random() - 0.5) * 0.4, 0.2 + Math.random() * 0.3, (Math.random() - 0.5) * 0.4,
-      0.25 + amt * 0.35, 0.2, 0.5 + amt * 0.4, this._brakeColor, 0.9, 0.4,
+      x,
+      y,
+      z,
+      (Math.random() - 0.5) * 0.4,
+      0.2 + Math.random() * 0.3,
+      (Math.random() - 0.5) * 0.4,
+      0.25 + amt * 0.35,
+      0.2,
+      0.5 + amt * 0.4,
+      this._brakeColor,
+      0.9,
+      0.4,
     );
   }
 
   /** Persistent point bloom (headlights / tail-lights) that reads at night. */
   lightBloom(x, y, z, color, scale = 1) {
     const col = this._smokeColor.copy(color);
-    this.glow.spawn(
-      x, y, z, 0, 0, 0, 0.5 * scale, 0.05, 0.28, col, 0.9, 0,
-    );
+    this.glow.spawn(x, y, z, 0, 0, 0, 0.5 * scale, 0.05, 0.28, col, 0.9, 0);
   }
 
   /** Visual exhaust pop: a gear change, or every step of a jump. */
@@ -469,12 +621,18 @@ export class Effects {
     const col = Math.random() < 0.5 ? this._nitroHot : this._sparkColor;
     for (let i = 0; i < 3; i++) {
       this.sparks.spawn(
-        x, y, z,
+        x,
+        y,
+        z,
         -dirX * (2 + Math.random() * 3) + (Math.random() - 0.5) * 0.12,
         -dirY * (2 + Math.random() * 3) + (Math.random() - 0.5) * 0.16,
         -dirZ * (2 + Math.random() * 3) + (Math.random() - 0.5) * 0.12,
-        0.14 + Math.random() * 0.12, -0.4, 0.12 + Math.random() * 0.1,
-        col, 0.85, 0,
+        0.14 + Math.random() * 0.12,
+        -0.4,
+        0.12 + Math.random() * 0.1,
+        col,
+        0.85,
+        0,
       );
     }
   }
@@ -532,7 +690,8 @@ export class Effects {
   }
 
   clear() {
-    for (let i = 0; i < this.skidMax; i++) this.skidMesh.setMatrixAt(i, this._zero);
+    for (let i = 0; i < this.skidMax; i++)
+      this.skidMesh.setMatrixAt(i, this._zero);
     this.skidMesh.instanceMatrix.needsUpdate = true;
     this.skidIdx = 0;
     this.smoke.clear();
@@ -541,7 +700,10 @@ export class Effects {
     this.nitro.clear();
     this.windscreenPoints.visible = false;
     const w = this._ws;
-    for (let i = 0; i < w.max; i++) { w.life[i] = 0; w.alpha[i] = 0; }
+    for (let i = 0; i < w.max; i++) {
+      w.life[i] = 0;
+      w.alpha[i] = 0;
+    }
     this.wsGeo.attributes.aAlpha.needsUpdate = true;
   }
 }
@@ -551,7 +713,8 @@ export class Effects {
 function mulberryLocal(seed) {
   let a = seed >>> 0;
   return function () {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;

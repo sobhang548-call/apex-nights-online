@@ -1,7 +1,7 @@
-import * as THREE from 'three';
-import { buildCarModel, disposeCarModel } from './model.js';
-import { computeStats } from '../data.js';
-import { clamp, damp, smoothstep, createCanvas } from '../util.js';
+import * as THREE from "three";
+import { buildCarModel, disposeCarModel } from "./model.js";
+import { computeStats } from "../data.js";
+import { clamp, damp, smoothstep, createCanvas } from "../util.js";
 
 // Six-speed manual. GEAR_MULT turns the selected ratio into a real force
 // multiplier, so the right gear pulls and the wrong one bogs down.
@@ -15,9 +15,10 @@ const G = 9.81;
 function torqueCurve(rpm) {
   const x = clamp(rpm / 4400, 0, 1);
   const build = 1 - Math.pow(1 - x, 2.2);
-  const fall = rpm > 4400
-    ? clamp(1 - Math.pow((rpm - 4400) / 4200, 1.7) * 0.45, 0.6, 1)
-    : 1;
+  const fall =
+    rpm > 4400
+      ? clamp(1 - Math.pow((rpm - 4400) / 4200, 1.7) * 0.45, 0.6, 1)
+      : 1;
   return clamp(0.42 + 0.63 * build, 0.42, 1.05) * fall;
 }
 
@@ -34,10 +35,10 @@ let BEAM_TEX = null;
 function beamTexture() {
   const { canvas, ctx } = createCanvas(128, 256);
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, 'rgba(255,246,224,0.30)');
-  grad.addColorStop(0.3, 'rgba(255,244,218,0.60)');
-  grad.addColorStop(0.55, 'rgba(255,242,214,0.30)');
-  grad.addColorStop(1, 'rgba(255,238,204,0)');
+  grad.addColorStop(0, "rgba(255,246,224,0.30)");
+  grad.addColorStop(0.3, "rgba(255,244,218,0.60)");
+  grad.addColorStop(0.55, "rgba(255,242,214,0.30)");
+  grad.addColorStop(1, "rgba(255,238,204,0)");
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.moveTo(48, 0);
@@ -46,20 +47,23 @@ function beamTexture() {
   ctx.lineTo(8, 256);
   ctx.closePath();
   ctx.fill();
-  ctx.globalCompositeOperation = 'destination-out';
+  ctx.globalCompositeOperation = "destination-out";
   const near = ctx.createLinearGradient(0, 46, 0, 118);
-  near.addColorStop(0, 'rgba(0,0,0,0.92)');
-  near.addColorStop(1, 'rgba(0,0,0,0)');
+  near.addColorStop(0, "rgba(0,0,0,0.92)");
+  near.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = near;
   ctx.fillRect(0, 0, 128, 118);
-  for (const [gx0, gx1] of [[0, 30], [98, 128]]) {
+  for (const [gx0, gx1] of [
+    [0, 30],
+    [98, 128],
+  ]) {
     const edge = ctx.createLinearGradient(gx0, 0, gx1, 0);
-    edge.addColorStop(gx0 === 0 ? 0 : 1, 'rgba(0,0,0,1)');
-    edge.addColorStop(gx0 === 0 ? 1 : 0, 'rgba(0,0,0,0)');
+    edge.addColorStop(gx0 === 0 ? 0 : 1, "rgba(0,0,0,1)");
+    edge.addColorStop(gx0 === 0 ? 1 : 0, "rgba(0,0,0,0)");
     ctx.fillStyle = edge;
     ctx.fillRect(gx0, 0, gx1 - gx0, 256);
   }
-  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalCompositeOperation = "source-over";
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -75,13 +79,16 @@ export class Vehicle {
     // Premium cars can ship with a factory automatic transmission. Manual cars
     // keep the original player controls, while automatic cars use the same
     // speed-aware shift logic as traffic vehicles.
-    this.manual = opts.manual !== undefined ? !!opts.manual : !(def.automatic === true);
+    this.manual =
+      opts.manual !== undefined ? !!opts.manual : !(def.automatic === true);
     this.effects = opts.effects || null;
     this.audio = opts.audio || null;
 
-    this.visual = buildCarModel(def, cosmetic, { simple: opts.simple && !opts.headlights });
+    this.visual = buildCarModel(def, cosmetic, {
+      simple: opts.simple && !opts.headlights,
+    });
     this.root = new THREE.Group();
-    this.root.rotation.order = 'YXZ';
+    this.root.rotation.order = "YXZ";
     this.root.add(this.visual.root);
     scene.add(this.root);
 
@@ -94,7 +101,11 @@ export class Vehicle {
     // Longitudinal capability from published acceleration, power-limited at speed.
     this.fMax = this.mass * (27.78 / Math.max(2.0, this.stats.accel)) * 1.24;
     const rollForce = 0.015 * this.mass * G;
-    this.dragK = Math.max(0.26, (this.powerW / this.topSpeedMs - rollForce) / (this.topSpeedMs * this.topSpeedMs));
+    this.dragK = Math.max(
+      0.26,
+      (this.powerW / this.topSpeedMs - rollForce) /
+        (this.topSpeedMs * this.topSpeedMs),
+    );
     this.rollForce = rollForce;
 
     this.wheelbase = def.shape.wheelbase;
@@ -103,9 +114,14 @@ export class Vehicle {
     this.radius = this.dims.wheelR;
     this.halfWidth = def.shape.width / 2;
     this.halfLength = def.shape.length / 2;
-    this.izz = (this.mass * (def.shape.length ** 2 + def.shape.width ** 2)) / 12;
-    this.cla = def.shape.type === 'super' || def.shape.type === 'hyper' ? 1.5
-      : def.shape.type === 'coupe' ? 1.0 : 0.55;
+    this.izz =
+      (this.mass * (def.shape.length ** 2 + def.shape.width ** 2)) / 12;
+    this.cla =
+      def.shape.type === "super" || def.shape.type === "hyper"
+        ? 1.5
+        : def.shape.type === "coupe"
+          ? 1.0
+          : 0.55;
 
     this.pos = new THREE.Vector3(opts.x || 0, 0, opts.z || 0);
     this.yaw = opts.yaw || 0;
@@ -144,7 +160,7 @@ export class Vehicle {
     this.brakepedal = 0;
     this.steerInput = 0;
     this.handbrake = false;
-    this.surface = { type: 'road', grip: 1 };
+    this.surface = { type: "road", grip: 1 };
     this.gripNow = this.stats.grip;
     this.wheelSlip = 0;
     this.slipAngle = 0;
@@ -179,8 +195,15 @@ export class Vehicle {
     // Lateral offsets of this car's tailpipes, exactly as model.js lays them out.
     // An EV publishes exhaust: 0, has no pipes on the body, and must not throw
     // fire from a hole that is not there.
-    const pipes = def.shape.exhaust ?? (def.drive === 'FWD' ? 1 : 2);
-    this._pipes = pipes <= 0 ? [] : pipes === 1 ? [0] : pipes >= 4 ? [-0.28, -0.16, 0.16, 0.28] : [-0.28, 0.28];
+    const pipes = def.shape.exhaust ?? (def.drive === "FWD" ? 1 : 2);
+    this._pipes =
+      pipes <= 0
+        ? []
+        : pipes === 1
+          ? [0]
+          : pipes >= 4
+            ? [-0.28, -0.16, 0.16, 0.28]
+            : [-0.28, 0.28];
     this._exhaustTimer = 0;
     this._skidAccum = 0;
     this._lastF = { x: 0, z: 1 };
@@ -198,13 +221,19 @@ export class Vehicle {
     // the single-player car and the split host. Every other split driver gets the
     // beam pool and its glowing lamp faces alone: a spot pair per guest would
     // change the scene's light count on every join and re-compile the whole city.
-    if (opts.headlights) { this._makeHeadlights(); this._makeBeam(); }
-    else if (opts.beam) { this._makeBeam(); }
+    if (opts.headlights) {
+      this._makeHeadlights();
+      this._makeBeam();
+    } else if (opts.beam) {
+      this._makeBeam();
+    }
 
     // The meshes the sun shadow-maps the car into, collected once so they can be
     // switched by speed without a traverse.
     this._casters = [];
-    this.visual.root.traverse((o) => { if (o.isMesh && o.castShadow) this._casters.push(o); });
+    this.visual.root.traverse((o) => {
+      if (o.isMesh && o.castShadow) this._casters.push(o);
+    });
     this._castsShadow = true;
     this._blobLift = 0;
 
@@ -267,10 +296,18 @@ export class Vehicle {
       BEAM_GEO.translate(0, 0, 0.5);
       BEAM_TEX = beamTexture();
     }
-    const mesh = new THREE.Mesh(BEAM_GEO, new THREE.MeshBasicMaterial({
-      map: BEAM_TEX, transparent: true, blending: THREE.AdditiveBlending,
-      depthWrite: false, toneMapped: false, color: 0xffe6bd, opacity: 0,
-    }));
+    const mesh = new THREE.Mesh(
+      BEAM_GEO,
+      new THREE.MeshBasicMaterial({
+        map: BEAM_TEX,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+        color: 0xffe6bd,
+        opacity: 0,
+      }),
+    );
     mesh.scale.set(this.halfWidth * 6.0, 1, 26);
     // Laid a little right of the car's own line so the pool reads as the light
     // the converged lamps throw, not a symmetric fan centred on the bumper. It
@@ -346,8 +383,9 @@ export class Vehicle {
   }
 
   get displayGear() {
-    if (this.vLong < -0.5) return 'R';
-    if (!this.manual && Math.abs(this.vLong) < 0.4 && this.throttle < 0.1) return 'N';
+    if (this.vLong < -0.5) return "R";
+    if (!this.manual && Math.abs(this.vLong) < 0.4 && this.throttle < 0.1)
+      return "N";
     return String(this.gear);
   }
 
@@ -386,14 +424,26 @@ export class Vehicle {
     this.shiftTimer = Math.max(0, this.shiftTimer - dt);
     this.shiftFlash = Math.max(0, this.shiftFlash - dt);
 
-    this.surface = world && world.surfaceAt ? world.surfaceAt(this.pos.x, this.pos.z) : { type: 'road', grip: 1 };
-    const surfaceGrip = this.surface.type === 'grass' ? 0.78 : this.surface.type === 'sidewalk' ? 0.9 : this.surface.grip;
+    this.surface =
+      world && world.surfaceAt
+        ? world.surfaceAt(this.pos.x, this.pos.z)
+        : { type: "road", grip: 1 };
+    const surfaceGrip =
+      this.surface.type === "grass"
+        ? 0.78
+        : this.surface.type === "sidewalk"
+          ? 0.9
+          : this.surface.grip;
     // Body damage costs power and grip, so a wrecked car still drives but
     // leans on the tyres and cannot pull full boost.
     const dmg = this.damage / 100;
     this.damagePower = 1 - dmg * 0.42;
     this.damageGrip = 1 - dmg * 0.3;
-    this.gripNow = this.stats.grip * surfaceGrip * this.damageGrip * (1 - 0.3 * this.controlLoss);
+    this.gripNow =
+      this.stats.grip *
+      surfaceGrip *
+      this.damageGrip *
+      (1 - 0.3 * this.controlLoss);
 
     const speed = Math.hypot(this.vLong, this.vLat);
     const absLong = Math.abs(this.vLong);
@@ -419,26 +469,49 @@ export class Vehicle {
     // yank with the wheel straight is now just a brake, which is what "don't
     // drift when going straight" asks for.
     const turning = Math.abs(steerIn) > 0.45;
-    const brakeAsked = (handbrake && (turning || Math.abs(this.slipAngle) > 0.12))
-      || (brake > 0.62 && turning && speed > 13);
+    const brakeAsked =
+      (handbrake && (turning || Math.abs(this.slipAngle) > 0.12)) ||
+      (brake > 0.62 && turning && speed > 13);
     if (brakeAsked) {
       this.driftHold = handbrake ? 0.9 : 1.2;
       if (handbrake) this.hbLeash = 1.15;
     }
     const leashed = this.hbLeash > 0;
     const stillSliding = speed > 13 && Math.abs(this.slipAngle) > 0.19;
-    const driftIntent = this.isPlayer && !wrecked
-      && (brakeAsked || (this.driftHold > 0 && stillSliding));
+    const driftIntent =
+      this.isPlayer &&
+      !wrecked &&
+      (brakeAsked || (this.driftHold > 0 && stillSliding));
     // Slide grip stays high: a drift is meant to rotate the car, not scrub its
     // speed. Killing momentum turned every slide into a brake test.
-    const gripTarget = handbrake ? 0.85 : driftIntent ? (leashed ? 0.96 : 0.955) : 1;
-    this.rearGrip = damp(this.rearGrip, gripTarget, gripTarget < this.rearGrip ? 6.5 : 5.2, dt);
-    this.driftBlend = damp(this.driftBlend, driftIntent ? 1 : 0, driftIntent ? 7 : 4.6, dt);
+    const gripTarget = handbrake
+      ? 0.85
+      : driftIntent
+        ? leashed
+          ? 0.96
+          : 0.955
+        : 1;
+    this.rearGrip = damp(
+      this.rearGrip,
+      gripTarget,
+      gripTarget < this.rearGrip ? 6.5 : 5.2,
+      dt,
+    );
+    this.driftBlend = damp(
+      this.driftBlend,
+      driftIntent ? 1 : 0,
+      driftIntent ? 7 : 4.6,
+      dt,
+    );
     this.driftTime = driftIntent ? this.driftTime + dt : 0;
 
     // ── steering ────────────────────────────────────────────
     const speedSteer = 0.58 / (1 + Math.pow(speed / 12, 1.35));
-    const maxSteer = speedSteer * this.stats.handling * (1 + 0.28 * this.driftBlend) * (1 - 0.42 * this.controlLoss);
+    const maxSteer =
+      speedSteer *
+      this.stats.handling *
+      (1 + 0.28 * this.driftBlend) *
+      (1 - 0.42 * this.controlLoss);
     const steerTarget = steerIn * maxSteer;
     const steerRate = Math.abs(steerIn) > 0.05 ? 7.5 : 11;
     this.steerAngle = damp(this.steerAngle, steerTarget, steerRate, dt);
@@ -447,12 +520,17 @@ export class Vehicle {
     // thousandths of a radian, so one damp step never cleared the threshold
     // and the wheel was re-zeroed every frame — the car drove straight on
     // with the pursuit loop asking for lock.
-    if (Math.abs(steerTarget) < 0.0005 && Math.abs(this.steerAngle) < 0.0005) this.steerAngle = 0;
+    if (Math.abs(steerTarget) < 0.0005 && Math.abs(this.steerAngle) < 0.0005)
+      this.steerAngle = 0;
 
     // ── gearbox ─────────────────────────────────────────────
     const wheelCirc = Math.PI * 2 * this.radius;
     const gearRpm = (gear) =>
-      clamp((absLong / wheelCirc) * GEARS[gear - 1] * FINAL_DRIVE * 60, IDLE_RPM, LIMITER_RPM + 900);
+      clamp(
+        (absLong / wheelCirc) * GEARS[gear - 1] * FINAL_DRIVE * 60,
+        IDLE_RPM,
+        LIMITER_RPM + 900,
+      );
     const shifting = this.shiftTimer > 0;
     // Each car has its own box: a classic muscle car slurs through a gate while
     // a dual-clutch hypercar cracks the next gear off in a fraction of the time.
@@ -461,9 +539,13 @@ export class Vehicle {
     // Buffer a shift press for a beat so one that lands mid-clutch isn't lost:
     // the input edge only lives for a single frame, but the box may still be open.
     if (this.manual) {
-      if (ctrl?.shiftUp) { this._shiftBuf = 1; this._shiftBufT = 0.35; }
-      else if (ctrl?.shiftDown) { this._shiftBuf = -1; this._shiftBufT = 0.35; }
-      else {
+      if (ctrl?.shiftUp) {
+        this._shiftBuf = 1;
+        this._shiftBufT = 0.35;
+      } else if (ctrl?.shiftDown) {
+        this._shiftBuf = -1;
+        this._shiftBufT = 0.35;
+      } else {
         this._shiftBufT = Math.max(0, this._shiftBufT - dt);
         if (this._shiftBufT === 0) this._shiftBuf = 0;
       }
@@ -486,7 +568,10 @@ export class Vehicle {
             this._shiftBufT = 0;
             if (this.isPlayer && this.audio) this.audio.deny();
           }
-        } else if ((ctrl?.shiftUp || this._shiftBuf === 1) && this.gear < GEARS.length) {
+        } else if (
+          (ctrl?.shiftUp || this._shiftBuf === 1) &&
+          this.gear < GEARS.length
+        ) {
           this.gear++;
           this.shiftPhase = 1;
           this.shiftTimer = (0.17 - 0.02 * this.gearboxLevel) * shiftMul;
@@ -494,7 +579,10 @@ export class Vehicle {
           this._shiftBuf = 0;
           this._shiftBufT = 0;
           if (this.isPlayer && this.audio) this.audio.shift();
-        } else if ((ctrl?.shiftDown || this._shiftBuf === -1) && this.gear > 1) {
+        } else if (
+          (ctrl?.shiftDown || this._shiftBuf === -1) &&
+          this.gear > 1
+        ) {
           // The gear is always given now. It used to be refused outright when the
           // engine would land over the limiter, and because first ratio is the
           // biggest jump in the box that cut the key out above roughly 74 km/h in
@@ -502,11 +590,13 @@ export class Vehicle {
           // is held open in proportion to how far over-rev the shift would land,
           // so the engine is dragged up to the limiter and bounces there while the
           // braking torque comes in as a ramp instead of a jolt.
-          const lowRpm = (absLong / wheelCirc) * GEARS[this.gear - 2] * FINAL_DRIVE * 60;
+          const lowRpm =
+            (absLong / wheelCirc) * GEARS[this.gear - 2] * FINAL_DRIVE * 60;
           const revOver = clamp((lowRpm - LIMITER_RPM) / 2400, 0, 1);
           this.gear--;
           this.shiftPhase = -1;
-          this.shiftTimer = (0.13 - 0.015 * this.gearboxLevel) * shiftMul * (1 + 1.2 * revOver);
+          this.shiftTimer =
+            (0.13 - 0.015 * this.gearboxLevel) * shiftMul * (1 + 1.2 * revOver);
           this.shiftFlash = 0.45;
           this._shiftBuf = 0;
           this._shiftBufT = 0;
@@ -518,7 +608,11 @@ export class Vehicle {
         }
       } else {
         const autoRpm = gearRpm(this.gear);
-        if (autoRpm > LIMITER_RPM - 250 && this.gear < GEARS.length && throttle > 0.1) {
+        if (
+          autoRpm > LIMITER_RPM - 250 &&
+          this.gear < GEARS.length &&
+          throttle > 0.1
+        ) {
           this.gear++;
           this.shiftPhase = 1;
           this.shiftTimer = 0.13 * shiftMul;
@@ -554,21 +648,35 @@ export class Vehicle {
     else this.limiterT = Math.max(0, this.limiterT - dt);
     const overRev = this.limiterT > 0;
     if (overRev) rpmTarget = Math.min(rpmTarget, LIMITER_RPM - 110);
-    this.rpm = damp(this.rpm, clamp(rpmTarget, IDLE_RPM, LIMITER_RPM + 30), shiftNow ? 16 : 8.5, dt);
+    this.rpm = damp(
+      this.rpm,
+      clamp(rpmTarget, IDLE_RPM, LIMITER_RPM + 30),
+      shiftNow ? 16 : 8.5,
+      dt,
+    );
 
     // ── boost ───────────────────────────────────────────────
     const hasFuel = this.fuel > 0.001;
     if (boostIn && hasFuel && this.boostTank > 0.5 && throttle > 0.05) {
-      if (!this.boosting && this.isPlayer && this.audio) this.audio.boostStart();
+      if (!this.boosting && this.isPlayer && this.audio)
+        this.audio.boostStart();
       this.boosting = true;
-      this.boostTank = Math.max(0, this.boostTank - (24 + 3 * this.stats.nitroLevel) * dt);
+      this.boostTank = Math.max(
+        0,
+        this.boostTank - (24 + 3 * this.stats.nitroLevel) * dt,
+      );
       if (this.boostTank <= 0) this.boosting = false;
     } else {
       this.boosting = false;
       // Heat-style NOS: risky driving (slides, wheelspin) recharges faster.
-      const driftCharge = this.isPlayer ? clamp(this.wheelSlip, 0, 1) * (handbrake ? 26 : 15) : 0;
+      const driftCharge = this.isPlayer
+        ? clamp(this.wheelSlip, 0, 1) * (handbrake ? 26 : 15)
+        : 0;
       const baseCharge = this.isPlayer ? 4.5 : 6.5;
-      this.boostTank = Math.min(this.maxBoost(), this.boostTank + (baseCharge + driftCharge) * dt);
+      this.boostTank = Math.min(
+        this.maxBoost(),
+        this.boostTank + (baseCharge + driftCharge) * dt,
+      );
     }
 
     // ── longitudinal forces ─────────────────────────────────
@@ -581,15 +689,24 @@ export class Vehicle {
     // gear change read as a dip in pull instead of a gap in motion.
     const clutchForce = 0.34 + 0.66 * this.clutch;
     const powerForce = this.powerW / Math.max(7, absLong);
-    let driveForce = Math.min(
-      this.fMax * gearMult * torqueCurve(this.rpm) * clutchForce,
-      powerForce,
-    ) * throttle;
-    if (this.boosting) driveForce += this.mass * (2.6 + 0.45 * this.stats.nitroLevel) * clutchForce;
+    let driveForce =
+      Math.min(
+        this.fMax * gearMult * torqueCurve(this.rpm) * clutchForce,
+        powerForce,
+      ) * throttle;
+    if (this.boosting)
+      driveForce +=
+        this.mass * (2.6 + 0.45 * this.stats.nitroLevel) * clutchForce;
     if (overRev) driveForce *= 0.05;
-    const bogging = this.manual && absLong > 1.5 && this.rpm < IDLE_RPM + 500 && throttle > 0.15;
+    const bogging =
+      this.manual &&
+      absLong > 1.5 &&
+      this.rpm < IDLE_RPM + 500 &&
+      throttle > 0.15;
     this.bogging = bogging;
-    if (bogging) driveForce *= (0.45 + 0.55 * clamp((this.rpm - IDLE_RPM) / 500, 0, 1)) * 0.85;
+    if (bogging)
+      driveForce *=
+        (0.45 + 0.55 * clamp((this.rpm - IDLE_RPM) / 500, 0, 1)) * 0.85;
     if (!hasFuel) driveForce = 0;
     driveForce *= this.damagePower;
 
@@ -599,17 +716,31 @@ export class Vehicle {
     // in m/s²: a low gear bogs the engine down harder than an overdrive ratio.
     let engineBrake = 0;
     if (throttle < 0.08 && absLong > 1.6 && !shiftNow) {
-      engineBrake = Math.sign(this.vLong) * this.mass
-        * (0.17 + 0.24 / gearMult) * clamp(this.rpm / 5000, 0.5, 1.25)
-        * (1 - 0.6 * this.driftBlend);
+      engineBrake =
+        Math.sign(this.vLong) *
+        this.mass *
+        (0.17 + 0.24 / gearMult) *
+        clamp(this.rpm / 5000, 0.5, 1.25) *
+        (1 - 0.6 * this.driftBlend);
     }
 
-    this.fuel = Math.max(0, this.fuel - (0.035 + throttle * 0.085 + absLong * 0.0017 + (this.boosting ? 0.3 : 0) + (this.rpm / 7500) * 0.02) * this.fuelBurnScale * dt);
+    this.fuel = Math.max(
+      0,
+      this.fuel -
+        (0.035 +
+          throttle * 0.085 +
+          absLong * 0.0017 +
+          (this.boosting ? 0.3 : 0) +
+          (this.rpm / 7500) * 0.02) *
+          this.fuelBurnScale *
+          dt,
+    );
 
     let brakeForce = 0;
     if (brake > 0.02) {
       if (this.vLong > 0.5) {
-        brakeForce = this.mass * G * 1.45 * this.stats.brake * brake * (1 - dmg * 0.25);
+        brakeForce =
+          this.mass * G * 1.45 * this.stats.brake * brake * (1 - dmg * 0.25);
       } else if (this.vLong > -8.5) {
         driveForce = -this.fMax * 0.42 * brake;
       }
@@ -617,29 +748,46 @@ export class Vehicle {
 
     let drag = this.dragK * this.vLong * absLong;
     let roll = Math.sign(this.vLong) * this.rollForce;
-    if (this.surface.type === 'grass') {
+    if (this.surface.type === "grass") {
       drag += 0.55 * absLong;
       roll *= 2.2;
     }
-    if (Math.abs(this.vLong) < 0.12 && driveForce < this.rollForce && brakeForce === 0 && brake < 0.02) {
+    if (
+      Math.abs(this.vLong) < 0.12 &&
+      driveForce < this.rollForce &&
+      brakeForce === 0 &&
+      brake < 0.02
+    ) {
       // Coasting with no drive and no brakes: settle to a stop instead of
       // creeping forever at a trickle. Holding brake is excluded — that is the
       // reverse input and must be allowed to build the car backwards.
-      drag = 0; roll = 0;
+      drag = 0;
+      roll = 0;
       this.vLong = 0;
     }
 
-    const longTotal = driveForce - Math.sign(this.vLong) * brakeForce - drag - roll - engineBrake;
+    const longTotal =
+      driveForce -
+      Math.sign(this.vLong) * brakeForce -
+      drag -
+      roll -
+      engineBrake;
     this.longAccel = longTotal / this.mass;
     this.vLong += (this.longAccel + this.yawRate * this.vLat) * dt;
-    if (this.boosting && this.vLong > this.topSpeedMs * 1.06) this.vLong = this.topSpeedMs * 1.06;
+    if (this.boosting && this.vLong > this.topSpeedMs * 1.06)
+      this.vLong = this.topSpeedMs * 1.06;
 
     // ── lateral tyre model ──────────────────────────────────
     const downforce = 0.5 * 1.2 * this.cla * this.vLong * this.vLong;
-    const transfer = clamp((this.mass * this.longAccel * 0.52) / this.wheelbase, -0.42 * this.mass * G, 0.42 * this.mass * G);
+    const transfer = clamp(
+      (this.mass * this.longAccel * 0.52) / this.wheelbase,
+      -0.42 * this.mass * G,
+      0.42 * this.mass * G,
+    );
     const staticF = (this.mass * G * this.b) / this.wheelbase;
     const staticR = (this.mass * G * this.a) / this.wheelbase;
-    const dF = downforce * 0.46, dR = downforce * 0.54;
+    const dF = downforce * 0.46,
+      dR = downforce * 0.54;
     const loadF = Math.max(400, staticF - transfer + dF);
     const loadR = Math.max(400, staticR + transfer + dR);
 
@@ -648,7 +796,11 @@ export class Vehicle {
     // carries more weight and more grip, so the tail steps out on demand.
     // Rivals are not driving it that way: they need the rear to hold, or a
     // light brake at 200 km/h starts a yaw divergence no controller can catch.
-    const muR = this.gripNow * this.rearGrip * this.damageGrip * (this.aiAssist ? 1.3 : 1);
+    const muR =
+      this.gripNow *
+      this.rearGrip *
+      this.damageGrip *
+      (this.aiAssist ? 1.3 : 1);
 
     const vAbs = Math.max(2.2, absLong);
     const vLatF = this.vLat + this.yawRate * this.a;
@@ -667,8 +819,11 @@ export class Vehicle {
     // driver carried in, so the longitudinal bite is deliberately light.
     let hbBrake = 0;
     if (handbrake) {
-      hbBrake = this.mass * G * (absLong > 12 ? 0.10 : 0.34);
-      this.vLong -= Math.sign(this.vLong) * Math.min(Math.abs(this.vLong) / dt, hbBrake / this.mass) * dt;
+      hbBrake = this.mass * G * (absLong > 12 ? 0.1 : 0.34);
+      this.vLong -=
+        Math.sign(this.vLong) *
+        Math.min(Math.abs(this.vLong) / dt, hbBrake / this.mass) *
+        dt;
     }
 
     const yawAcc = (fyF * this.a - fyR * this.b) / this.izz;
@@ -691,10 +846,14 @@ export class Vehicle {
     if (sliding && !this.airborne) {
       const slipTarget = (0.12 + 0.11 * this.driftBlend) * (leashed ? 0.78 : 1);
       const over = Math.abs(slipNow) - slipTarget;
-      if (over > 0) this.yawRate += Math.sign(slipNow) * over * (leashed ? 21 : 17) * dt;
+      if (over > 0)
+        this.yawRate += Math.sign(slipNow) * over * (leashed ? 21 : 17) * dt;
     }
 
-    const maxYaw = (absLong / this.wheelbase) * Math.tan(Math.max(0.1, maxSteer)) * (1.3 + 0.1 * this.driftBlend);
+    const maxYaw =
+      (absLong / this.wheelbase) *
+      Math.tan(Math.max(0.1, maxSteer)) *
+      (1.3 + 0.1 * this.driftBlend);
     // Rivals ride the non-sliding limit, so only a player's slide gets the
     // shorter allowance. Trimming both was a quiet nerf to race AI turn-in.
     const yawSlack = Math.min(sliding ? 0.34 : 0.42, absLong * 0.035);
@@ -704,7 +863,10 @@ export class Vehicle {
     // barrier. The slide now gets a yaw budget of its own — but a handbrake
     // slide spends less of it, so the lever cannot spin the car on its own.
     const yawLimit = sliding
-      ? Math.min(maxYaw + yawSlack, (0.70 + 0.55 * this.driftBlend) * (leashed ? 0.74 : 1))
+      ? Math.min(
+          maxYaw + yawSlack,
+          (0.7 + 0.55 * this.driftBlend) * (leashed ? 0.74 : 1),
+        )
       : maxYaw + yawSlack;
     this.yawRate = clamp(this.yawRate, -yawLimit, yawLimit);
 
@@ -725,11 +887,15 @@ export class Vehicle {
     if (this.isPlayer && this.driftBlend > 0.2 && !this.airborne) {
       const spd = Math.hypot(this.vLong, this.vLat);
       if (spd > 7 && absLong > 2) {
-        const targetSlip = (0.14 + 0.08 * clamp(throttle, 0, 1)) * this.driftBlend;
+        const targetSlip =
+          (0.14 + 0.08 * clamp(throttle, 0, 1)) * this.driftBlend;
         const latWant = targetSlip * absLong;
         const excess = Math.abs(this.vLat) - latWant;
         if (excess > 0) {
-          const cut = Math.min(Math.abs(this.vLat), excess * (1 - Math.exp(-4.6 * dt)));
+          const cut = Math.min(
+            Math.abs(this.vLat),
+            excess * (1 - Math.exp(-4.6 * dt)),
+          );
           this.vLat -= Math.sign(this.vLat) * cut;
           const v2 = spd * spd - this.vLat * this.vLat;
           if (v2 > 0) this.vLong = Math.sign(this.vLong || 1) * Math.sqrt(v2);
@@ -776,7 +942,11 @@ export class Vehicle {
       // rear a little, and the few degrees of crab that follows walks the car
       // sideways off a straight long before the pursuit loop sees a heading
       // error. Bleed that drift when the car is not cornering at all.
-      if (absLong > 30 && !sliding && Math.abs(this.vLat) < Math.tan(0.08) * absLong) {
+      if (
+        absLong > 30 &&
+        !sliding &&
+        Math.abs(this.vLat) < Math.tan(0.08) * absLong
+      ) {
         this.vLat *= Math.exp(-0.35 * dt);
       }
     }
@@ -790,7 +960,7 @@ export class Vehicle {
       this.vLat = 0;
       this.yawRate = 0;
     }
-    this.yawRate *= Math.exp(-(0.30 - 0.16 * this.driftBlend) * dt);
+    this.yawRate *= Math.exp(-(0.3 - 0.16 * this.driftBlend) * dt);
     if (this.airborne) {
       // Weight transfer does not work in midair, but a jump with no say at all
       // is unforgiving: the wheel still trims the nose gently, so the driver can
@@ -811,18 +981,22 @@ export class Vehicle {
     // in one step the front probe lands on the far side of the barrier — and the
     // resolver ejects a straddling body through the nearest face, which is then
     // the exit. The car sails through the wall and never knows it hit anything.
-    const bridge = world && world.bridgeAt ? world.bridgeAt(this.pos.x, this.pos.z) : null;
+    const bridge =
+      world && world.bridgeAt ? world.bridgeAt(this.pos.x, this.pos.z) : null;
     const minX = -1264;
     const maxX = bridge ? bridge.maxX - 3 : 1104;
     const canCollide = !!(world && world.collideCircle);
-    const surface = world && world.groundHeightAt
-      ? world.groundHeightAt(this.pos.x, this.pos.z, this.y)
-      : 0;
+    const surface =
+      world && world.groundHeightAt
+        ? world.groundHeightAt(this.pos.x, this.pos.z, this.y)
+        : 0;
     // Elevation-aware gate: barriers still apply on raised decks, but a car
     // clearing the local surface by more than a metre passes over them.
     const slideGate = canCollide && this.y < surface + 1.1;
     const travel = Math.hypot(this.vLong, this.vLat) * dt;
-    const sub = slideGate ? Math.min(4, Math.max(1, Math.ceil(travel / 0.85))) : 1;
+    const sub = slideGate
+      ? Math.min(4, Math.max(1, Math.ceil(travel / 0.85)))
+      : 1;
     const subDt = dt / sub;
     for (let s = 0; s < sub; s++) {
       this.pos.x += (f.x * this.vLong + l.x * this.vLat) * subDt;
@@ -835,10 +1009,18 @@ export class Vehicle {
 
     // ── drifting / slip bookkeeping ─────────────────────────
     const drifting = Math.abs(this.vLat) > 2.6 && absLong > 5;
-    const wheelspin = throttle > 0.65 && absLong < 11 && (this.drive === 'RWD' || this.boosting);
+    const wheelspin =
+      throttle > 0.65 &&
+      absLong < 11 &&
+      (this.drive === "RWD" || this.boosting);
     const slip = clamp(
-      Math.max(Math.abs(this.vLat) / 14, drifting ? Math.abs(this.vLat) / 9 : 0, wheelspin ? 0.45 + throttle * 0.3 : 0),
-      0, 1,
+      Math.max(
+        Math.abs(this.vLat) / 14,
+        drifting ? Math.abs(this.vLat) / 9 : 0,
+        wheelspin ? 0.45 + throttle * 0.3 : 0,
+      ),
+      0,
+      1,
     );
     this.wheelSlip = damp(this.wheelSlip, slip, 9, dt);
 
@@ -853,9 +1035,16 @@ export class Vehicle {
     // world beacons were already put out by setRaceMode. This is the last red
     // population on screen while the players are racing.
     const dim = world && world.raceMode ? 0.1 : 1;
-    if (v.tail) v.tail.emissiveIntensity = (this._tailBase + this._brakeLights * 3.4) * dim;
+    if (v.tail)
+      v.tail.emissiveIntensity =
+        (this._tailBase + this._brakeLights * 3.4) * dim;
     if (this._headlights.length) {
-      const lamp = damp(this._headlights[0].intensity, this._lampTarget, 3.2, dt);
+      const lamp = damp(
+        this._headlights[0].intensity,
+        this._lampTarget,
+        3.2,
+        dt,
+      );
       for (const l of this._headlights) l.intensity = lamp;
     }
     if (this._beam) {
@@ -907,10 +1096,11 @@ export class Vehicle {
     // A low sun throws the shape sideways and the higher the body the further it
     // travels; that offset is in world metres, so it has to be turned back into
     // the car's own frame before it can move a child of the body.
-    const reach = clamp(this.dims.height * 0.85 / up, 0, 5.2);
+    const reach = clamp((this.dims.height * 0.85) / up, 0, 5.2);
     const wx = dir ? -dir.x * reach : 0;
     const wz = dir ? -dir.z * reach : 0;
-    const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw),
+      s = Math.sin(this.yaw);
     const lift = air / 3.2;
     blob.position.set(wx * c - wz * s, 0.045 - air, wx * s + wz * c);
     const spread = 1 + lift * 0.55;
@@ -924,8 +1114,16 @@ export class Vehicle {
   _updateVertical(dt, world, f) {
     const half = this.dims.wheelbase * 0.5;
     const hMid = world.groundHeightAt(this.pos.x, this.pos.z, this.y);
-    const hF = world.groundHeightAt(this.pos.x + f.x * half, this.pos.z + f.z * half, this.y);
-    const hR = world.groundHeightAt(this.pos.x - f.x * half, this.pos.z - f.z * half, this.y);
+    const hF = world.groundHeightAt(
+      this.pos.x + f.x * half,
+      this.pos.z + f.z * half,
+      this.y,
+    );
+    const hR = world.groundHeightAt(
+      this.pos.x - f.x * half,
+      this.pos.z - f.z * half,
+      this.y,
+    );
     // rotation.x positive tips the nose down (local +Z), so invert the slope.
     // A wheel that has passed the lip samples the void far below the car. That is
     // not slope, and reading it as one pitched the car nose-down on the take-off
@@ -943,7 +1141,12 @@ export class Vehicle {
       this._flameT = Math.max(this._flameT, this.throttle > 0.2 ? 0.12 : 0.06);
       this.y += this.vy * dt;
       // rotation.x negative is nose-up: climbing lifts the nose, falling drops it.
-      this.rampPitch = damp(this.rampPitch, clamp(-this.vy * 0.026, -0.3, 0.32), 3.4, dt);
+      this.rampPitch = damp(
+        this.rampPitch,
+        clamp(-this.vy * 0.026, -0.3, 0.32),
+        3.4,
+        dt,
+      );
       if (this.y <= hMid) {
         const fall = Math.max(0, -this.vy);
         this.y = hMid;
@@ -961,8 +1164,18 @@ export class Vehicle {
           this.vLong *= 0.965;
           this.impact = Math.max(this.impact, clamp(fall * 0.6, 1.5, 9));
           this.applyDamage(clamp(fall * 1.1, 1.5, 16));
-          if (this.isPlayer && this.audio) this.audio.crash(clamp(fall / 16, 0.25, 1));
-          if (this.effects) this.effects.sparkBurst(this.pos.x, hMid + 0.35, this.pos.z, 14, 0, 0, 1.1);
+          if (this.isPlayer && this.audio)
+            this.audio.crash(clamp(fall / 16, 0.25, 1));
+          if (this.effects)
+            this.effects.sparkBurst(
+              this.pos.x,
+              hMid + 0.35,
+              this.pos.z,
+              14,
+              0,
+              0,
+              1.1,
+            );
         }
       }
       return;
@@ -980,7 +1193,11 @@ export class Vehicle {
       this.airborne = true;
       this._flameT = Math.max(this._flameT, 0.3);
       const noseUp = Math.max(0, -this.rampPitch);
-      this.vy = clamp(Math.max(this.speedMs * Math.sin(noseUp), this._climbRate), 0, 26);
+      this.vy = clamp(
+        Math.max(this.speedMs * Math.sin(noseUp), this._climbRate),
+        0,
+        26,
+      );
       this._climbRate = 0;
       return;
     }
@@ -1010,7 +1227,16 @@ export class Vehicle {
       if (res) {
         hardest = Math.max(hardest, res.impact);
         hit = res;
-        if (this.effects) this.effects.sparkBurst(c.x, 0.7, c.z, 10 + Math.min(14, res.impact * 1.4), res.nx, res.nz, Math.min(1.8, 0.6 + res.impact * 0.08));
+        if (this.effects)
+          this.effects.sparkBurst(
+            c.x,
+            0.7,
+            c.z,
+            10 + Math.min(14, res.impact * 1.4),
+            res.nx,
+            res.nz,
+            Math.min(1.8, 0.6 + res.impact * 0.08),
+          );
       }
     }
     if (hardest > 0) {
@@ -1046,7 +1272,8 @@ export class Vehicle {
         this.fuel = Math.max(0, this.fuel - clamp(hardest * 0.22, 0.6, 5));
         this.applyDamage(dmg);
       }
-      if (this.isPlayer && this.audio) this.audio.crash(clamp(hardest / 14, 0.3, 1.4));
+      if (this.isPlayer && this.audio)
+        this.audio.crash(clamp(hardest / 14, 0.3, 1.4));
     }
   }
 
@@ -1062,15 +1289,27 @@ export class Vehicle {
     // load is gone, so the springs extend and the shell settles back to neutral
     // — the visual cue that tells the driver the car is flying.
     const relax = this.airborne ? 2.6 : 5.5;
-    const rollTarget = this.airborne ? 0 : clamp(this.latAccel * 0.014, -0.1, 0.1);
-    const pitchTarget = this.airborne ? 0 : clamp(this.longAccel * 0.012 + (wheelspin ? -0.012 : 0), -0.055, 0.055);
+    const rollTarget = this.airborne
+      ? 0
+      : clamp(this.latAccel * 0.014, -0.1, 0.1);
+    const pitchTarget = this.airborne
+      ? 0
+      : clamp(this.longAccel * 0.012 + (wheelspin ? -0.012 : 0), -0.055, 0.055);
     this.bodyRoll = damp(this.bodyRoll, rollTarget, relax, dt);
-    this.bodyPitch = damp(this.bodyPitch, pitchTarget, this.airborne ? 2.6 : 6.5, dt);
+    this.bodyPitch = damp(
+      this.bodyPitch,
+      pitchTarget,
+      this.airborne ? 2.6 : 6.5,
+      dt,
+    );
     const body = this.visual.body;
     if (body) {
       body.rotation.x = this.bodyRoll;
       body.rotation.z = this.bodyPitch;
-      const settle = Math.abs(Math.sin(this.wheelSpin * 0.7)) * clamp(this.speedKmh / 260, 0, 1) * 0.004;
+      const settle =
+        Math.abs(Math.sin(this.wheelSpin * 0.7)) *
+        clamp(this.speedKmh / 260, 0, 1) *
+        0.004;
       this.heave = damp(this.heave, -settle, 8, dt);
       body.position.y = 0.5 + this.visual.rideHeight + this.heave;
     }
@@ -1097,7 +1336,9 @@ export class Vehicle {
           this.pos.x + hoodF.x * this.dims.length * 0.34,
           this.y + 0.9,
           this.pos.z + hoodF.z * this.dims.length * 0.34,
-          3, 0.7, 0.22,
+          3,
+          0.7,
+          0.22,
         );
       }
     }
@@ -1117,16 +1358,32 @@ export class Vehicle {
         if (prev) {
           const d = Math.hypot(wx - prev.x, wz - prev.z);
           if (d > 0.16 && d < 3.5) {
-            this.effects.addSkid(prev.x, prev.z, wx, wz, 0.3, clamp(this.wheelSlip + 0.35, 0, 1));
-            prev.x = wx; prev.z = wz;
+            this.effects.addSkid(
+              prev.x,
+              prev.z,
+              wx,
+              wz,
+              0.3,
+              clamp(this.wheelSlip + 0.35, 0, 1),
+            );
+            prev.x = wx;
+            prev.z = wz;
           } else if (d >= 3.5) {
-            prev.x = wx; prev.z = wz;
+            prev.x = wx;
+            prev.z = wz;
           }
         } else {
           this._skidPrev[i] = { x: wx, z: wz };
         }
         if (this._skidAccum > 0.5) {
-          this.effects.smokePuff(wx, 0.22, wz, 1, 0.9 + this.wheelSlip, this.surface.type === 'grass' ? 0.5 : 0.74);
+          this.effects.smokePuff(
+            wx,
+            0.22,
+            wz,
+            1,
+            0.9 + this.wheelSlip,
+            this.surface.type === "grass" ? 0.5 : 0.74,
+          );
         }
       }
       if (this._skidAccum > 0.5) this._skidAccum = 0;

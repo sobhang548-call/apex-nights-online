@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { clamp, damp, smoothstep, wrapAngle } from '../util.js';
+import * as THREE from "three";
+import { clamp, damp, smoothstep, wrapAngle } from "../util.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -7,7 +7,7 @@ export class ChaseCamera {
   constructor(camera, world) {
     this.camera = camera;
     this.world = world;
-    this.mode = 'chase';
+    this.mode = "chase";
     this.pos = new THREE.Vector3(0, 5, -10);
     this.look = new THREE.Vector3();
     this.camYaw = 0;
@@ -53,7 +53,7 @@ export class ChaseCamera {
     this.t += dt;
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
 
-    if (input && this.mode === 'chase') {
+    if (input && this.mode === "chase") {
       const { dx, dy } = input.consumeMouse();
       if (dx || dy) {
         this.orbitYaw -= dx * 0.0055;
@@ -67,10 +67,13 @@ export class ChaseCamera {
       }
     }
 
-    if (this.mode === 'cinematic') return;
-    if (this.mode === 'orbit') { this.updateOrbit(dt); return; }
+    if (this.mode === "cinematic") return;
+    if (this.mode === "orbit") {
+      this.updateOrbit(dt);
+      return;
+    }
 
-    if (this.mode === 'hood') {
+    if (this.mode === "hood") {
       const f = car.forward();
       const cy = car.y || 0;
       // Rigid mount on the bonnet, just ahead of the windscreen. Any positional
@@ -96,7 +99,12 @@ export class ChaseCamera {
       this.look.z = lookZ;
       this.look.y = damp(this.look.y, 0.98 + cy, 18, dt);
       this.fov = damp(this.fov, 68 + Math.min(12, car.speedKmh * 0.05), 5, dt);
-      this.roll = damp(this.roll, clamp(-car.bodyRoll * 0.55, -0.07, 0.07), 5, dt);
+      this.roll = damp(
+        this.roll,
+        clamp(-car.bodyRoll * 0.55, -0.07, 0.07),
+        5,
+        dt,
+      );
       this._apply();
       return;
     }
@@ -105,20 +113,31 @@ export class ChaseCamera {
     const speed = car.speedKmh;
     const f = car.forward();
 
-    const sideYaw = this.mode === 'left' ? -Math.PI / 2
-      : this.mode === 'right' ? Math.PI / 2
-        : this.mode === 'rear' ? Math.PI : 0;
+    const sideYaw =
+      this.mode === "left"
+        ? -Math.PI / 2
+        : this.mode === "right"
+          ? Math.PI / 2
+          : this.mode === "rear"
+            ? Math.PI
+            : 0;
 
     const driftAmt = clamp(car.driftBlend || 0, 0, 1);
     // Only swing the camera into an actual slide; following raw slip made the
     // view wobble on every small steering correction.
-    const drift = clamp(car.slipAngle * 0.8, -0.55, 0.55) * clamp(driftAmt * 1.3, 0, 1);
+    const drift =
+      clamp(car.slipAngle * 0.8, -0.55, 0.55) * clamp(driftAmt * 1.3, 0, 1);
     const targetYaw = car.yaw + sideYaw + (sideYaw ? 0 : this.orbitYaw + drift);
     const yawFollow = sideYaw ? 7.5 : 5.4 + 2.6 * driftAmt;
-    this.camYaw += wrapAngle(targetYaw - this.camYaw) * (1 - Math.exp(-yawFollow * dt));
+    this.camYaw +=
+      wrapAngle(targetYaw - this.camYaw) * (1 - Math.exp(-yawFollow * dt));
 
-    const dist = (sideYaw ? 8.2 : 6.3 + Math.min(3.4, speed * 0.018)) * this.distanceScale;
-    const height = (sideYaw ? 1.9 : 2.25) + Math.min(1.5, speed * 0.006) + (sideYaw ? 0 : this.orbitPitch * 5);
+    const dist =
+      (sideYaw ? 8.2 : 6.3 + Math.min(3.4, speed * 0.018)) * this.distanceScale;
+    const height =
+      (sideYaw ? 1.9 : 2.25) +
+      Math.min(1.5, speed * 0.006) +
+      (sideYaw ? 0 : this.orbitPitch * 5);
     const carY = car.y || 0;
 
     const desired = this._desired || (this._desired = new THREE.Vector3());
@@ -168,22 +187,33 @@ export class ChaseCamera {
 
     const lookAhead = clamp(3 + speed * 0.055, 3, 12);
     // Rear camera sits ahead of the car and points back down the road.
-    const lookDir = this.mode === 'rear' ? -1 : 1;
+    const lookDir = this.mode === "rear" ? -1 : 1;
     const lookTarget = this._look || (this._look = new THREE.Vector3());
     lookTarget.set(
-      car.pos.x + f.x * lookAhead * lookDir + car.left().x * clamp(car.vLat * 0.25, -3, 3),
+      car.pos.x +
+        f.x * lookAhead * lookDir +
+        car.left().x * clamp(car.vLat * 0.25, -3, 3),
       1.05 + carY + car.bodyPitch * 2,
-      car.pos.z + f.z * lookAhead * lookDir + car.left().z * clamp(car.vLat * 0.25, -3, 3),
+      car.pos.z +
+        f.z * lookAhead * lookDir +
+        car.left().z * clamp(car.vLat * 0.25, -3, 3),
     );
     this.look.x = damp(this.look.x, lookTarget.x, 14, dt);
     this.look.y = damp(this.look.y, lookTarget.y, 10, dt);
     this.look.z = damp(this.look.z, lookTarget.z, 14, dt);
 
-    const targetFov = 60 + 16 * Math.pow(clamp(speed / 300, 0, 1), 0.9)
-      + (car.boosting ? 4 : 0) + 3.5 * clamp(car.driftBlend || 0, 0, 1);
+    const targetFov =
+      60 +
+      16 * Math.pow(clamp(speed / 300, 0, 1), 0.9) +
+      (car.boosting ? 4 : 0) +
+      3.5 * clamp(car.driftBlend || 0, 0, 1);
     this.fov = damp(this.fov, targetFov, 3.2, dt);
 
-    const targetRoll = clamp(-car.bodyRoll * 0.35 - car.steerAngle * 0.03, -0.06, 0.06);
+    const targetRoll = clamp(
+      -car.bodyRoll * 0.35 - car.steerAngle * 0.03,
+      -0.06,
+      0.06,
+    );
     this.roll = damp(this.roll, targetRoll, 4, dt);
 
     this._apply();
@@ -208,7 +238,7 @@ export class ChaseCamera {
   }
 
   orbitAround(dt, center, radius = 8, height = 2.4, speed = 0.28) {
-    this.mode = 'orbit';
+    this.mode = "orbit";
     this._orbitCenter = center;
     this._orbitRadius = radius;
     this._orbitHeight = height;

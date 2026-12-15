@@ -1,27 +1,39 @@
+// Career storage: owns version-tolerant local saves, account-scoped keys, and
+// migrations; cloud synchronization calls this module but does not replace it.
 import {
-  SAVE_KEY, START_MONEY, CAR_BY_ID, GARAGE,
-  emptyUpgrades, emptyCosmetics,
-} from './data.js';
+  SAVE_KEY,
+  START_MONEY,
+  CAR_BY_ID,
+  GARAGE,
+  emptyUpgrades,
+  emptyCosmetics,
+} from "./data.js";
 
-import { defaultControls, normalizeControls } from './input.js';
-import { nextSaveTimestamp } from './save-contract.js';
+import { defaultControls, normalizeControls } from "./input.js";
+import { nextSaveTimestamp } from "./save-contract.js";
 
-const LEGACY_CLAIM_KEY = 'apex-nights-save-claimed-v1';
+const LEGACY_CLAIM_KEY = "apex-nights-save-claimed-v1";
 let activeSaveKey = SAVE_KEY;
 let saveListener = null;
 
 export function defaultSettings() {
   return {
-    quality: 'medium', volume: 70,
-    music: 65, engine: 80, effects: 85, weather: 70,
-    renderScale: 100, trafficDensity: 100,
-    shadowQuality: 'auto', effectsQuality: 'standard',
+    quality: "medium",
+    volume: 70,
+    music: 65,
+    engine: 80,
+    effects: 85,
+    weather: 70,
+    renderScale: 100,
+    trafficDensity: 100,
+    shadowQuality: "auto",
+    effectsQuality: "standard",
     controls: defaultControls(),
   };
 }
 
 function normalizePercentage(value, fallback, min = 0, max = 100) {
-  return typeof value === 'number' && Number.isFinite(value)
+  return typeof value === "number" && Number.isFinite(value)
     ? Math.max(min, Math.min(max, Math.round(value)))
     : fallback;
 }
@@ -30,9 +42,11 @@ function normalizePercentage(value, fallback, min = 0, max = 100) {
 // aliases let the settings UI use clear player-facing mode names while old
 // saves and manually edited saves remain compatible.
 export function normalizeQuality(value) {
-  const aliases = { performance: 'low', balanced: 'medium', quality: 'ultra' };
+  const aliases = { performance: "low", balanced: "medium", quality: "ultra" };
   const normalized = aliases[value] || value;
-  return ['low', 'medium', 'high', 'ultra'].includes(normalized) ? normalized : 'medium';
+  return ["low", "medium", "high", "ultra"].includes(normalized)
+    ? normalized
+    : "medium";
 }
 
 export function newSave() {
@@ -43,13 +57,13 @@ export function newSave() {
     owned: {
       sp320: {
         upgrades: emptyUpgrades(),
-        cosmetics: emptyCosmetics('#2f6fa8'),
+        cosmetics: emptyCosmetics("#2f6fa8"),
         invested: 0,
         fuel: 100,
         damage: 0,
       },
     },
-    active: 'sp320',
+    active: "sp320",
     completed: [],
     best: {},
     wins: 0,
@@ -69,7 +83,7 @@ export function newSave() {
 }
 
 export function preparePlayerSave(playerId) {
-  if (typeof playerId !== 'string' || !playerId) return;
+  if (typeof playerId !== "string" || !playerId) return;
   const scopedKey = `${SAVE_KEY}:${playerId}`;
   try {
     const scoped = localStorage.getItem(scopedKey);
@@ -82,15 +96,24 @@ export function preparePlayerSave(playerId) {
       localStorage.setItem(LEGACY_CLAIM_KEY, playerId);
     } catch (error) {
       if (copied) {
-        try { localStorage.removeItem(scopedKey); } catch { /* preserve the original claim error */ }
+        try {
+          localStorage.removeItem(scopedKey);
+        } catch {
+          /* preserve the original claim error */
+        }
       }
       throw error;
     }
-  } catch { /* local cache is optional */ }
+  } catch {
+    /* local cache is optional */
+  }
 }
 
 export function setSavePlayer(playerId) {
-  activeSaveKey = typeof playerId === 'string' && playerId ? `${SAVE_KEY}:${playerId}` : SAVE_KEY;
+  activeSaveKey =
+    typeof playerId === "string" && playerId
+      ? `${SAVE_KEY}:${playerId}`
+      : SAVE_KEY;
 }
 
 export function onSaveWritten(handler) {
@@ -102,45 +125,73 @@ export function loadSave() {
     const raw = localStorage.getItem(activeSaveKey);
     if (!raw) return null;
     const data = JSON.parse(raw);
-    if (!data || typeof data !== 'object') return null;
+    if (!data || typeof data !== "object") return null;
     const base = newSave();
     const save = { ...base, ...data };
-    if (!Number.isSafeInteger(save.updatedAt) || save.updatedAt < 0) save.updatedAt = save.createdAt;
+    if (!Number.isSafeInteger(save.updatedAt) || save.updatedAt < 0)
+      save.updatedAt = save.createdAt;
     save.settings = { ...base.settings, ...(data.settings || {}) };
     save.settings.controls = normalizeControls(save.settings.controls);
     save.settings.quality = normalizeQuality(save.settings.quality);
-    save.settings.volume = normalizePercentage(save.settings.volume, base.settings.volume);
-    for (const name of ['music', 'engine', 'effects', 'weather']) {
-      save.settings[name] = normalizePercentage(save.settings[name], base.settings[name]);
+    save.settings.volume = normalizePercentage(
+      save.settings.volume,
+      base.settings.volume,
+    );
+    for (const name of ["music", "engine", "effects", "weather"]) {
+      save.settings[name] = normalizePercentage(
+        save.settings[name],
+        base.settings[name],
+      );
     }
-    save.settings.renderScale = normalizePercentage(save.settings.renderScale, base.settings.renderScale, 70, 125);
-    save.settings.trafficDensity = normalizePercentage(save.settings.trafficDensity, base.settings.trafficDensity, 50, 130);
-    if (!['auto', 'low', 'high'].includes(save.settings.shadowQuality)) save.settings.shadowQuality = base.settings.shadowQuality;
-    if (!['standard', 'low', 'high'].includes(save.settings.effectsQuality)) save.settings.effectsQuality = base.settings.effectsQuality;
+    save.settings.renderScale = normalizePercentage(
+      save.settings.renderScale,
+      base.settings.renderScale,
+      70,
+      125,
+    );
+    save.settings.trafficDensity = normalizePercentage(
+      save.settings.trafficDensity,
+      base.settings.trafficDensity,
+      50,
+      130,
+    );
+    if (!["auto", "low", "high"].includes(save.settings.shadowQuality))
+      save.settings.shadowQuality = base.settings.shadowQuality;
+    if (!["standard", "low", "high"].includes(save.settings.effectsQuality))
+      save.settings.effectsQuality = base.settings.effectsQuality;
     save.owned = save.owned || base.owned;
     for (const id of Object.keys(save.owned)) {
       const car = CAR_BY_ID[id];
-      if (!car) { delete save.owned[id]; continue; }
+      if (!car) {
+        delete save.owned[id];
+        continue;
+      }
       const state = save.owned[id];
       state.upgrades = { ...emptyUpgrades(), ...(state.upgrades || {}) };
-      state.cosmetics = { ...emptyCosmetics(car.color), ...(state.cosmetics || {}) };
+      state.cosmetics = {
+        ...emptyCosmetics(car.color),
+        ...(state.cosmetics || {}),
+      };
       state.invested = state.invested || 0;
       state.fuel = isFinite(state.fuel) ? state.fuel : 100;
-      state.damage = isFinite(state.damage) ? Math.max(0, Math.min(100, state.damage)) : 0;
+      state.damage = isFinite(state.damage)
+        ? Math.max(0, Math.min(100, state.damage))
+        : 0;
     }
     delete save.settings.timeSpeed;
     if (!save.owned[save.active]) {
-      save.active = Object.keys(save.owned)[0] || 'sp320';
+      save.active = Object.keys(save.owned)[0] || "sp320";
       if (!save.owned[save.active]) {
         save.owned.sp320 = {
           upgrades: emptyUpgrades(),
           cosmetics: emptyCosmetics(CAR_BY_ID.sp320.color),
           invested: 0,
         };
-        save.active = 'sp320';
+        save.active = "sp320";
       }
     }
-    if (typeof save.money !== 'number' || !isFinite(save.money)) save.money = START_MONEY;
+    if (typeof save.money !== "number" || !isFinite(save.money))
+      save.money = START_MONEY;
     if (!Array.isArray(save.completed)) save.completed = [];
     save.trapBest = save.trapBest || {};
     save.driftBest = save.driftBest || {};
@@ -149,13 +200,17 @@ export function loadSave() {
     if (!isFinite(save.jumpBest)) save.jumpBest = 0;
     return save;
   } catch (err) {
-    console.warn('Save load failed', err);
+    console.warn("Save load failed", err);
     return null;
   }
 }
 
 export function hasSave() {
-  try { return !!localStorage.getItem(activeSaveKey); } catch { return false; }
+  try {
+    return !!localStorage.getItem(activeSaveKey);
+  } catch {
+    return false;
+  }
 }
 
 export function writeSave(save, { touch = true } = {}) {
@@ -165,14 +220,18 @@ export function writeSave(save, { touch = true } = {}) {
     localStorage.setItem(activeSaveKey, JSON.stringify(save));
     stored = true;
   } catch (err) {
-    console.warn('Save write failed', err);
+    console.warn("Save write failed", err);
   }
   if (touch || !stored) saveListener?.(save, touch, stored);
   return stored;
 }
 
 export function clearSave() {
-  try { localStorage.removeItem(activeSaveKey); } catch { /* ignore */ }
+  try {
+    localStorage.removeItem(activeSaveKey);
+  } catch {
+    /* ignore */
+  }
 }
 
 export function ensureCarState(save, carId) {
@@ -180,7 +239,7 @@ export function ensureCarState(save, carId) {
     const car = CAR_BY_ID[carId];
     save.owned[carId] = {
       upgrades: emptyUpgrades(),
-      cosmetics: emptyCosmetics(car ? car.color : '#e9ebe7'),
+      cosmetics: emptyCosmetics(car ? car.color : "#e9ebe7"),
       invested: 0,
       fuel: 100,
       damage: 0,

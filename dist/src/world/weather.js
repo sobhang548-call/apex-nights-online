@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { lerp, clamp, mulberry32, POINT_SCALE } from '../util.js';
+import * as THREE from "three";
+import { lerp, clamp, mulberry32, POINT_SCALE } from "../util.js";
 
 const RAIN_DROPS = 9000;
 const SNOW_FLAKES = 14000;
@@ -14,7 +14,7 @@ const COVER_SEC = 34;
 // Lower bound on cloud deck coverage once a precipitation front is called.
 const PRECIP_COVER = 0.95;
 
-const RAIN_VERT = /* glsl */`
+const RAIN_VERT = /* glsl */ `
   attribute float aTail;
   uniform vec3 uCam;
   uniform float uTime;
@@ -45,7 +45,7 @@ const RAIN_VERT = /* glsl */`
   }
 `;
 
-const RAIN_FRAG = /* glsl */`
+const RAIN_FRAG = /* glsl */ `
   uniform vec3 uColor;
   uniform float uOpacity;
   varying float vAlpha;
@@ -54,7 +54,7 @@ const RAIN_FRAG = /* glsl */`
   }
 `;
 
-const SNOW_VERT = /* glsl */`
+const SNOW_VERT = /* glsl */ `
   uniform vec3 uCam;
   uniform float uTime;
   uniform float uBox;
@@ -79,7 +79,7 @@ const SNOW_VERT = /* glsl */`
   }
 `;
 
-const SNOW_FRAG = /* glsl */`
+const SNOW_FRAG = /* glsl */ `
   varying float vAlpha;
   void main() {
     float d = length(gl_PointCoord - vec2(0.5));
@@ -89,7 +89,7 @@ const SNOW_FRAG = /* glsl */`
   }
 `;
 
-const SPLASH_VERT = /* glsl */`
+const SPLASH_VERT = /* glsl */ `
   attribute float aSize;
   attribute float aAlpha;
   uniform float uScale;
@@ -102,7 +102,7 @@ const SPLASH_VERT = /* glsl */`
   }
 `;
 
-const SPLASH_FRAG = /* glsl */`
+const SPLASH_FRAG = /* glsl */ `
   uniform vec3 uColor;
   varying float vA;
   void main() {
@@ -117,8 +117,8 @@ const SPLASH_FRAG = /* glsl */`
 export class WeatherSystem {
   constructor(scene) {
     this.scene = scene;
-    this.type = 'clear';
-    this._lastType = 'clear';
+    this.type = "clear";
+    this._lastType = "clear";
     this.pending = null;
     this.intensity = 0;
     this.target = 0;
@@ -127,7 +127,7 @@ export class WeatherSystem {
     this.coverTarget = 0;
     this._lead = 0; // seconds of overcast still owed before precipitation starts
     this.timer = 300 + Math.random() * 240;
-    this._label = '';
+    this._label = "";
     this.wetness = 0; // new: 0-1 road wetness mirror for other modules
     this._groundSnow = 0; // snow actually lying on the ground, lags the flakes
     this._speed = 0;
@@ -157,8 +157,8 @@ export class WeatherSystem {
       }
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('aTail', new THREE.BufferAttribute(tail, 1));
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aTail", new THREE.BufferAttribute(tail, 1));
     this.rainUniforms = {
       uCam: { value: new THREE.Vector3() },
       uTime: { value: 0 },
@@ -168,7 +168,7 @@ export class WeatherSystem {
       uWind: { value: new THREE.Vector2(6.0, 1.4) },
       uSlant: { value: new THREE.Vector2(0.27, 0.063) },
       uOpacity: { value: 0 },
-      uColor: { value: new THREE.Color('#cfe0f2') },
+      uColor: { value: new THREE.Color("#cfe0f2") },
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.rainUniforms,
@@ -198,7 +198,7 @@ export class WeatherSystem {
       pos[i * 3 + 2] = rnd();
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     const uniforms = {
       uCam: { value: new THREE.Vector3() },
       uTime: { value: 0 },
@@ -232,7 +232,10 @@ export class WeatherSystem {
     const size = new Float32Array(max);
     const alpha = new Float32Array(max);
     this._splash = {
-      pos, vel, size, alpha,
+      pos,
+      vel,
+      size,
+      alpha,
       life: new Float32Array(max),
       maxLife: new Float32Array(max),
       cursor: 0,
@@ -240,14 +243,23 @@ export class WeatherSystem {
     };
     for (let i = 0; i < max; i++) pos[i * 3 + 1] = -500;
     const geo = new THREE.BufferGeometry();
-    const posAttr = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
-    const sizeAttr = new THREE.BufferAttribute(size, 1).setUsage(THREE.DynamicDrawUsage);
-    const alphaAttr = new THREE.BufferAttribute(alpha, 1).setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('position', posAttr);
-    geo.setAttribute('aSize', sizeAttr);
-    geo.setAttribute('aAlpha', alphaAttr);
+    const posAttr = new THREE.BufferAttribute(pos, 3).setUsage(
+      THREE.DynamicDrawUsage,
+    );
+    const sizeAttr = new THREE.BufferAttribute(size, 1).setUsage(
+      THREE.DynamicDrawUsage,
+    );
+    const alphaAttr = new THREE.BufferAttribute(alpha, 1).setUsage(
+      THREE.DynamicDrawUsage,
+    );
+    geo.setAttribute("position", posAttr);
+    geo.setAttribute("aSize", sizeAttr);
+    geo.setAttribute("aAlpha", alphaAttr);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: new THREE.Color('#dce8f6') }, uScale: POINT_SCALE },
+      uniforms: {
+        uColor: { value: new THREE.Color("#dce8f6") },
+        uScale: POINT_SCALE,
+      },
       transparent: true,
       depthWrite: false,
       vertexShader: SPLASH_VERT,
@@ -263,13 +275,13 @@ export class WeatherSystem {
 
   // A soft ground-mist sheet that only appears with snow (built once).
   _buildGroundFog() {
-    const c = document.createElement('canvas');
+    const c = document.createElement("canvas");
     c.width = c.height = 256;
-    const g = c.getContext('2d');
+    const g = c.getContext("2d");
     const grad = g.createRadialGradient(128, 128, 8, 128, 128, 126);
-    grad.addColorStop(0, 'rgba(235,240,246,0.5)');
-    grad.addColorStop(0.55, 'rgba(235,240,246,0.22)');
-    grad.addColorStop(1, 'rgba(235,240,246,0)');
+    grad.addColorStop(0, "rgba(235,240,246,0.5)");
+    grad.addColorStop(0.55, "rgba(235,240,246,0.22)");
+    grad.addColorStop(1, "rgba(235,240,246,0)");
     g.fillStyle = grad;
     g.fillRect(0, 0, 256, 256);
     const tex = new THREE.CanvasTexture(c);
@@ -277,8 +289,12 @@ export class WeatherSystem {
     const geo = new THREE.PlaneGeometry(1, 1);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
-      map: tex, transparent: true, opacity: 0, depthWrite: false,
-      side: THREE.DoubleSide, color: 0xe6ecf3,
+      map: tex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      color: 0xe6ecf3,
     });
     this.groundFog = new THREE.Mesh(geo, mat);
     this.groundFog.scale.set(120, 1, 120);
@@ -325,13 +341,20 @@ export class WeatherSystem {
     for (let i = 0; i < SPLASH_MAX; i++) {
       if (life[i] <= 0) continue;
       life[i] -= dt;
-      if (life[i] <= 0) { pos[i * 3 + 1] = -500; alpha[i] = 0; continue; }
+      if (life[i] <= 0) {
+        pos[i * 3 + 1] = -500;
+        alpha[i] = 0;
+        continue;
+      }
       const i3 = i * 3;
       vel[i3 + 1] -= 12 * dt;
       pos[i3] += vel[i3] * dt;
       pos[i3 + 1] += vel[i3 + 1] * dt;
       pos[i3 + 2] += vel[i3 + 2] * dt;
-      if (pos[i3 + 1] < 0.04) { pos[i3 + 1] = 0.04; vel[i3 + 1] *= -0.25; }
+      if (pos[i3 + 1] < 0.04) {
+        pos[i3 + 1] = 0.04;
+        vel[i3 + 1] *= -0.25;
+      }
       const t = life[i] / maxLife[i];
       size[i] += dt * 3.2;
       alpha[i] = t * 0.55;
@@ -344,14 +367,17 @@ export class WeatherSystem {
   /** Force a weather type. Used by the scheduler and by test hooks. */
   set(type, instant = false, strength = 1) {
     this.pending = null;
-    if (type === 'clear') {
-      this.type = 'clear';
+    if (type === "clear") {
+      this.type = "clear";
       this.target = 0;
       // The front has to pass overhead before the sky opens, so the cloud deck
       // is left to decay on its own rather than snapping back to blue.
       this.coverTarget = 0;
       this._lead = 0;
-      if (instant) { this.intensity = 0; this.cover = 0; }
+      if (instant) {
+        this.intensity = 0;
+        this.cover = 0;
+      }
       this.timer = 280 + Math.random() * 260;
       return;
     }
@@ -379,17 +405,17 @@ export class WeatherSystem {
 
   _roll() {
     const r = Math.random();
-    if (this.type === 'clear' && !this.pending) {
+    if (this.type === "clear" && !this.pending) {
       // Long dry spells: rain/snow are a change of scene, not the default.
-      if (r < 0.3) this.set('rain', false, 0.72 + Math.random() * 0.28);
-      else if (r < 0.42) this.set('snow', false, 0.6 + Math.random() * 0.32);
+      if (r < 0.3) this.set("rain", false, 0.72 + Math.random() * 0.28);
+      else if (r < 0.42) this.set("snow", false, 0.6 + Math.random() * 0.32);
       else this.timer = 180 + Math.random() * 240;
       return;
     }
     if (r < 0.7) {
-      this.set('clear');
-    } else if (r < 0.86 && this.type !== 'clear') {
-      this.pending = this.type === 'rain' ? 'snow' : 'rain';
+      this.set("clear");
+    } else if (r < 0.86 && this.type !== "clear") {
+      this.pending = this.type === "rain" ? "snow" : "rain";
       this.strength = 0.7 + Math.random() * 0.28;
       this.target = 0;
     } else {
@@ -419,9 +445,15 @@ export class WeatherSystem {
     // the storm's strength so every front closes over in the same ~COVER_SEC,
     // while the slower fixed decay lets the grey hang around after the last drop.
     if (this.cover < this.coverTarget) {
-      this.cover = Math.min(this.coverTarget, this.cover + dt * (this.coverTarget / COVER_SEC));
+      this.cover = Math.min(
+        this.coverTarget,
+        this.cover + dt * (this.coverTarget / COVER_SEC),
+      );
     } else if (this.cover > this.coverTarget) {
-      this.cover = Math.max(this.coverTarget, this.cover - dt / (COVER_SEC * 1.6));
+      this.cover = Math.max(
+        this.coverTarget,
+        this.cover - dt / (COVER_SEC * 1.6),
+      );
     }
     if (this._lead > 0 && !this.pending) {
       this._lead -= dt;
@@ -437,16 +469,17 @@ export class WeatherSystem {
     } else if (this.intensity > this.target) {
       this.intensity = Math.max(this.target, this.intensity - step);
     }
-    if (this.type === 'clear' && this.intensity <= 0.002) this.intensity = 0;
+    if (this.type === "clear" && this.intensity <= 0.002) this.intensity = 0;
 
     // A storm keeps its identity after the scheduler has switched it off: the
     // drops finish falling, the wet road stays wet and the grey sky lingers
     // until the last of it has genuinely cleared.
-    const lookType = this.type === 'clear' ? (this._lastType || 'clear') : this.type;
-    const active = this.intensity > 0.001 && lookType !== 'clear';
+    const lookType =
+      this.type === "clear" ? this._lastType || "clear" : this.type;
+    const active = this.intensity > 0.001 && lookType !== "clear";
     const cam = camera ? camera.position : { x: 0, y: 2, z: 0 };
-    const showRain = active && lookType === 'rain';
-    const showSnow = active && lookType === 'snow';
+    const showRain = active && lookType === "rain";
+    const showSnow = active && lookType === "snow";
     this.rain.visible = showRain;
     this.snow.visible = showSnow;
     this.snowNear.visible = showSnow;
@@ -461,7 +494,11 @@ export class WeatherSystem {
     } else {
       this._prevCam = { x: cam.x, y: cam.y, z: cam.z };
     }
-    if (this._prevCam) { this._prevCam.x = cam.x; this._prevCam.y = cam.y; this._prevCam.z = cam.z; }
+    if (this._prevCam) {
+      this._prevCam.x = cam.x;
+      this._prevCam.y = cam.y;
+      this._prevCam.z = cam.z;
+    }
     if (!showRain) this._speed = lerp(this._speed, 0, 0.1);
 
     if (showRain) {
@@ -472,7 +509,11 @@ export class WeatherSystem {
       // fixed (it only drives the drift); uSlant is the visible tilt.
       this.rainUniforms.uStreak.value = 1.7 + this._speed * 0.055;
       const gust = 1 + 0.18 * Math.sin(this.rainUniforms.uTime.value * 0.7);
-      const slant = clampWind(0.27 * (1 + this._speed * 0.05) * gust, 0.27, 1.05);
+      const slant = clampWind(
+        0.27 * (1 + this._speed * 0.05) * gust,
+        0.27,
+        1.05,
+      );
       this.rainUniforms.uSlant.value.set(slant, slant * 0.23);
     }
     if (showSnow) {
@@ -496,35 +537,50 @@ export class WeatherSystem {
       this.groundFog.material.opacity = this.intensity * 0.32;
     }
 
-    if (sky && sky.setWeather) sky.setWeather(lookType, this.intensity, this.cover);
-    if (this.type !== 'clear') this._lastType = this.type;
+    if (sky && sky.setWeather)
+      sky.setWeather(lookType, this.intensity, this.cover);
+    if (this.type !== "clear") this._lastType = this.type;
     // New: expose a wetness value other systems may feed into a wet-road look.
-    this.wetness = lookType === 'rain'
-      ? this.intensity
-      : lookType === 'snow' ? this.intensity * 0.55 : 0;
+    this.wetness =
+      lookType === "rain"
+        ? this.intensity
+        : lookType === "snow"
+          ? this.intensity * 0.55
+          : 0;
     if (world) {
-      world.weatherGrip = lookType === 'rain'
-        ? lerp(1, 0.86, this.intensity)
-        : lookType === 'snow' ? lerp(1, 0.68, this.intensity) : 1;
+      world.weatherGrip =
+        lookType === "rain"
+          ? lerp(1, 0.86, this.intensity)
+          : lookType === "snow"
+            ? lerp(1, 0.68, this.intensity)
+            : 1;
       // Snow lying on the ground. It is an accumulator rather than a direct
       // read of the intensity because a flake that lands does not vanish the
       // instant the cloud thins: the white builds over a couple of minutes of
       // falling and melts back at roughly a tenth of the rate, so a short
       // squall leaves a real dusting and the clearing is a slow brightening
       // instead of the whole city snapping grey.
-      const fall = lookType === 'snow' ? this.intensity : 0;
-      const gain = fall > this._groundSnow ? (fall - this._groundSnow) * 0.011 : 0;
+      const fall = lookType === "snow" ? this.intensity : 0;
+      const gain =
+        fall > this._groundSnow ? (fall - this._groundSnow) * 0.011 : 0;
       this._groundSnow = clamp(this._groundSnow + gain - 0.0009, 0, 1);
       if (world.setSnow) world.setSnow(this._groundSnow);
     }
-    if (audio && audio.setWeather) audio.setWeather(lookType, this.intensity, active);
+    if (audio && audio.setWeather)
+      audio.setWeather(lookType, this.intensity, active);
     if (hud && hud.setWeather) {
       // An overcast sky is worth naming on its own — it is the only warning
       // the player gets before the weather changes.
-      const label = showRain ? 'RAIN' : showSnow ? 'SNOW' : this.cover > 0.3 ? 'OVERCAST' : '';
+      const label = showRain
+        ? "RAIN"
+        : showSnow
+          ? "SNOW"
+          : this.cover > 0.3
+            ? "OVERCAST"
+            : "";
       if (label !== this._label) {
         this._label = label;
-        hud.setWeather(label, showSnow ? 'snow' : 'rain');
+        hud.setWeather(label, showSnow ? "snow" : "rain");
       }
     }
   }

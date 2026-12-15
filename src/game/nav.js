@@ -1,9 +1,11 @@
-import * as THREE from 'three';
-import { ROAD_LINES, RING, AVENUES, COAST_BRIDGES } from '../data.js';
-import { inAirfieldSite } from '../world/city.js';
-import { wrapAngle } from '../util.js';
+import * as THREE from "three";
+import { ROAD_LINES, RING, AVENUES, COAST_BRIDGES } from "../data.js";
+import { inAirfieldSite } from "../world/city.js";
+import { wrapAngle } from "../util.js";
 
-const RING_COORDS = [...new Set([-RING, ...ROAD_LINES, RING])].sort((a, b) => a - b);
+const RING_COORDS = [...new Set([-RING, ...ROAD_LINES, RING])].sort(
+  (a, b) => a - b,
+);
 const CITY_EDGE = 1120;
 // Every straight the routing graph runs along: the grid plus the ring highway.
 const LINES = [...ROAD_LINES, -RING, RING];
@@ -23,13 +25,13 @@ function acrossAirfield(x0, z0, x1, z1) {
 }
 
 function districtAt(x, z) {
-  if (Math.abs(x) > 900 || Math.abs(z) > 900) return 'RING HIGHWAY';
-  if (z < -480 && x > 200) return 'NORTHGATE';
-  if (x < -480 && z > 420) return 'FOUNDRY';
-  if (x < -480) return 'OLD TOWN';
-  if (x > 700) return 'COASTLINE';
-  if (x > 100 && z > 100) return 'MIDTOWN';
-  return 'DOWNTOWN';
+  if (Math.abs(x) > 900 || Math.abs(z) > 900) return "RING HIGHWAY";
+  if (z < -480 && x > 200) return "NORTHGATE";
+  if (x < -480 && z > 420) return "FOUNDRY";
+  if (x < -480) return "OLD TOWN";
+  if (x > 700) return "COASTLINE";
+  if (x > 100 && z > 100) return "MIDTOWN";
+  return "DOWNTOWN";
 }
 
 function snapToRoad(x, z) {
@@ -39,16 +41,33 @@ function snapToRoad(x, z) {
   let bestD = Infinity;
   for (const l of ROAD_LINES) {
     const dx = Math.abs(x - l);
-    if (dx < bestD) { bestD = dx; best = { x: l, z: cz }; }
+    if (dx < bestD) {
+      bestD = dx;
+      best = { x: l, z: cz };
+    }
     const dz = Math.abs(z - l);
-    if (dz < bestD) { bestD = dz; best = { x: cx, z: l }; }
+    if (dz < bestD) {
+      bestD = dz;
+      best = { x: cx, z: l };
+    }
   }
   const ringZ = Math.max(-RING, Math.min(RING, z));
   const ringX = Math.max(-RING, Math.min(RING, x));
-  if (Math.abs(x - RING) < bestD) { bestD = Math.abs(x - RING); best = { x: RING, z: ringZ }; }
-  if (Math.abs(x + RING) < bestD) { bestD = Math.abs(x + RING); best = { x: -RING, z: ringZ }; }
-  if (Math.abs(z - RING) < bestD) { bestD = Math.abs(z - RING); best = { x: ringX, z: RING }; }
-  if (Math.abs(z + RING) < bestD) { best = { x: ringX, z: -RING }; }
+  if (Math.abs(x - RING) < bestD) {
+    bestD = Math.abs(x - RING);
+    best = { x: RING, z: ringZ };
+  }
+  if (Math.abs(x + RING) < bestD) {
+    bestD = Math.abs(x + RING);
+    best = { x: -RING, z: ringZ };
+  }
+  if (Math.abs(z - RING) < bestD) {
+    bestD = Math.abs(z - RING);
+    best = { x: ringX, z: RING };
+  }
+  if (Math.abs(z + RING) < bestD) {
+    best = { x: ringX, z: -RING };
+  }
   return best || { x: 0, z: 0 };
 }
 
@@ -125,8 +144,10 @@ export class RoadGraph {
       const north = this._node(1360, z - 16);
       const east = this._node(1374, z);
       const south = this._node(1360, z + 16);
-      this._link(prev, north); this._link(north, east);
-      this._link(east, south); this._link(south, prev);
+      this._link(prev, north);
+      this._link(north, east);
+      this._link(east, south);
+      this._link(south, prev);
     }
   }
 
@@ -206,16 +227,19 @@ export class RoadGraph {
       const hits = [{ x: ax, z: az, t: 0 }];
       for (const l of LINES) {
         const tv = (l - ax) / (bx - ax);
-        if (tv > 0 && tv < 1 && isFinite(tv)) hits.push({ x: l, z: az + (bz - az) * tv, t: tv });
+        if (tv > 0 && tv < 1 && isFinite(tv))
+          hits.push({ x: l, z: az + (bz - az) * tv, t: tv });
         const th = (l - az) / (bz - az);
-        if (th > 0 && th < 1 && isFinite(th)) hits.push({ x: ax + (bx - ax) * th, z: l, t: th });
+        if (th > 0 && th < 1 && isFinite(th))
+          hits.push({ x: ax + (bx - ax) * th, z: l, t: th });
       }
       hits.sort((p, q) => p.t - q.t);
       for (const h of hits) chain.push(this._weldNode(h.x, h.z));
     }
     const last = pts[pts.length - 1];
     chain.push(this._weldNode(last[0], last[1]));
-    for (let i = 0; i < chain.length - 1; i++) this._link(chain[i], chain[i + 1]);
+    for (let i = 0; i < chain.length - 1; i++)
+      this._link(chain[i], chain[i + 1]);
   }
 
   // A point worked out from a crossing is a hair off the street it sits on; left
@@ -229,8 +253,10 @@ export class RoadGraph {
 
   _weldToStreet(n) {
     for (const l of LINES) {
-      if (Math.abs(n.x - l) < 0.51) this._stitch(n, 'z', (m) => Math.abs(m.x - l) < 0.51);
-      if (Math.abs(n.z - l) < 0.51) this._stitch(n, 'x', (m) => Math.abs(m.z - l) < 0.51);
+      if (Math.abs(n.x - l) < 0.51)
+        this._stitch(n, "z", (m) => Math.abs(m.x - l) < 0.51);
+      if (Math.abs(n.z - l) < 0.51)
+        this._stitch(n, "x", (m) => Math.abs(m.z - l) < 0.51);
     }
   }
 
@@ -241,8 +267,11 @@ export class RoadGraph {
     let hi = null;
     for (const m of this.list) {
       if (m === n || m.lvl !== n.lvl || !onLine(m)) continue;
-      if (m[along] < n[along]) { if (!lo || m[along] > lo[along]) lo = m; }
-      else if (m[along] > n[along]) { if (!hi || m[along] < hi[along]) hi = m; }
+      if (m[along] < n[along]) {
+        if (!lo || m[along] > lo[along]) lo = m;
+      } else if (m[along] > n[along]) {
+        if (!hi || m[along] < hi[along]) hi = m;
+      }
     }
     if (lo) this._link(n, lo);
     if (hi) this._link(n, hi);
@@ -261,10 +290,16 @@ export class RoadGraph {
     for (const n of this.list) {
       const d = (n.x - x) * (n.x - x) + (n.z - z) * (n.z - z);
       if (lvl !== undefined && n.lvl !== lvl) {
-        if (d < otherD) { otherD = d; other = n; }
+        if (d < otherD) {
+          otherD = d;
+          other = n;
+        }
         continue;
       }
-      if (d < bestD) { bestD = d; best = n; }
+      if (d < bestD) {
+        bestD = d;
+        best = n;
+      }
     }
     if (!best) return other;
     return bestD <= 220 * 220 ? best : other;
@@ -285,9 +320,13 @@ export class RoadGraph {
         const abx = m.x - n.x;
         const abz = m.z - n.z;
         const len2 = abx * abx + abz * abz;
-        const t = len2 > 1
-          ? Math.max(0, Math.min(1, ((x - n.x) * abx + (z - n.z) * abz) / len2))
-          : 0;
+        const t =
+          len2 > 1
+            ? Math.max(
+                0,
+                Math.min(1, ((x - n.x) * abx + (z - n.z) * abz) / len2),
+              )
+            : 0;
         const px = n.x + abx * t;
         const pz = n.z + abz * t;
         const d = Math.hypot(px - x, pz - z);
@@ -320,46 +359,69 @@ export class RoadGraph {
       this._hNode = new Int32Array(1024);
       this._hDist = new Float64Array(1024);
     }
-    const dist = this._dists, seen = this._seenAt, prev = this._prev;
-    let hn = this._hNode, hd = this._hDist;
+    const dist = this._dists,
+      seen = this._seenAt,
+      prev = this._prev;
+    let hn = this._hNode,
+      hd = this._hDist;
     const stamp = (this._stamp || 0) + 1;
     this._stamp = stamp;
     let size = 0;
     const push = (i, d) => {
       if (size === hn.length) {
         const cap = hn.length * 2;
-        const a = new Int32Array(cap); a.set(hn); this._hNode = a; hn = a;
-        const b = new Float64Array(cap); b.set(hd); this._hDist = b; hd = b;
+        const a = new Int32Array(cap);
+        a.set(hn);
+        this._hNode = a;
+        hn = a;
+        const b = new Float64Array(cap);
+        b.set(hd);
+        this._hDist = b;
+        hd = b;
       }
       let c = size++;
-      hn[c] = i; hd[c] = d;
+      hn[c] = i;
+      hd[c] = d;
       while (c > 0) {
         const p = (c - 1) >> 1;
         if (hd[p] <= hd[c]) break;
-        const ti = hn[p], td = hd[p];
-        hn[p] = hn[c]; hd[p] = hd[c]; hn[c] = ti; hd[c] = td; c = p;
+        const ti = hn[p],
+          td = hd[p];
+        hn[p] = hn[c];
+        hd[p] = hd[c];
+        hn[c] = ti;
+        hd[c] = td;
+        c = p;
       }
     };
     const pop = () => {
       const top = hd[0];
       const node = hn[0];
       size--;
-      hn[0] = hn[size]; hd[0] = hd[size];
+      hn[0] = hn[size];
+      hd[0] = hd[size];
       let c = 0;
       for (;;) {
-        const l = c * 2 + 1, r = l + 1;
+        const l = c * 2 + 1,
+          r = l + 1;
         let m = c;
         if (l < size && hd[l] < hd[m]) m = l;
         if (r < size && hd[r] < hd[m]) m = r;
         if (m === c) break;
-        const ti = hn[m], td = hd[m];
-        hn[m] = hn[c]; hd[m] = hd[c]; hn[c] = ti; hd[c] = td; c = m;
+        const ti = hn[m],
+          td = hd[m];
+        hn[m] = hn[c];
+        hd[m] = hd[c];
+        hn[c] = ti;
+        hd[c] = td;
+        c = m;
       }
       this._popNode = node;
       return top;
     };
 
-    const si = start.idx, gi = goal.idx;
+    const si = start.idx,
+      gi = goal.idx;
     seen[si] = stamp;
     dist[si] = 0;
     push(si, 0);
@@ -370,7 +432,10 @@ export class RoadGraph {
       // The heap pushes a duplicate entry every time a shorter way to a node
       // turns up, so an entry can be stale by the time it surfaces.
       if (seen[i] !== stamp || d > dist[i]) continue;
-      if (i === gi) { found = true; break; }
+      if (i === gi) {
+        found = true;
+        break;
+      }
       const node = this.list[i];
       for (const e of node.edges) {
         // Traffic has the race corridor closed to it while an event runs; the
@@ -403,13 +468,13 @@ export class Nav {
     this.graph = new RoadGraph();
     this.dest = null;
     this.gate = null;
-    this.label = '';
+    this.label = "";
     this.points = [];
     this._active = false;
     this.arrived = false;
     this.remaining = 0;
     this.nextDist = 0;
-    this.instruction = '';
+    this.instruction = "";
     this.arrow = 0;
     this._timer = 0;
     this._arriveEvent = false;
@@ -418,14 +483,27 @@ export class Nav {
     this._t = 0;
 
     const colMat = new THREE.MeshBasicMaterial({
-      color: 0x25e0ff, transparent: true, opacity: 0.10, depthWrite: false,
-      blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+      color: 0x25e0ff,
+      transparent: true,
+      opacity: 0.1,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      toneMapped: false,
     });
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.8, 90, 16, 1, true), colMat);
+    const col = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.5, 2.8, 90, 16, 1, true),
+      colMat,
+    );
     col.position.y = 45;
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x25e0ff, transparent: true, opacity: 0.55, depthWrite: false,
-      blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+      color: 0x25e0ff,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      toneMapped: false,
     });
     const ring = new THREE.Mesh(new THREE.RingGeometry(5.5, 8, 40), ringMat);
     ring.rotation.x = -Math.PI / 2;
@@ -456,10 +534,14 @@ export class Nav {
   setDestination(x, z, label, exact = false) {
     if (!isFinite(x) || !isFinite(z)) return false;
     const p = exact
-      ? { x: Math.max(-1260, Math.min(1260, x)), z: Math.max(-1260, Math.min(1260, z)) }
+      ? {
+          x: Math.max(-1260, Math.min(1260, x)),
+          z: Math.max(-1260, Math.min(1260, z)),
+        }
       : snapToRoad(x, z);
     this.dest = p;
-    this.label = label || (exact ? 'DESTINATION' : `WAYPOINT · ${districtAt(p.x, p.z)}`);
+    this.label =
+      label || (exact ? "DESTINATION" : `WAYPOINT · ${districtAt(p.x, p.z)}`);
     // The kerbside point a car can stop at. Kept only when the destination
     // itself sits off the street grid, so arrival is judged against the door
     // the driver can actually reach.
@@ -474,7 +556,7 @@ export class Nav {
     this.points = [];
     this.remaining = 0;
     this.nextDist = 0;
-    this.instruction = '';
+    this.instruction = "";
     this.arrow = 0;
     this._timer = 0;
     this._dwell = 0;
@@ -487,13 +569,13 @@ export class Nav {
     this.active = false;
     this.dest = null;
     this.gate = null;
-    this.label = '';
+    this.label = "";
     this.points = [];
     this.arrived = false;
     this._arriveEvent = false;
     this.remaining = 0;
     this.nextDist = 0;
-    this.instruction = '';
+    this.instruction = "";
   }
 
   setBeaconVisible(v) {
@@ -524,7 +606,9 @@ export class Nav {
     }
     const p = player.pos;
     const toDest = Math.hypot(p.x - this.dest.x, p.z - this.dest.z);
-    const toKerb = this.gate ? Math.hypot(p.x - this.gate.x, p.z - this.gate.z) : Infinity;
+    const toKerb = this.gate
+      ? Math.hypot(p.x - this.gate.x, p.z - this.gate.z)
+      : Infinity;
     if (!this.arrived && (toDest < 20 || toKerb < 16)) {
       this.arrived = true;
       this._arriveEvent = true;
@@ -532,7 +616,7 @@ export class Nav {
       // off with the arrival, and the whole system clears itself once the card
       // has held "destination reached" long enough to be read.
       this.points = [];
-      this.instruction = 'DESTINATION REACHED';
+      this.instruction = "DESTINATION REACHED";
       this.remaining = 0;
       this.nextDist = 0;
       this.arrow = 0;
@@ -564,10 +648,16 @@ export class Nav {
       const abz = b.z - a.z;
       const len2 = abx * abx + abz * abz;
       if (len2 > 1) {
-        const t = Math.max(0, Math.min(1,
-          ((player.pos.x - a.x) * abx + (player.pos.z - a.z) * abz) / len2));
+        const t = Math.max(
+          0,
+          Math.min(
+            1,
+            ((player.pos.x - a.x) * abx + (player.pos.z - a.z) * abz) / len2,
+          ),
+        );
         const proj = { x: a.x + abx * t, z: a.z + abz * t };
-        if (Math.hypot(proj.x - player.pos.x, proj.z - player.pos.z) < 45) pts[0] = proj;
+        if (Math.hypot(proj.x - player.pos.x, proj.z - player.pos.z) < 45)
+          pts[0] = proj;
       }
     }
 
@@ -590,17 +680,21 @@ export class Nav {
       return;
     }
     let i = 0;
-    while (i < pts.length - 1 && Math.hypot(pts[i].x - p.x, pts[i].z - p.z) < 18) i++;
+    while (
+      i < pts.length - 1 &&
+      Math.hypot(pts[i].x - p.x, pts[i].z - p.z) < 18
+    )
+      i++;
     const target = pts[i];
     const dx = target.x - p.x;
     const dz = target.z - p.z;
     const distToTarget = Math.hypot(dx, dz) || 0.001;
     const desired = Math.atan2(dx, dz);
     let rel = wrapAngle(desired - player.yaw);
-    let instruction = 'STRAIGHT AHEAD';
+    let instruction = "STRAIGHT AHEAD";
 
     if (this.arrived) {
-      instruction = 'DESTINATION REACHED';
+      instruction = "DESTINATION REACHED";
     } else {
       const after = pts[i + 1];
       if (after) {
@@ -608,15 +702,15 @@ export class Nav {
         const turn = wrapAngle(outYaw - desired);
         if (Math.abs(turn) > 0.5 && distToTarget < 150) {
           rel = wrapAngle(outYaw - player.yaw);
-          instruction = turn > 0 ? 'TURN LEFT' : 'TURN RIGHT';
+          instruction = turn > 0 ? "TURN LEFT" : "TURN RIGHT";
         }
       } else {
-        instruction = 'DESTINATION';
+        instruction = "DESTINATION";
       }
-      if (instruction === 'STRAIGHT AHEAD' && Math.abs(rel) > 0.55) {
-        instruction = rel > 0 ? 'TURN LEFT' : 'TURN RIGHT';
+      if (instruction === "STRAIGHT AHEAD" && Math.abs(rel) > 0.55) {
+        instruction = rel > 0 ? "TURN LEFT" : "TURN RIGHT";
       }
-      if (Math.abs(rel) > 2.5) instruction = 'TURN AROUND';
+      if (Math.abs(rel) > 2.5) instruction = "TURN AROUND";
     }
 
     this.instruction = instruction;
@@ -658,8 +752,14 @@ export class Nav {
   drawPoints(player) {
     if (!this.active || !this.points.length) return [];
     let i = 0;
-    while (i < this.points.length - 1
-      && Math.hypot(this.points[i].x - player.pos.x, this.points[i].z - player.pos.z) < 18) i++;
+    while (
+      i < this.points.length - 1 &&
+      Math.hypot(
+        this.points[i].x - player.pos.x,
+        this.points[i].z - player.pos.z,
+      ) < 18
+    )
+      i++;
     const out = [{ x: player.pos.x, z: player.pos.z }];
     for (; i < this.points.length; i++) out.push(this.points[i]);
     return out;

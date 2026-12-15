@@ -1,11 +1,11 @@
-import crypto from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import crypto from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 const defaultPath = process.env.RAILWAY_VOLUME_MOUNT_PATH
-  ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'apex-nights.sqlite')
-  : join(process.cwd(), 'data', 'apex-nights.sqlite');
+  ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH, "apex-nights.sqlite")
+  : join(process.cwd(), "data", "apex-nights.sqlite");
 const file = process.env.APEX_DATA_FILE || defaultPath;
 mkdirSync(dirname(file), { recursive: true });
 
@@ -59,19 +59,28 @@ db.exec(`
 // Older Railway volumes predate phone collection. Add the nullable-safe column
 // in place so existing drivers can still sign in and new registrations can save
 // their number without resetting account data.
-const accountColumns = db.prepare('PRAGMA table_info(accounts)').all().map((row) => row.name);
-if (!accountColumns.includes('phone')) db.exec("ALTER TABLE accounts ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
+const accountColumns = db
+  .prepare("PRAGMA table_info(accounts)")
+  .all()
+  .map((row) => row.name);
+if (!accountColumns.includes("phone"))
+  db.exec("ALTER TABLE accounts ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
 
-export const sessionKey = (token) => crypto.createHash('sha256').update(token).digest('hex');
+export const sessionKey = (token) =>
+  crypto.createHash("sha256").update(token).digest("hex");
 
 export function loadAccounts() {
   const accounts = new Map();
-  for (const row of db.prepare('SELECT username_key, id, username, real_name, phone, password, admin FROM accounts').all()) {
+  for (const row of db
+    .prepare(
+      "SELECT username_key, id, username, real_name, phone, password, admin FROM accounts",
+    )
+    .all()) {
     accounts.set(row.username_key, {
       id: row.id,
       username: row.username,
       realName: row.real_name,
-      phone: row.phone || '',
+      phone: row.phone || "",
       password: row.password,
       admin: row.admin === 1,
     });
@@ -82,17 +91,25 @@ export function loadAccounts() {
 export function loadSessions(accounts) {
   const sessions = new Map();
   const now = Date.now();
-  for (const row of db.prepare('SELECT token_hash, player_id, expires_at FROM sessions WHERE expires_at > ?').all(now)) {
-    const user = [...accounts.values()].find((account) => account.id === row.player_id);
+  for (const row of db
+    .prepare(
+      "SELECT token_hash, player_id, expires_at FROM sessions WHERE expires_at > ?",
+    )
+    .all(now)) {
+    const user = [...accounts.values()].find(
+      (account) => account.id === row.player_id,
+    );
     if (user) sessions.set(row.token_hash, user);
   }
-  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
+  db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now);
   return sessions;
 }
 
 export function loadSaves() {
   const saves = new Map();
-  for (const row of db.prepare('SELECT player_id, revision, updated_at, payload FROM saves').all()) {
+  for (const row of db
+    .prepare("SELECT player_id, revision, updated_at, payload FROM saves")
+    .all()) {
     try {
       saves.set(row.player_id, {
         revision: row.revision,
@@ -108,73 +125,127 @@ export function loadSaves() {
 
 export function loadSettings() {
   const values = {};
-  for (const row of db.prepare('SELECT key, value FROM settings').all()) {
-    try { values[row.key] = JSON.parse(row.value); } catch { /* keep defaults */ }
+  for (const row of db.prepare("SELECT key, value FROM settings").all()) {
+    try {
+      values[row.key] = JSON.parse(row.value);
+    } catch {
+      /* keep defaults */
+    }
   }
   return values;
 }
 
 export function loadMetrics() {
   const metrics = new Map();
-  for (const row of db.prepare('SELECT id, player_id, visitor_key, visits, play_ms, races, first_seen_at, last_seen_at, last_device FROM metrics').all()) {
+  for (const row of db
+    .prepare(
+      "SELECT id, player_id, visitor_key, visits, play_ms, races, first_seen_at, last_seen_at, last_device FROM metrics",
+    )
+    .all()) {
     metrics.set(row.id, {
-      id: row.id, playerId: row.player_id || null, visitorKey: row.visitor_key || null,
-      visits: Number(row.visits) || 0, playMs: Number(row.play_ms) || 0,
-      races: Number(row.races) || 0, firstSeenAt: Number(row.first_seen_at),
-      lastSeenAt: Number(row.last_seen_at), lastDevice: row.last_device || '',
+      id: row.id,
+      playerId: row.player_id || null,
+      visitorKey: row.visitor_key || null,
+      visits: Number(row.visits) || 0,
+      playMs: Number(row.play_ms) || 0,
+      races: Number(row.races) || 0,
+      firstSeenAt: Number(row.first_seen_at),
+      lastSeenAt: Number(row.last_seen_at),
+      lastDevice: row.last_device || "",
     });
   }
   return metrics;
 }
 
 export function saveAccount(key, user) {
-  db.prepare(`INSERT INTO accounts (username_key, id, username, real_name, phone, password, admin)
+  db.prepare(
+    `INSERT INTO accounts (username_key, id, username, real_name, phone, password, admin)
     VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(username_key) DO UPDATE SET
       id=excluded.id, username=excluded.username, real_name=excluded.real_name, phone=excluded.phone,
-      password=excluded.password, admin=excluded.admin`)
-    .run(key, user.id, user.username, user.realName, user.phone || '', user.password, user.admin ? 1 : 0);
+      password=excluded.password, admin=excluded.admin`,
+  ).run(
+    key,
+    user.id,
+    user.username,
+    user.realName,
+    user.phone || "",
+    user.password,
+    user.admin ? 1 : 0,
+  );
 }
 
 export function saveSession(token, user) {
-  db.prepare(`INSERT OR REPLACE INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)`)
-    .run(sessionKey(token), user.id, Date.now() + 2592000000);
+  db.prepare(
+    `INSERT OR REPLACE INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)`,
+  ).run(sessionKey(token), user.id, Date.now() + 2592000000);
 }
 
 export function deleteSession(token) {
-  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sessionKey(token));
+  db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(
+    sessionKey(token),
+  );
 }
 
 export function saveCareer(playerId, save) {
-  db.prepare(`INSERT INTO saves (player_id, revision, updated_at, payload) VALUES (?, ?, ?, ?)
+  db.prepare(
+    `INSERT INTO saves (player_id, revision, updated_at, payload) VALUES (?, ?, ?, ?)
     ON CONFLICT(player_id) DO UPDATE SET
-      revision=excluded.revision, updated_at=excluded.updated_at, payload=excluded.payload`)
-    .run(playerId, save.revision, save.updatedAt, JSON.stringify(save.payload));
+      revision=excluded.revision, updated_at=excluded.updated_at, payload=excluded.payload`,
+  ).run(playerId, save.revision, save.updatedAt, JSON.stringify(save.payload));
 }
 
 export function saveSetting(key, value) {
-  db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, JSON.stringify(value));
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(
+    key,
+    JSON.stringify(value),
+  );
 }
 
 export function saveMetric(metric) {
-  db.prepare(`INSERT INTO metrics (id, player_id, visitor_key, visits, play_ms, races, first_seen_at, last_seen_at, last_device)
+  db.prepare(
+    `INSERT INTO metrics (id, player_id, visitor_key, visits, play_ms, races, first_seen_at, last_seen_at, last_device)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET player_id=excluded.player_id, visitor_key=excluded.visitor_key,
       visits=excluded.visits, play_ms=excluded.play_ms, races=excluded.races,
-      first_seen_at=excluded.first_seen_at, last_seen_at=excluded.last_seen_at, last_device=excluded.last_device`)
-    .run(metric.id, metric.playerId || null, metric.visitorKey || null, metric.visits || 0,
-      metric.playMs || 0, metric.races || 0, metric.firstSeenAt, metric.lastSeenAt, metric.lastDevice || '');
+      first_seen_at=excluded.first_seen_at, last_seen_at=excluded.last_seen_at, last_device=excluded.last_device`,
+  ).run(
+    metric.id,
+    metric.playerId || null,
+    metric.visitorKey || null,
+    metric.visits || 0,
+    metric.playMs || 0,
+    metric.races || 0,
+    metric.firstSeenAt,
+    metric.lastSeenAt,
+    metric.lastDevice || "",
+  );
 }
 
 export function saveActivityEvent(playerId, event) {
   if (!playerId || (!event.playMs && !event.races)) return;
-  db.prepare('INSERT INTO activity_events (player_id, at, play_ms, races) VALUES (?, ?, ?, ?)')
-    .run(playerId, Number(event.at) || Date.now(), Math.max(0, Math.round(Number(event.playMs) || 0)), Math.max(0, Math.round(Number(event.races) || 0)));
+  db.prepare(
+    "INSERT INTO activity_events (player_id, at, play_ms, races) VALUES (?, ?, ?, ?)",
+  ).run(
+    playerId,
+    Number(event.at) || Date.now(),
+    Math.max(0, Math.round(Number(event.playMs) || 0)),
+    Math.max(0, Math.round(Number(event.races) || 0)),
+  );
 }
 
 export function loadActivityEvents() {
-  return db.prepare('SELECT player_id, at, play_ms, races FROM activity_events ORDER BY at ASC').all()
-    .map((row) => ({ playerId: row.player_id, at: Number(row.at), playMs: Number(row.play_ms) || 0, races: Number(row.races) || 0 }));
+  return db
+    .prepare(
+      "SELECT player_id, at, play_ms, races FROM activity_events ORDER BY at ASC",
+    )
+    .all()
+    .map((row) => ({
+      playerId: row.player_id,
+      at: Number(row.at),
+      playMs: Number(row.play_ms) || 0,
+      races: Number(row.races) || 0,
+    }));
 }
 
 export { file as persistenceFile };

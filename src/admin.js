@@ -6,91 +6,98 @@
 // No automatic entry either: this page always asks for the owner password, the
 // same way the game gate always asks for the driver's.
 
-import { isUser, MESSAGES, request } from './portal-api.js';
+import { isUser, MESSAGES, request } from "./portal-api.js";
 
 const $ = (id) => document.getElementById(id);
 
-const shellEl = $('adminShell');
-const signInEl = $('adminSignIn');
-const statsEl = $('adminStats');
-const playersBody = $('playersBody');
-const visitorsBody = $('visitorsBody');
-const playersEmpty = $('playersEmpty');
-const visitorsEmpty = $('visitorsEmpty');
-const playersNote = $('playersNote');
-const playersAction = $('playersAction');
-const playersActionText = $('playersActionText');
-const playersUndo = $('playersUndo');
-const visitorsNote = $('visitorsNote');
-const adminWho = $('adminWho');
-const ownerMsg = $('ownerMsg');
-const ownerForm = $('ownerForm');
-const ownerSubmit = $('ownerSubmit');
-const ownerSubmitLabel = $('ownerSubmitLabel');
-const detailEl = $('playerDetail');
-const detailTitle = $('detailTitle');
-const detailNote = $('detailNote');
-const detailActs = $('detailActs');
-const detailStats = $('detailStats');
-const detailRacesBody = $('detailRacesBody');
-const detailRacesEmpty = $('detailRacesEmpty');
-const detailSessionsBody = $('detailSessionsBody');
-const chartSvg = $('chartSvg');
-const chartLegend = $('chartLegend');
-const chartEmpty = $('chartEmpty');
-const chartNote = $('chartNote');
-const chartSummary = $('chartSummary');
-const chartTip = $('chartTip');
-const chartDay = $('chartDay');
-const chartHint = $('chartHint');
-const chartStage = document.querySelector('.chart-stage');
+const shellEl = $("adminShell");
+const signInEl = $("adminSignIn");
+const statsEl = $("adminStats");
+const playersBody = $("playersBody");
+const visitorsBody = $("visitorsBody");
+const playersEmpty = $("playersEmpty");
+const visitorsEmpty = $("visitorsEmpty");
+const playersNote = $("playersNote");
+const playersAction = $("playersAction");
+const playersActionText = $("playersActionText");
+const playersUndo = $("playersUndo");
+const visitorsNote = $("visitorsNote");
+const adminWho = $("adminWho");
+const ownerMsg = $("ownerMsg");
+const ownerForm = $("ownerForm");
+const ownerSubmit = $("ownerSubmit");
+const ownerSubmitLabel = $("ownerSubmitLabel");
+const detailEl = $("playerDetail");
+const detailTitle = $("detailTitle");
+const detailNote = $("detailNote");
+const detailActs = $("detailActs");
+const detailStats = $("detailStats");
+const detailRacesBody = $("detailRacesBody");
+const detailRacesEmpty = $("detailRacesEmpty");
+const detailSessionsBody = $("detailSessionsBody");
+const chartSvg = $("chartSvg");
+const chartLegend = $("chartLegend");
+const chartEmpty = $("chartEmpty");
+const chartNote = $("chartNote");
+const chartSummary = $("chartSummary");
+const chartTip = $("chartTip");
+const chartDay = $("chartDay");
+const chartHint = $("chartHint");
+const chartStage = document.querySelector(".chart-stage");
 const chartTools = {
-  stacked: $('chartStack'),
-  labels: $('chartLabels'),
-  weekends: $('chartWeekends'),
-  average: $('chartAverage'),
+  stacked: $("chartStack"),
+  labels: $("chartLabels"),
+  weekends: $("chartWeekends"),
+  average: $("chartAverage"),
 };
-const nightButtons = [$('chart7'), $('chart14'), $('chart30')];
-const ctlMaintenance = $('ctlMaintenance');
-const ctlSignups = $('ctlSignups');
-const ctlReward = $('ctlReward');
-const ctlTraffic = $('ctlTraffic');
-const ctlWeather = $('ctlWeather');
-const ctlNote = $('ctlNote');
-const ctlApply = $('ctlApply');
-const themeBtn = $('adminTheme');
-const leaderboardScheduleEl = $('leaderboardSchedule');
-const leaderboardPublishedAt = $('leaderboardPublishedAt');
-const leaderboardNextRefreshAt = $('leaderboardNextRefreshAt');
-const leaderboardRefreshAt = $('leaderboardRefreshAt');
-const leaderboardTimezoneNote = $('leaderboardTimezoneNote');
-const leaderboardScheduleStatus = $('leaderboardScheduleStatus');
-const leaderboardSave = $('leaderboardSave');
-const leaderboardCancel = $('leaderboardCancel');
-const leaderboardPeriodsEl = $('leaderboardPeriods');
-const leaderboardEmpty = $('leaderboardEmpty');
-const leaderboardRaceSelect = $('leaderboardRaceSelect');
-const leaderboardRaceRecordsEl = $('leaderboardRaceRecords');
-const leaderboardRaceEmpty = $('leaderboardRaceEmpty');
-const leaderboardCards = [...document.querySelectorAll('.leaderboard-schedule-card[data-board]')];
+const nightButtons = [$("chart7"), $("chart14"), $("chart30")];
+const ctlMaintenance = $("ctlMaintenance");
+const ctlSignups = $("ctlSignups");
+const ctlReward = $("ctlReward");
+const ctlTraffic = $("ctlTraffic");
+const ctlWeather = $("ctlWeather");
+const ctlNote = $("ctlNote");
+const ctlApply = $("ctlApply");
+const themeBtn = $("adminTheme");
+const leaderboardScheduleEl = $("leaderboardSchedule");
+const leaderboardPublishedAt = $("leaderboardPublishedAt");
+const leaderboardNextRefreshAt = $("leaderboardNextRefreshAt");
+const leaderboardRefreshAt = $("leaderboardRefreshAt");
+const leaderboardTimezoneNote = $("leaderboardTimezoneNote");
+const leaderboardScheduleStatus = $("leaderboardScheduleStatus");
+const leaderboardSave = $("leaderboardSave");
+const leaderboardCancel = $("leaderboardCancel");
+const leaderboardPeriodsEl = $("leaderboardPeriods");
+const leaderboardEmpty = $("leaderboardEmpty");
+const leaderboardRaceSelect = $("leaderboardRaceSelect");
+const leaderboardRaceRecordsEl = $("leaderboardRaceRecords");
+const leaderboardRaceEmpty = $("leaderboardRaceEmpty");
+const leaderboardCards = [
+  ...document.querySelectorAll(".leaderboard-schedule-card[data-board]"),
+];
 let leaderboardState = null;
 let leaderboardWriteBusy = false;
 let leaderboardInputDirty = false;
 
-const sortButtons = [$('sortSeen'), $('sortNew')];
+const sortButtons = [$("sortSeen"), $("sortNew")];
 const PAGE = 200;
 const REFRESH_MS = 60_000;
 
-let sort = 'last_seen';
+let sort = "last_seen";
 let nights = 14;
 // Display preferences outlive the session; the pinned day does not, because a
 // stale pin on tomorrow's data would point at a different date.
-const CHART_PREFS_KEY = 'apex.portal.chart';
-const chartPrefs = { stacked: false, labels: false, weekends: true, average: true };
+const CHART_PREFS_KEY = "apex.portal.chart";
+const chartPrefs = {
+  stacked: false,
+  labels: false,
+  weekends: true,
+  average: true,
+};
 try {
-  const saved = JSON.parse(localStorage.getItem(CHART_PREFS_KEY) || '{}');
+  const saved = JSON.parse(localStorage.getItem(CHART_PREFS_KEY) || "{}");
   for (const key of Object.keys(chartPrefs)) {
-    if (typeof saved[key] === 'boolean') chartPrefs[key] = saved[key];
+    if (typeof saved[key] === "boolean") chartPrefs[key] = saved[key];
   }
 } catch {
   // Unreadable or corrupt storage just means the defaults stand.
@@ -116,21 +123,26 @@ let leaderboardTicket = 0;
 
 // The empty-state lines in the markup are the copy; a failed read borrows the slot
 // to show why there is nothing to list, and giving it back restores them.
-for (const node of [playersEmpty, visitorsEmpty, detailRacesEmpty, chartEmpty]) {
+for (const node of [
+  playersEmpty,
+  visitorsEmpty,
+  detailRacesEmpty,
+  chartEmpty,
+]) {
   node.dataset.empty = node.textContent.trim();
 }
 
-const pad = (n) => String(n).padStart(2, '0');
+const pad = (n) => String(n).padStart(2, "0");
 
 function fmtLap(ms) {
-  if (!Number.isSafeInteger(ms) || ms <= 0) return '—';
+  if (!Number.isSafeInteger(ms) || ms <= 0) return "—";
   const cs = Math.round(ms / 10);
   return `${Math.floor(cs / 6000)}:${pad(Math.floor(cs / 100) % 60)}.${pad(cs % 100)}`;
 }
 
 // Roster play time is hours-scale, so centiseconds (fmtLap) would be noise here.
 function fmtDuration(ms) {
-  if (!Number.isSafeInteger(ms) || ms <= 0) return '--';
+  if (!Number.isSafeInteger(ms) || ms <= 0) return "--";
   const secs = Math.round(ms / 1000);
   const h = Math.floor(secs / 3600);
   const m = Math.floor((secs % 3600) / 60);
@@ -141,21 +153,21 @@ function fmtDuration(ms) {
 
 function fmtDate(value) {
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return "—";
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 function fmtTime(value) {
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return "—";
   return `${fmtDate(value)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function fmtAgo(value) {
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return "—";
   const secs = Math.max(0, (Date.now() - d.getTime()) / 1000);
-  if (secs < 45) return 'just now';
+  if (secs < 45) return "just now";
   if (secs < 5400) return `${Math.round(secs / 60)}m ago`;
   if (secs < 86400) return `${Math.round(secs / 3600)}h ago`;
   if (secs < 604800) return `${Math.round(secs / 86400)}d ago`;
@@ -163,7 +175,7 @@ function fmtAgo(value) {
 }
 
 function cell(text, className) {
-  const td = document.createElement('td');
+  const td = document.createElement("td");
   if (className) td.className = className;
   td.textContent = text;
   return td;
@@ -172,35 +184,35 @@ function cell(text, className) {
 // The login is the key; the real name is the person behind it, so it rides as a
 // second line under the same cell instead of a new column the table has no room for.
 function nameCell(row) {
-  const td = cell(row.username, 'name');
-  if (typeof row.real_name === 'string' && row.real_name) {
-    const real = document.createElement('span');
-    real.className = 'name-real';
+  const td = cell(row.username, "name");
+  if (typeof row.real_name === "string" && row.real_name) {
+    const real = document.createElement("span");
+    real.className = "name-real";
     real.textContent = row.real_name;
-    real.title = 'Real name given at sign-up';
+    real.title = "Real name given at sign-up";
     td.append(real);
   }
   return td;
 }
 
 function badge(text) {
-  const span = document.createElement('span');
-  span.className = 'admin-badge';
+  const span = document.createElement("span");
+  span.className = "admin-badge";
   span.textContent = text;
   return span;
 }
 
 function act(label, kind, handler) {
-  const button = document.createElement('button');
-  button.type = 'button';
+  const button = document.createElement("button");
+  button.type = "button";
   button.className = `admin-act ${kind}`.trim();
   button.textContent = label;
-  button.addEventListener('click', handler);
+  button.addEventListener("click", handler);
   return button;
 }
 
 function num(value) {
-  return Number.isSafeInteger(value) && value > 0 ? String(value) : '0';
+  return Number.isSafeInteger(value) && value > 0 ? String(value) : "0";
 }
 
 // Quiet minutes used to cost the same as busy ones: every poll tore the tables
@@ -245,27 +257,27 @@ function clear(node) {
 }
 
 function setNotice(node, message) {
-  node.classList.remove('hidden');
-  node.classList.toggle('admin-error', !!message);
-  node.textContent = message || node.dataset.empty || '';
+  node.classList.remove("hidden");
+  node.classList.toggle("admin-error", !!message);
+  node.textContent = message || node.dataset.empty || "";
 }
 
 function renderStats(o) {
   clear(statsEl);
   const cards = [
-    ['Drivers registered', o.playersTotal, 'is-accent'],
-    ['Seen in 24h', o.playersLast24h, ''],
-    ['Seen in 7d', o.playersLast7d, ''],
-    ['Visitor browsers', o.visitorsTotal, 'is-cyan'],
-    ['Without account', o.visitorsUnlinked, ''],
-    ['New visitors 24h', o.visitorsUnlinkedLast24h, ''],
+    ["Drivers registered", o.playersTotal, "is-accent"],
+    ["Seen in 24h", o.playersLast24h, ""],
+    ["Seen in 7d", o.playersLast7d, ""],
+    ["Visitor browsers", o.visitorsTotal, "is-cyan"],
+    ["Without account", o.visitorsUnlinked, ""],
+    ["New visitors 24h", o.visitorsUnlinkedLast24h, ""],
   ];
   for (const [label, value, kind] of cards) {
-    const card = document.createElement('div');
+    const card = document.createElement("div");
     card.className = `admin-stat ${kind}`.trim();
-    const b = document.createElement('b');
-    b.textContent = Number.isSafeInteger(value) ? String(value) : '—';
-    const s = document.createElement('span');
+    const b = document.createElement("b");
+    b.textContent = Number.isSafeInteger(value) ? String(value) : "—";
+    const s = document.createElement("span");
     s.textContent = label.toUpperCase();
     card.append(b, s);
     statsEl.append(card);
@@ -295,31 +307,40 @@ function rosterRow(row) {
   const found = playerNodes.get(row.id);
   if (found) return found;
   const entry = {
-    tr: document.createElement('tr'),
-    name: cell('', 'name'),
-    phone: cell('', 'phone'),
-    state: cell('', 'state'),
-    seen: cell('', 'admin-ts'),
-    visits: cell('', 'num'),
-    races: cell('', 'num'),
-    play: cell('', 'num'),
-    acts: cell('', 'acts'),
+    tr: document.createElement("tr"),
+    name: cell("", "name"),
+    phone: cell("", "phone"),
+    state: cell("", "state"),
+    seen: cell("", "admin-ts"),
+    visits: cell("", "num"),
+    races: cell("", "num"),
+    play: cell("", "num"),
+    acts: cell("", "acts"),
     nameKey: null,
     actsKey: null,
   };
   entry.tr.dataset.id = row.id;
   // The card layout the roster falls back to on a narrow window reads its labels
   // from here, so thead can stay the single source of truth for the wide table.
-  entry.seen.dataset.label = 'LAST SEEN';
-  entry.phone.dataset.label = 'PHONE';
-  entry.visits.dataset.label = 'VISITS';
-  entry.races.dataset.label = 'RACES';
-  entry.play.dataset.label = 'PLAY TIME';
-  entry.tr.append(entry.name, entry.phone, entry.state, entry.seen, entry.visits, entry.races, entry.play, entry.acts);
+  entry.seen.dataset.label = "LAST SEEN";
+  entry.phone.dataset.label = "PHONE";
+  entry.visits.dataset.label = "VISITS";
+  entry.races.dataset.label = "RACES";
+  entry.play.dataset.label = "PLAY TIME";
+  entry.tr.append(
+    entry.name,
+    entry.phone,
+    entry.state,
+    entry.seen,
+    entry.visits,
+    entry.races,
+    entry.play,
+    entry.acts,
+  );
   // Anywhere on the row opens the driver, so a click still lands even when the
   // far-right button is the one sitting under something.
-  entry.tr.addEventListener('click', (event) => {
-    if (event.target.closest('button')) return;
+  entry.tr.addEventListener("click", (event) => {
+    if (event.target.closest("button")) return;
     openDetail(row.id, row.username);
   });
   playerNodes.set(row.id, entry);
@@ -327,54 +348,64 @@ function rosterRow(row) {
 }
 
 function paintRosterName(entry, row) {
-  const key = JSON.stringify([row.username, row.real_name, row.phone, row.admin === true]);
+  const key = JSON.stringify([
+    row.username,
+    row.real_name,
+    row.phone,
+    row.admin === true,
+  ]);
   if (entry.nameKey === key) return;
   entry.nameKey = key;
   entry.name.replaceChildren();
-  const open = document.createElement('button');
-  open.type = 'button';
-  open.className = 'driver-open';
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "driver-open";
   open.textContent = row.username;
   open.title = `Open ${row.username}'s record`;
-  open.addEventListener('click', () => openDetail(row.id, row.username));
+  open.addEventListener("click", () => openDetail(row.id, row.username));
   entry.name.append(open);
-  if (typeof row.real_name === 'string' && row.real_name) {
-    const real = document.createElement('span');
-    real.className = 'name-real';
+  if (typeof row.real_name === "string" && row.real_name) {
+    const real = document.createElement("span");
+    real.className = "name-real";
     real.textContent = row.real_name;
-    real.title = 'Real name given at sign-up';
+    real.title = "Real name given at sign-up";
     entry.name.append(real);
   }
-  if (row.admin === true) entry.name.append(badge('OWNER'));
+  if (row.admin === true) entry.name.append(badge("OWNER"));
 }
 
 function paintRosterState(entry, row) {
   if (row.admin === true) {
-    put(entry.state, '—');
-    entry.state.title = 'Your own account cannot be suspended from here.';
-    entry.state.classList.remove('is-bad');
+    put(entry.state, "—");
+    entry.state.title = "Your own account cannot be suspended from here.";
+    entry.state.classList.remove("is-bad");
     return;
   }
-  const held = row.state === 'suspended';
-  put(entry.state, held ? 'ON HOLD' : 'ACTIVE');
-  entry.state.title = held ? 'Reinstate within 7 days: an account left on hold that long is deleted.' : '';
-  entry.state.classList.toggle('is-bad', held);
+  const held = row.state === "suspended";
+  put(entry.state, held ? "ON HOLD" : "ACTIVE");
+  entry.state.title = held
+    ? "Reinstate within 7 days: an account left on hold that long is deleted."
+    : "";
+  entry.state.classList.toggle("is-bad", held);
 }
 
 function paintRosterActs(entry, row) {
-  const held = row.state === 'suspended';
+  const held = row.state === "suspended";
   const key = JSON.stringify([row.admin === true, held]);
   if (entry.actsKey === key) return;
   entry.actsKey = key;
   entry.acts.replaceChildren();
   if (row.admin !== true) {
     entry.acts.append(
-      act(held ? 'REINSTATE' : 'SUSPEND', 'warn',
-        () => controlPlayer(row.id, row.username, held ? 'reinstate' : 'suspend')),
-      act('SIGN OUT', '', () => controlPlayer(row.id, row.username, 'signout')),
+      act(held ? "REINSTATE" : "SUSPEND", "warn", () =>
+        controlPlayer(row.id, row.username, held ? "reinstate" : "suspend"),
+      ),
+      act("SIGN OUT", "", () => controlPlayer(row.id, row.username, "signout")),
     );
   }
-  entry.acts.append(act('STATS', 'cyan', () => openDetail(row.id, row.username)));
+  entry.acts.append(
+    act("STATS", "cyan", () => openDetail(row.id, row.username)),
+  );
 }
 
 function renderPlayers(items, total) {
@@ -382,18 +413,21 @@ function renderPlayers(items, total) {
   agoNodes.players = [];
   if (!items.length) {
     resetRoster();
-    setNotice(playersEmpty, '');
-    playersNote.textContent = 'Showing 0 of 0';
+    setNotice(playersEmpty, "");
+    playersNote.textContent = "Showing 0 of 0";
     return;
   }
-  playersEmpty.classList.add('hidden');
+  playersEmpty.classList.add("hidden");
   const live = new Set();
   const order = [];
   for (const row of items) {
     const entry = rosterRow(row);
     live.add(row.id);
     paintRosterName(entry, row);
-    put(entry.phone, typeof row.phone === 'string' && row.phone ? row.phone : '—');
+    put(
+      entry.phone,
+      typeof row.phone === "string" && row.phone ? row.phone : "—",
+    );
     paintRosterState(entry, row);
     paintRosterActs(entry, row);
     put(entry.visits, num(row.visits));
@@ -413,7 +447,9 @@ function renderPlayers(items, total) {
   // A driver who was not on screen is slotted where the server puts them.
   let settled = order;
   if (rosterSort === sort) {
-    const kept = [...playersBody.children].filter((tr) => live.has(tr.dataset.id));
+    const kept = [...playersBody.children].filter((tr) =>
+      live.has(tr.dataset.id),
+    );
     settled = kept;
     for (const tr of order) {
       if (kept.includes(tr)) continue;
@@ -441,21 +477,24 @@ function renderVisitors(items, total) {
   clear(visitorsBody);
   agoNodes.visitors = [];
   if (!items.length) {
-    setNotice(visitorsEmpty, '');
-    visitorsNote.textContent = 'Showing 0 of 0';
+    setNotice(visitorsEmpty, "");
+    visitorsNote.textContent = "Showing 0 of 0";
     return;
   }
-  visitorsEmpty.classList.add('hidden');
+  visitorsEmpty.classList.add("hidden");
   for (const row of items) {
-    const key = cell(`browser ${String(row.visitor_key || '').slice(0, 8)}`, 'name');
-    if (row.player_id) key.append(badge('SIGNED IN'));
-    const tr = document.createElement('tr');
+    const key = cell(
+      `browser ${String(row.visitor_key || "").slice(0, 8)}`,
+      "name",
+    );
+    if (row.player_id) key.append(badge("SIGNED IN"));
+    const tr = document.createElement("tr");
     tr.append(
       key,
-      cell(fmtDate(row.first_seen_at), 'admin-ts'),
-      agoCell(agoNodes.visitors, cell('', 'admin-ts'), row.last_seen_at),
-      cell(num(row.visits), 'num'),
-      cell(row.last_device || '—'),
+      cell(fmtDate(row.first_seen_at), "admin-ts"),
+      agoCell(agoNodes.visitors, cell("", "admin-ts"), row.last_seen_at),
+      cell(num(row.visits), "num"),
+      cell(row.last_device || "—"),
     );
     visitorsBody.append(tr);
   }
@@ -463,15 +502,37 @@ function renderVisitors(items, total) {
 }
 
 // ── daily player chart ──────────────────────────────────────────────────────
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const SVG_NS = "http://www.w3.org/2000/svg";
+const MONTHS = [
+  "jan",
+  "feb",
+  "mar",
+  "apr",
+  "may",
+  "jun",
+  "jul",
+  "aug",
+  "sep",
+  "oct",
+  "nov",
+  "dec",
+];
 const CHART = { w: 720, h: 236, left: 34, right: 12, top: 22, bottom: 46 };
 const SERIES_CAP = 200;
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
 
 function mark(name, attrs, text) {
   const node = document.createElementNS(SVG_NS, name);
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+  for (const [key, value] of Object.entries(attrs))
+    node.setAttribute(key, String(value));
   if (text !== undefined) node.textContent = text;
   return node;
 }
@@ -493,7 +554,11 @@ function nightBuckets(data, count) {
     const date = new Date(first + i * 86_400_000);
     date.setHours(0, 0, 0, 0);
     cols.push({
-      at: date.getTime(), date, drivers: 0, lastSeen: 0, arrivals: 0,
+      at: date.getTime(),
+      date,
+      drivers: 0,
+      lastSeen: 0,
+      arrivals: 0,
       activeIds: new Set(),
       hours: new Array(24).fill(0),
       newHours: new Array(24).fill(0),
@@ -514,13 +579,13 @@ function nightBuckets(data, count) {
   }
   for (const row of data.lastSeen ?? []) {
     const index = slotOf(row?.at);
-    if (index === null || typeof row?.id !== 'string' || !row.id) continue;
+    if (index === null || typeof row?.id !== "string" || !row.id) continue;
     cols[index].lastSeen += 1;
     cols[index].activeIds.add(row.id);
   }
   for (const row of data.arrivals ?? []) {
     const index = slotOf(row?.at);
-    if (index === null || typeof row?.id !== 'string' || !row.id) continue;
+    if (index === null || typeof row?.id !== "string" || !row.id) continue;
     cols[index].arrivals += 1;
     cols[index].hours[hourOf(row.at)] += 1;
     cols[index].activeIds.add(row.id);
@@ -528,7 +593,10 @@ function nightBuckets(data, count) {
   for (const col of cols) {
     col.players = col.activeIds.size;
     col.returning = Math.max(0, col.players - col.drivers);
-    col.peakHour = col.hours.reduce((best, n, h) => (n > col.hours[best] ? h : best), 0);
+    col.peakHour = col.hours.reduce(
+      (best, n, h) => (n > col.hours[best] ? h : best),
+      0,
+    );
     col.peakHourCount = col.hours[col.peakHour];
     col.quietHours = col.hours.filter((n) => n === 0).length;
     col.weekend = col.date.getDay() === 0 || col.date.getDay() === 6;
@@ -537,7 +605,7 @@ function nightBuckets(data, count) {
 }
 
 function hourLabel(hour) {
-  return `${String(hour).padStart(2, '0')}:00`;
+  return `${String(hour).padStart(2, "0")}:00`;
 }
 
 function dayTitle(date) {
@@ -546,29 +614,40 @@ function dayTitle(date) {
 
 function signedPercent(value) {
   const rounded = Math.round(value);
-  return `${rounded > 0 ? '+' : ''}${rounded}%`;
+  return `${rounded > 0 ? "+" : ""}${rounded}%`;
 }
 
 // Everything the summary strip states is derived from the same columns the chart
 // draws, so a number in the strip can always be found on the plot.
 function chartAnalytics(cols) {
   const count = cols.length;
-  const totals = cols.reduce((acc, col) => ({
-    drivers: acc.drivers + col.drivers,
-    returning: acc.returning + col.returning,
-    players: acc.players + col.players,
-    lastSeen: acc.lastSeen + col.lastSeen,
-    arrivals: acc.arrivals + col.arrivals,
-  }), { drivers: 0, returning: 0, players: 0, lastSeen: 0, arrivals: 0 });
+  const totals = cols.reduce(
+    (acc, col) => ({
+      drivers: acc.drivers + col.drivers,
+      returning: acc.returning + col.returning,
+      players: acc.players + col.players,
+      lastSeen: acc.lastSeen + col.lastSeen,
+      arrivals: acc.arrivals + col.arrivals,
+    }),
+    { drivers: 0, returning: 0, players: 0, lastSeen: 0, arrivals: 0 },
+  );
   const hours = new Array(24).fill(0);
   for (const col of cols) {
     for (let h = 0; h < 24; h += 1) hours[h] += col.hours[h];
   }
-  const busiestHour = hours.reduce((best, n, h) => (n > hours[best] ? h : best), 0);
-  const peak = cols.reduce((best, col) => (col.players > best.players ? col : best), cols[0]);
+  const busiestHour = hours.reduce(
+    (best, n, h) => (n > hours[best] ? h : best),
+    0,
+  );
+  const peak = cols.reduce(
+    (best, col) => (col.players > best.players ? col : best),
+    cols[0],
+  );
   const half = Math.floor(count / 2);
   const early = cols.slice(0, half).reduce((sum, col) => sum + col.players, 0);
-  const late = cols.slice(count - half).reduce((sum, col) => sum + col.players, 0);
+  const late = cols
+    .slice(count - half)
+    .reduce((sum, col) => sum + col.players, 0);
   return {
     totals,
     hours,
@@ -594,11 +673,11 @@ function niceMax(value) {
 }
 
 function chartKey(label, kind) {
-  const wrap = document.createElement('span');
-  wrap.className = 'chart-key';
-  const swatch = document.createElement('i');
+  const wrap = document.createElement("span");
+  wrap.className = "chart-key";
+  const swatch = document.createElement("i");
   swatch.className = `chart-swatch ${kind}`;
-  const text = document.createElement('span');
+  const text = document.createElement("span");
   text.textContent = label;
   wrap.append(swatch, text);
   return wrap;
@@ -611,32 +690,42 @@ function renderChart(data) {
   chartCols = cols;
   chartTotals = analytics;
 
-  const peak = cols.reduce((acc, col) => Math.max(acc, col.drivers, col.returning, col.players), 0);
+  const peak = cols.reduce(
+    (acc, col) => Math.max(acc, col.drivers, col.returning, col.players),
+    0,
+  );
   const empty = peak === 0;
-  if (empty) setNotice(chartEmpty, '');
-  else chartEmpty.classList.add('hidden');
+  if (empty) setNotice(chartEmpty, "");
+  else chartEmpty.classList.add("hidden");
   for (const el of [chartSvg, chartLegend, chartSummary, chartHint]) {
-    el.classList.toggle('hidden', empty);
+    el.classList.toggle("hidden", empty);
   }
 
   const capped = [];
-  if ((data.drivers ?? []).length >= SERIES_CAP) capped.push('new drivers');
-  if ((data.arrivals ?? []).length >= SERIES_CAP) capped.push('signed arrivals');
-  if ((data.lastSeen ?? []).length >= SERIES_CAP) capped.push('latest driver records');
+  if ((data.drivers ?? []).length >= SERIES_CAP) capped.push("new drivers");
+  if ((data.arrivals ?? []).length >= SERIES_CAP)
+    capped.push("signed arrivals");
+  if ((data.lastSeen ?? []).length >= SERIES_CAP)
+    capped.push("latest driver records");
   const totals = analytics.totals;
   chartNote.textContent = empty
     ? `No driver activity in the last ${count} days yet.`
-    : `${totals.drivers} new drivers · ${totals.returning} returning drivers · ${totals.players} daily players · `
-      + `${totals.arrivals} signed arrivals · ${totals.lastSeen} latest-driver marks`
-      + (capped.length ? ` (only the ${SERIES_CAP} most recent ${capped.join(', ')} are counted)` : '');
-  chartSvg.setAttribute('aria-label',
-    `Daily driver chart for the last ${count} days: ${totals.drivers} new drivers, `
-    + `${totals.returning} returning drivers, ${totals.players} total daily players, `
-    + `${totals.arrivals} signed arrivals, ${totals.lastSeen} drivers shown on their latest day. `
-    + `Busiest hour ${hourLabel(analytics.busiestHour)}. Use arrow keys to inspect a day.`);
+    : `${totals.drivers} new drivers · ${totals.returning} returning drivers · ${totals.players} daily players · ` +
+      `${totals.arrivals} signed arrivals · ${totals.lastSeen} latest-driver marks` +
+      (capped.length
+        ? ` (only the ${SERIES_CAP} most recent ${capped.join(", ")} are counted)`
+        : "");
+  chartSvg.setAttribute(
+    "aria-label",
+    `Daily driver chart for the last ${count} days: ${totals.drivers} new drivers, ` +
+      `${totals.returning} returning drivers, ${totals.players} total daily players, ` +
+      `${totals.arrivals} signed arrivals, ${totals.lastSeen} drivers shown on their latest day. ` +
+      `Busiest hour ${hourLabel(analytics.busiestHour)}. Use arrow keys to inspect a day.`,
+  );
 
   // A pin survives a poll only while its date is still inside the window.
-  if (pinnedAt !== null && !cols.some((col) => col.at === pinnedAt)) pinnedAt = null;
+  if (pinnedAt !== null && !cols.some((col) => col.at === pinnedAt))
+    pinnedAt = null;
 
   renderSummary(analytics);
   drawChart();
@@ -644,11 +733,11 @@ function renderChart(data) {
 }
 
 function summaryChip(label, value, kind) {
-  const wrap = document.createElement('div');
-  wrap.className = `chart-chip${kind ? ` ${kind}` : ''}`;
-  const top = document.createElement('b');
+  const wrap = document.createElement("div");
+  wrap.className = `chart-chip${kind ? ` ${kind}` : ""}`;
+  const top = document.createElement("b");
   top.textContent = value;
-  const under = document.createElement('span');
+  const under = document.createElement("span");
   under.textContent = label;
   wrap.append(top, under);
   return wrap;
@@ -656,25 +745,27 @@ function summaryChip(label, value, kind) {
 
 function renderSummary(a) {
   clear(chartSummary);
-  const split = a.totals.players > 0
-    ? `${Math.round((a.totals.drivers / a.totals.players) * 100)} / ${Math.round((a.totals.returning / a.totals.players) * 100)}`
-    : '0 / 0';
-  const trendKind = a.trend === null ? '' : (a.trend >= 0 ? 'is-up' : 'is-down');
-  const trendValue = a.trend === null ? '—' : signedPercent(a.trend);
+  const split =
+    a.totals.players > 0
+      ? `${Math.round((a.totals.drivers / a.totals.players) * 100)} / ${Math.round((a.totals.returning / a.totals.players) * 100)}`
+      : "0 / 0";
+  const trendKind = a.trend === null ? "" : a.trend >= 0 ? "is-up" : "is-down";
+  const trendValue = a.trend === null ? "—" : signedPercent(a.trend);
   chartSummary.append(
-    summaryChip('PLAYERS / DAY', a.average.toFixed(1)),
-    summaryChip('PEAK DAY', `${a.peak.players}`, 'is-peak'),
-    summaryChip('ACTIVE DAYS', `${a.activeDays} / ${chartCols.length}`),
-    summaryChip('NEW / RETURNING %', split),
-    summaryChip('BUSIEST HOUR', hourLabel(a.busiestHour), 'is-hour'),
-    summaryChip('LATE vs EARLY HALF', trendValue, trendKind),
+    summaryChip("PLAYERS / DAY", a.average.toFixed(1)),
+    summaryChip("PEAK DAY", `${a.peak.players}`, "is-peak"),
+    summaryChip("ACTIVE DAYS", `${a.activeDays} / ${chartCols.length}`),
+    summaryChip("NEW / RETURNING %", split),
+    summaryChip("BUSIEST HOUR", hourLabel(a.busiestHour), "is-hour"),
+    summaryChip("LATE vs EARLY HALF", trendValue, trendKind),
   );
   const peakChip = chartSummary.children[1];
   peakChip.title = dayTitle(a.peak.date);
   const trendChip = chartSummary.children[5];
-  trendChip.title = a.trend === null
-    ? 'No players in the earlier half, so there is nothing to compare against.'
-    : `${a.late} players in the latest ${Math.floor(chartCols.length / 2)} days vs ${a.early} in the earliest ${Math.floor(chartCols.length / 2)}.`;
+  trendChip.title =
+    a.trend === null
+      ? "No players in the earlier half, so there is nothing to compare against."
+      : `${a.late} players in the latest ${Math.floor(chartCols.length / 2)} days vs ${a.early} in the earliest ${Math.floor(chartCols.length / 2)}.`;
 }
 
 function drawChart() {
@@ -684,50 +775,81 @@ function drawChart() {
   clear(chartLegend);
   hideTip();
   if (!count || !chartTotals) return;
-  const peak = cols.reduce((acc, col) => Math.max(acc, col.drivers, col.returning, col.players), 0);
+  const peak = cols.reduce(
+    (acc, col) => Math.max(acc, col.drivers, col.returning, col.players),
+    0,
+  );
   if (peak === 0) return;
 
-  chartSvg.append(mark('title', {}, `Drivers per day, last ${count} days`));
+  chartSvg.append(mark("title", {}, `Drivers per day, last ${count} days`));
   const scale = niceMax(peak);
   const plotH = CHART.h - CHART.top - CHART.bottom;
   const plotW = CHART.w - CHART.left - CHART.right;
   const base = CHART.top + plotH;
   const step = plotW / count;
   const barW = Math.min(11, Math.max(3, step * 0.2));
-  const pinnedIndex = pinnedAt === null ? -1 : cols.findIndex((col) => col.at === pinnedAt);
+  const pinnedIndex =
+    pinnedAt === null ? -1 : cols.findIndex((col) => col.at === pinnedAt);
 
   // Weekend bands go down first so every mark stays on top of them.
   if (chartPrefs.weekends) {
     for (let i = 0; i < count; i += 1) {
       if (!cols[i].weekend) continue;
-      chartSvg.append(mark('rect', {
-        x: CHART.left + step * i, y: CHART.top - 6, width: step, height: plotH + 6,
-        class: 'chart-weekend',
-      }));
+      chartSvg.append(
+        mark("rect", {
+          x: CHART.left + step * i,
+          y: CHART.top - 6,
+          width: step,
+          height: plotH + 6,
+          class: "chart-weekend",
+        }),
+      );
     }
   }
   if (pinnedIndex >= 0) {
-    chartSvg.append(mark('rect', {
-      x: CHART.left + step * pinnedIndex, y: CHART.top - 6, width: step, height: plotH + 20,
-      class: 'chart-pin',
-    }));
+    chartSvg.append(
+      mark("rect", {
+        x: CHART.left + step * pinnedIndex,
+        y: CHART.top - 6,
+        width: step,
+        height: plotH + 20,
+        class: "chart-pin",
+      }),
+    );
   }
 
   for (let line = 0; line <= 4; line += 1) {
     const value = Math.round((scale * line) / 4);
     const y = base - (value / scale) * plotH;
-    chartSvg.append(mark('line', {
-      x1: CHART.left, x2: CHART.w - CHART.right, y1: y, y2: y,
-      class: line === 0 ? 'chart-axis' : 'chart-grid',
-    }));
-    chartSvg.append(mark('text', { x: CHART.left - 8, y: y + 3.5, class: 'chart-num' }, String(value)));
+    chartSvg.append(
+      mark("line", {
+        x1: CHART.left,
+        x2: CHART.w - CHART.right,
+        y1: y,
+        y2: y,
+        class: line === 0 ? "chart-axis" : "chart-grid",
+      }),
+    );
+    chartSvg.append(
+      mark(
+        "text",
+        { x: CHART.left - 8, y: y + 3.5, class: "chart-num" },
+        String(value),
+      ),
+    );
   }
 
   if (chartPrefs.average && chartTotals.average > 0) {
     const y = base - (chartTotals.average / scale) * plotH;
-    chartSvg.append(mark('line', {
-      x1: CHART.left, x2: CHART.w - CHART.right, y1: y, y2: y, class: 'chart-avg',
-    }));
+    chartSvg.append(
+      mark("line", {
+        x1: CHART.left,
+        x2: CHART.w - CHART.right,
+        y1: y,
+        y2: y,
+        class: "chart-avg",
+      }),
+    );
   }
 
   const playerLine = [];
@@ -738,26 +860,40 @@ function drawChart() {
       // Returning sits on top of new, so the bar's full height is the day's players
       // and the split is read as a proportion rather than two competing heights.
       let stacked = 0;
-      for (const [key, kind] of [['drivers', 'is-drivers'], ['returning', 'is-returning']]) {
-        if (col[key] === 0) continue;
-        const h = (col[key] / scale) * plotH;
-        stacked += h;
-        chartSvg.append(mark('rect', {
-          x: centre - barW, y: base - stacked, width: barW * 2, height: h,
-          class: `chart-bar ${kind}`,
-        }));
-      }
-    } else {
-      for (const [key, kind, offset] of [
-        ['drivers', 'is-drivers', -barW - 1],
-        ['returning', 'is-returning', 1],
+      for (const [key, kind] of [
+        ["drivers", "is-drivers"],
+        ["returning", "is-returning"],
       ]) {
         if (col[key] === 0) continue;
         const h = (col[key] / scale) * plotH;
-        chartSvg.append(mark('rect', {
-          x: centre + offset, y: base - h, width: barW, height: h, rx: 1.5,
-          class: `chart-bar ${kind}`,
-        }));
+        stacked += h;
+        chartSvg.append(
+          mark("rect", {
+            x: centre - barW,
+            y: base - stacked,
+            width: barW * 2,
+            height: h,
+            class: `chart-bar ${kind}`,
+          }),
+        );
+      }
+    } else {
+      for (const [key, kind, offset] of [
+        ["drivers", "is-drivers", -barW - 1],
+        ["returning", "is-returning", 1],
+      ]) {
+        if (col[key] === 0) continue;
+        const h = (col[key] / scale) * plotH;
+        chartSvg.append(
+          mark("rect", {
+            x: centre + offset,
+            y: base - h,
+            width: barW,
+            height: h,
+            rx: 1.5,
+            class: `chart-bar ${kind}`,
+          }),
+        );
       }
     }
 
@@ -767,78 +903,132 @@ function drawChart() {
     const y = base - (col.players / scale) * plotH;
     playerLine.push(`${(centre - step / 2).toFixed(1)},${y.toFixed(1)}`);
     playerLine.push(`${(centre + step / 2).toFixed(1)},${y.toFixed(1)}`);
-    chartSvg.append(mark('circle', {
-      cx: centre, cy: y, r: i === pinnedIndex ? 3.4 : 2, class: 'chart-player-dot',
-    }));
+    chartSvg.append(
+      mark("circle", {
+        cx: centre,
+        cy: y,
+        r: i === pinnedIndex ? 3.4 : 2,
+        class: "chart-player-dot",
+      }),
+    );
     if (chartPrefs.labels && col.players > 0) {
-      chartSvg.append(mark('text', { x: centre, y: y - 7, class: 'chart-value' }, String(col.players)));
+      chartSvg.append(
+        mark(
+          "text",
+          { x: centre, y: y - 7, class: "chart-value" },
+          String(col.players),
+        ),
+      );
     }
     if (col.lastSeen > 0) {
       // A lane of its own: on the value axis these low counts landed on top of the
       // new-driver bars, and "which day" is not a magnitude anyway.
       const lastY = base + 9;
-      chartSvg.append(mark('path', {
-        d: `M ${centre} ${lastY - 3.5} L ${centre + 3.5} ${lastY} L ${centre} ${lastY + 3.5} L ${centre - 3.5} ${lastY} Z`,
-        class: 'chart-last-dot',
-      }));
+      chartSvg.append(
+        mark("path", {
+          d: `M ${centre} ${lastY - 3.5} L ${centre + 3.5} ${lastY} L ${centre} ${lastY + 3.5} L ${centre - 3.5} ${lastY} Z`,
+          class: "chart-last-dot",
+        }),
+      );
     }
 
-    const labelEvery = count > 16 ? 5 : (count > 8 ? 2 : 1);
-    const monthStart = i > 0 && cols[i - 1].date.getMonth() !== col.date.getMonth();
+    const labelEvery = count > 16 ? 5 : count > 8 ? 2 : 1;
+    const monthStart =
+      i > 0 && cols[i - 1].date.getMonth() !== col.date.getMonth();
     if (monthStart) {
-      chartSvg.append(mark('line', {
-        x1: CHART.left + step * i, x2: CHART.left + step * i,
-        y1: CHART.top - 6, y2: base + 14, class: 'chart-month',
-      }));
+      chartSvg.append(
+        mark("line", {
+          x1: CHART.left + step * i,
+          x2: CHART.left + step * i,
+          y1: CHART.top - 6,
+          y2: base + 14,
+          class: "chart-month",
+        }),
+      );
     }
     if (i % labelEvery === 0 || i === count - 1 || i === pinnedIndex) {
       const d = col.date;
-      const text = d.getDate() === 1 || monthStart ? `${MONTHS[d.getMonth()]} ${d.getDate()}` : String(d.getDate());
+      const text =
+        d.getDate() === 1 || monthStart
+          ? `${MONTHS[d.getMonth()]} ${d.getDate()}`
+          : String(d.getDate());
       // The tint is part of the weekend marking, so the toggle has to take the tick
       // with the band — otherwise a violet date survives with no key to explain it.
       const weekend = chartPrefs.weekends && col.weekend;
-      chartSvg.append(mark('text', {
-        x: centre, y: base + 26,
-        class: `chart-tick${i === pinnedIndex ? ' is-pinned' : ''}${weekend ? ' is-weekend' : ''}`,
-      }, text));
+      chartSvg.append(
+        mark(
+          "text",
+          {
+            x: centre,
+            y: base + 26,
+            class: `chart-tick${i === pinnedIndex ? " is-pinned" : ""}${weekend ? " is-weekend" : ""}`,
+          },
+          text,
+        ),
+      );
     }
     // A full-height invisible column carries the hit area, so the bars do not have
     // to be hit precisely. The native <title> stays as the no-JS-hover fallback;
     // the rich readout is the HTML card wired through delegation below.
-    const band = mark('rect', {
-      x: CHART.left + step * i, y: CHART.top - 6, width: step, height: plotH + 20,
-      class: 'chart-hover', 'data-day': i,
+    const band = mark("rect", {
+      x: CHART.left + step * i,
+      y: CHART.top - 6,
+      width: step,
+      height: plotH + 20,
+      class: "chart-hover",
+      "data-day": i,
     });
-    band.append(mark('title', {}, `${dayTitle(col.date)} — ${col.players} players: `
-      + `${col.drivers} new, ${col.returning} returning; ${col.arrivals} signed arrivals; `
-      + `${col.lastSeen} latest-driver marks`));
+    band.append(
+      mark(
+        "title",
+        {},
+        `${dayTitle(col.date)} — ${col.players} players: ` +
+          `${col.drivers} new, ${col.returning} returning; ${col.arrivals} signed arrivals; ` +
+          `${col.lastSeen} latest-driver marks`,
+      ),
+    );
     chartSvg.append(band);
   }
   if (playerLine.length > 1) {
-    chartSvg.append(mark('polyline', { points: playerLine.join(' '), class: 'chart-player-line' }));
+    chartSvg.append(
+      mark("polyline", {
+        points: playerLine.join(" "),
+        class: "chart-player-line",
+      }),
+    );
   }
   if (chartPrefs.average && chartTotals.average > 0) {
     const y = base - (chartTotals.average / scale) * plotH;
-    chartSvg.append(mark('text', {
-      x: CHART.w - CHART.right, y: y - 5, class: 'chart-avg-num',
-    }, `avg ${chartTotals.average.toFixed(1)}`));
+    chartSvg.append(
+      mark(
+        "text",
+        {
+          x: CHART.w - CHART.right,
+          y: y - 5,
+          class: "chart-avg-num",
+        },
+        `avg ${chartTotals.average.toFixed(1)}`,
+      ),
+    );
   }
   chartLegend.append(
-    chartKey('NEW DRIVERS', 'is-drivers'),
-    chartKey('RETURNING DRIVERS', 'is-returning'),
-    chartKey('PLAYERS PER DAY', 'is-players'),
-    chartKey('LAST SEEN · LATEST DAY', 'is-last'),
+    chartKey("NEW DRIVERS", "is-drivers"),
+    chartKey("RETURNING DRIVERS", "is-returning"),
+    chartKey("PLAYERS PER DAY", "is-players"),
+    chartKey("LAST SEEN · LATEST DAY", "is-last"),
   );
-  if (chartPrefs.average) chartLegend.append(chartKey('WINDOW AVERAGE', 'is-avg'));
-  if (chartPrefs.weekends) chartLegend.append(chartKey('WEEKEND', 'is-weekend'));
+  if (chartPrefs.average)
+    chartLegend.append(chartKey("WINDOW AVERAGE", "is-avg"));
+  if (chartPrefs.weekends)
+    chartLegend.append(chartKey("WEEKEND", "is-weekend"));
 }
 
 function tipRow(label, value, kind) {
-  const row = document.createElement('div');
-  row.className = 'chart-tip-row';
-  const name = document.createElement('span');
+  const row = document.createElement("div");
+  row.className = "chart-tip-row";
+  const name = document.createElement("span");
   name.textContent = label;
-  const num = document.createElement('b');
+  const num = document.createElement("b");
   num.textContent = value;
   if (kind) num.className = kind;
   row.append(name, num);
@@ -848,16 +1038,19 @@ function tipRow(label, value, kind) {
 // The 24-cell strip is the same distribution the pinned panel draws in full, so a
 // hover already answers "when during the day" without a click.
 function hourStrip(hours, newHours, className) {
-  const strip = document.createElement('div');
+  const strip = document.createElement("div");
   strip.className = className;
   const max = Math.max(1, ...hours);
   for (let h = 0; h < 24; h += 1) {
-    const cell = document.createElement('i');
-    cell.className = 'chart-hour';
-    cell.style.setProperty('--h', `${Math.round((hours[h] / max) * 100)}%`);
-    if (newHours[h] > 0) cell.classList.add('has-new');
-    cell.title = `${hourLabel(h)} — ${hours[h]} arrival${hours[h] === 1 ? '' : 's'}`
-      + (newHours[h] ? `, ${newHours[h]} new driver${newHours[h] === 1 ? '' : 's'}` : '');
+    const cell = document.createElement("i");
+    cell.className = "chart-hour";
+    cell.style.setProperty("--h", `${Math.round((hours[h] / max) * 100)}%`);
+    if (newHours[h] > 0) cell.classList.add("has-new");
+    cell.title =
+      `${hourLabel(h)} — ${hours[h]} arrival${hours[h] === 1 ? "" : "s"}` +
+      (newHours[h]
+        ? `, ${newHours[h]} new driver${newHours[h] === 1 ? "" : "s"}`
+        : "");
     strip.append(cell);
   }
   return strip;
@@ -868,35 +1061,42 @@ function showTip(index, clientX, clientY) {
   if (!col) return;
   if (hoveredIndex !== index) {
     clear(chartTip);
-    const head = document.createElement('div');
-    head.className = 'chart-tip-head';
-    const date = document.createElement('b');
+    const head = document.createElement("div");
+    head.className = "chart-tip-head";
+    const date = document.createElement("b");
     date.textContent = dayTitle(col.date);
-    const sub = document.createElement('span');
-    sub.textContent = col.weekend ? 'Weekend' : WEEKDAYS[col.date.getDay()];
+    const sub = document.createElement("span");
+    sub.textContent = col.weekend ? "Weekend" : WEEKDAYS[col.date.getDay()];
     head.append(date, sub);
-    const share = chartTotals.totals.players > 0
-      ? `${Math.round((col.players / chartTotals.totals.players) * 100)}%`
-      : '0%';
+    const share =
+      chartTotals.totals.players > 0
+        ? `${Math.round((col.players / chartTotals.totals.players) * 100)}%`
+        : "0%";
     chartTip.append(
       head,
-      tipRow('Players', String(col.players), 'is-players'),
-      tipRow('New drivers', String(col.drivers), 'is-drivers'),
-      tipRow('Returning', String(col.returning), 'is-returning'),
-      tipRow('Signed arrivals', String(col.arrivals)),
-      tipRow('Latest-day marks', String(col.lastSeen), 'is-last'),
-      tipRow('Share of window', share),
-      tipRow('Busiest hour', col.peakHourCount ? `${hourLabel(col.peakHour)} · ${col.peakHourCount}` : '—'),
-      hourStrip(col.hours, col.newHours, 'chart-tip-hours'),
+      tipRow("Players", String(col.players), "is-players"),
+      tipRow("New drivers", String(col.drivers), "is-drivers"),
+      tipRow("Returning", String(col.returning), "is-returning"),
+      tipRow("Signed arrivals", String(col.arrivals)),
+      tipRow("Latest-day marks", String(col.lastSeen), "is-last"),
+      tipRow("Share of window", share),
+      tipRow(
+        "Busiest hour",
+        col.peakHourCount
+          ? `${hourLabel(col.peakHour)} · ${col.peakHourCount}`
+          : "—",
+      ),
+      hourStrip(col.hours, col.newHours, "chart-tip-hours"),
     );
-    const foot = document.createElement('div');
-    foot.className = 'chart-tip-foot';
-    foot.textContent = pinnedAt === col.at ? 'Pinned — click to unpin' : 'Click to pin this day';
+    const foot = document.createElement("div");
+    foot.className = "chart-tip-foot";
+    foot.textContent =
+      pinnedAt === col.at ? "Pinned — click to unpin" : "Click to pin this day";
     chartTip.append(foot);
     hoveredIndex = index;
   }
 
-  chartTip.classList.remove('hidden');
+  chartTip.classList.remove("hidden");
   const stage = chartStage.getBoundingClientRect();
   const width = chartTip.offsetWidth;
   const height = chartTip.offsetHeight;
@@ -912,7 +1112,7 @@ function showTip(index, clientX, clientY) {
 
 function hideTip() {
   hoveredIndex = -1;
-  chartTip.classList.add('hidden');
+  chartTip.classList.add("hidden");
 }
 
 function pinDay(index) {
@@ -932,72 +1132,75 @@ function clearPin() {
 
 function renderDayPanel() {
   clear(chartDay);
-  const index = pinnedAt === null ? -1 : chartCols.findIndex((col) => col.at === pinnedAt);
+  const index =
+    pinnedAt === null ? -1 : chartCols.findIndex((col) => col.at === pinnedAt);
   if (index < 0) {
-    chartDay.classList.add('hidden');
+    chartDay.classList.add("hidden");
     return;
   }
   const col = chartCols[index];
-  chartDay.classList.remove('hidden');
+  chartDay.classList.remove("hidden");
 
-  const head = document.createElement('div');
-  head.className = 'chart-day-head';
-  const title = document.createElement('div');
-  const strong = document.createElement('b');
+  const head = document.createElement("div");
+  head.className = "chart-day-head";
+  const title = document.createElement("div");
+  const strong = document.createElement("b");
   strong.textContent = dayTitle(col.date);
-  const sub = document.createElement('span');
+  const sub = document.createElement("span");
   const delta = col.players - chartTotals.average;
-  sub.textContent = `Day ${index + 1} of ${chartCols.length} · `
-    + `${Math.abs(delta).toFixed(1)} ${delta >= 0 ? 'above' : 'below'} the window average`;
+  sub.textContent =
+    `Day ${index + 1} of ${chartCols.length} · ` +
+    `${Math.abs(delta).toFixed(1)} ${delta >= 0 ? "above" : "below"} the window average`;
   title.append(strong, sub);
-  const actions = document.createElement('div');
-  actions.className = 'chart-day-nav';
-  const prev = document.createElement('button');
-  prev.type = 'button';
-  prev.className = 'chart-tool';
-  prev.textContent = '← PREV';
+  const actions = document.createElement("div");
+  actions.className = "chart-day-nav";
+  const prev = document.createElement("button");
+  prev.type = "button";
+  prev.className = "chart-tool";
+  prev.textContent = "← PREV";
   prev.disabled = index === 0;
-  prev.addEventListener('click', () => pinDay(index - 1));
-  const next = document.createElement('button');
-  next.type = 'button';
-  next.className = 'chart-tool';
-  next.textContent = 'NEXT →';
+  prev.addEventListener("click", () => pinDay(index - 1));
+  const next = document.createElement("button");
+  next.type = "button";
+  next.className = "chart-tool";
+  next.textContent = "NEXT →";
   next.disabled = index === chartCols.length - 1;
-  next.addEventListener('click', () => pinDay(index + 1));
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'chart-tool chart-tool-act';
-  close.textContent = 'CLEAR';
-  close.addEventListener('click', clearPin);
+  next.addEventListener("click", () => pinDay(index + 1));
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "chart-tool chart-tool-act";
+  close.textContent = "CLEAR";
+  close.addEventListener("click", clearPin);
   actions.append(prev, next, close);
   head.append(title, actions);
 
-  const stats = document.createElement('div');
-  stats.className = 'chart-day-stats';
+  const stats = document.createElement("div");
+  stats.className = "chart-day-stats";
   stats.append(
-    summaryChip('PLAYERS', String(col.players), 'is-peak'),
-    summaryChip('NEW', String(col.drivers)),
-    summaryChip('RETURNING', String(col.returning)),
-    summaryChip('ARRIVALS', String(col.arrivals)),
-    summaryChip('LATEST-DAY MARKS', String(col.lastSeen)),
-    summaryChip('QUIET HOURS', `${col.quietHours} / 24`),
+    summaryChip("PLAYERS", String(col.players), "is-peak"),
+    summaryChip("NEW", String(col.drivers)),
+    summaryChip("RETURNING", String(col.returning)),
+    summaryChip("ARRIVALS", String(col.arrivals)),
+    summaryChip("LATEST-DAY MARKS", String(col.lastSeen)),
+    summaryChip("QUIET HOURS", `${col.quietHours} / 24`),
   );
 
-  const hoursHead = document.createElement('div');
-  hoursHead.className = 'chart-day-hours-head';
-  const hoursTitle = document.createElement('span');
-  hoursTitle.textContent = 'ARRIVALS BY HOUR';
-  const hoursNote = document.createElement('span');
-  hoursNote.textContent = col.arrivals === 0
-    ? 'No signed arrivals recorded on this day.'
-    : `Peak ${hourLabel(col.peakHour)} with ${col.peakHourCount} · amber cap marks a new sign-up`;
+  const hoursHead = document.createElement("div");
+  hoursHead.className = "chart-day-hours-head";
+  const hoursTitle = document.createElement("span");
+  hoursTitle.textContent = "ARRIVALS BY HOUR";
+  const hoursNote = document.createElement("span");
+  hoursNote.textContent =
+    col.arrivals === 0
+      ? "No signed arrivals recorded on this day."
+      : `Peak ${hourLabel(col.peakHour)} with ${col.peakHourCount} · amber cap marks a new sign-up`;
   hoursHead.append(hoursTitle, hoursNote);
 
-  const hours = hourStrip(col.hours, col.newHours, 'chart-day-hours');
-  const axis = document.createElement('div');
-  axis.className = 'chart-day-axis';
+  const hours = hourStrip(col.hours, col.newHours, "chart-day-hours");
+  const axis = document.createElement("div");
+  axis.className = "chart-day-axis";
   for (const h of [0, 3, 6, 9, 12, 15, 18, 21]) {
-    const tick = document.createElement('span');
+    const tick = document.createElement("span");
     tick.textContent = hourLabel(h);
     axis.append(tick);
   }
@@ -1006,22 +1209,46 @@ function renderDayPanel() {
 }
 
 function exportChartCsv() {
-  const head = ['date', 'weekday', 'players', 'new_drivers', 'returning_drivers',
-    'signed_arrivals', 'latest_day_marks', 'busiest_hour',
-    ...Array.from({ length: 24 }, (_, h) => `arrivals_${String(h).padStart(2, '0')}`)];
-  const lines = [head.join(',')];
+  const head = [
+    "date",
+    "weekday",
+    "players",
+    "new_drivers",
+    "returning_drivers",
+    "signed_arrivals",
+    "latest_day_marks",
+    "busiest_hour",
+    ...Array.from(
+      { length: 24 },
+      (_, h) => `arrivals_${String(h).padStart(2, "0")}`,
+    ),
+  ];
+  const lines = [head.join(",")];
   for (const col of chartCols) {
     const d = col.date;
-    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    lines.push([iso, WEEKDAYS[d.getDay()], col.players, col.drivers, col.returning,
-      col.arrivals, col.lastSeen, col.peakHourCount ? hourLabel(col.peakHour) : '',
-      ...col.hours].join(','));
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    lines.push(
+      [
+        iso,
+        WEEKDAYS[d.getDay()],
+        col.players,
+        col.drivers,
+        col.returning,
+        col.arrivals,
+        col.lastSeen,
+        col.peakHourCount ? hourLabel(col.peakHour) : "",
+        ...col.hours,
+      ].join(","),
+    );
   }
   const first = chartCols[0].date;
   const last = chartCols[chartCols.length - 1].date;
-  const stamp = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-  const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
+  const stamp = (d) =>
+    `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  const url = URL.createObjectURL(
+    new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8" }),
+  );
+  const link = document.createElement("a");
   link.href = url;
   link.download = `apex-nights-drivers-${stamp(first)}-${stamp(last)}.csv`;
   document.body.append(link);
@@ -1038,59 +1265,84 @@ const LEADERBOARD_DAY_MS = 86_400_000;
 const LEADERBOARD_MAX_SCHEDULE_MS = 366 * LEADERBOARD_DAY_MS;
 const LEADERBOARD_USERNAME = /^[a-z0-9][a-z0-9_-]{2,23}$/;
 const LEADERBOARD_PERIODS = Object.freeze([
-  { key: 'yesterday', label: 'Yesterday' },
-  { key: 'last_week', label: 'Last week' },
-  { key: 'last_month', label: 'Last month' },
-  { key: 'last_year', label: 'Last year' },
+  { key: "yesterday", label: "Yesterday" },
+  { key: "last_week", label: "Last week" },
+  { key: "last_month", label: "Last month" },
+  { key: "last_year", label: "Last year" },
 ]);
 const OWNER_RACES = Object.freeze([
-  ['dockside', 'DOCKSIDE SPRINT'], ['sunset', 'SUNSET STRIP'], ['downtown', 'DOWNTOWN DASH'],
-  ['neon', 'NEON MILE'], ['harbor', 'HARBOR GP'], ['industrial', 'INDUSTRIAL LOOP'],
-  ['coast', 'COAST RUN'], ['zenith', 'ZENITH RUN'], ['midtown', 'MIDTOWN MAYHEM'],
-  ['ring', 'RING OF FIRE'], ['king', 'KING OF THE CITY'], ['legend', 'CITY LEGEND'],
+  ["dockside", "DOCKSIDE SPRINT"],
+  ["sunset", "SUNSET STRIP"],
+  ["downtown", "DOWNTOWN DASH"],
+  ["neon", "NEON MILE"],
+  ["harbor", "HARBOR GP"],
+  ["industrial", "INDUSTRIAL LOOP"],
+  ["coast", "COAST RUN"],
+  ["zenith", "ZENITH RUN"],
+  ["midtown", "MIDTOWN MAYHEM"],
+  ["ring", "RING OF FIRE"],
+  ["king", "KING OF THE CITY"],
+  ["legend", "CITY LEGEND"],
 ]);
-const leaderboardNumber = new Intl.NumberFormat('en-US');
+const leaderboardNumber = new Intl.NumberFormat("en-US");
 
 // Keep the selector's labels in one place. The server validates the IDs against
 // its own race catalog; these labels are only presentation text for the owner.
 for (const [value, label] of OWNER_RACES) {
-  const option = document.createElement('option');
+  const option = document.createElement("option");
   option.value = value;
   option.textContent = label;
   leaderboardRaceSelect.append(option);
 }
 
 function isoInstant(value) {
-  if (typeof value !== 'string' || !value) return null;
+  if (typeof value !== "string" || !value) return null;
   const at = Date.parse(value);
   return Number.isFinite(at) ? new Date(at).toISOString() : null;
 }
 
 function fmtUtc(value) {
   const iso = isoInstant(value);
-  return iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : '—';
+  return iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : "—";
 }
 
 function localInputValue(value) {
   const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-    + `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  if (Number.isNaN(date.getTime())) return "";
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  );
 }
 
 // datetime-local is intentionally interpreted in the browser's timezone here,
 // component by component, and only then converted to the UTC ISO string the API
 // accepts. A nonexistent DST wall time is rejected instead of silently moved.
 function localInputToUtc(value) {
-  if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+  if (typeof value !== "string") return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(
+    value,
+  );
   if (!match) return null;
-  const [, year, month, day, hour, minute, second = '0'] = match;
-  const local = new Date(Number(year), Number(month) - 1, Number(day),
-    Number(hour), Number(minute), Number(second), 0);
-  if (local.getFullYear() !== Number(year) || local.getMonth() !== Number(month) - 1
-    || local.getDate() !== Number(day) || local.getHours() !== Number(hour)
-    || local.getMinutes() !== Number(minute) || local.getSeconds() !== Number(second)) return null;
+  const [, year, month, day, hour, minute, second = "0"] = match;
+  const local = new Date(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(hour),
+    Number(minute),
+    Number(second),
+    0,
+  );
+  if (
+    local.getFullYear() !== Number(year) ||
+    local.getMonth() !== Number(month) - 1 ||
+    local.getDate() !== Number(day) ||
+    local.getHours() !== Number(hour) ||
+    local.getMinutes() !== Number(minute) ||
+    local.getSeconds() !== Number(second)
+  )
+    return null;
   return local.toISOString();
 }
 
@@ -1098,7 +1350,7 @@ function browserTimezone() {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (zone) return zone;
   const minutes = -new Date().getTimezoneOffset();
-  const sign = minutes >= 0 ? '+' : '-';
+  const sign = minutes >= 0 ? "+" : "-";
   const absolute = Math.abs(minutes);
   return `UTC${sign}${pad(Math.floor(absolute / 60))}:${pad(absolute % 60)}`;
 }
@@ -1109,21 +1361,32 @@ function updateLeaderboardInputLimits() {
   min.setSeconds(0, 0, 0);
   leaderboardRefreshAt.min = localInputValue(min);
   // Leave a minute for network/server processing at the upper boundary.
-  leaderboardRefreshAt.max = localInputValue(new Date(now + LEADERBOARD_MAX_SCHEDULE_MS - 60_000));
+  leaderboardRefreshAt.max = localInputValue(
+    new Date(now + LEADERBOARD_MAX_SCHEDULE_MS - 60_000),
+  );
 }
 
 function leaderboardRows(raw, board) {
   if (!Array.isArray(raw)) return [];
   const rows = [];
   for (const row of raw.slice(0, 20)) {
-    if (!row || typeof row.username !== 'string' || !LEADERBOARD_USERNAME.test(row.username)) continue;
-    if (board === 'playTime') {
+    if (
+      !row ||
+      typeof row.username !== "string" ||
+      !LEADERBOARD_USERNAME.test(row.username)
+    )
+      continue;
+    if (board === "playTime") {
       if (!Number.isSafeInteger(row.playMs) || row.playMs <= 0) continue;
       rows.push({ username: row.username, playMs: row.playMs });
     } else if (Number.isSafeInteger(row.bestMs) && row.bestMs > 0) {
       // Race records are already sorted by the server. The client still
       // validates every field because this page renders authenticated data.
-      rows.push({ username: row.username, bestMs: row.bestMs, raceId: row.raceId });
+      rows.push({
+        username: row.username,
+        bestMs: row.bestMs,
+        raceId: row.raceId,
+      });
     }
   }
   return rows;
@@ -1133,105 +1396,181 @@ function normalizeLeaderboard(data, fallbackPeriods) {
   if (!data || data.ok !== true) return null;
   const source = Array.isArray(data.periods) ? data.periods : fallbackPeriods;
   const periods = LEADERBOARD_PERIODS.map((period) => {
-    const found = Array.isArray(source) ? source.find((item) => item && item.key === period.key) : null;
-    return { key: period.key, label: period.label, playTime: leaderboardRows(found?.playTime, 'playTime') };
+    const found = Array.isArray(source)
+      ? source.find((item) => item && item.key === period.key)
+      : null;
+    return {
+      key: period.key,
+      label: period.label,
+      playTime: leaderboardRows(found?.playTime, "playTime"),
+    };
   });
   const schedules = {};
   for (const card of leaderboardCards) {
     const key = card.dataset.board;
-    schedules[key] = data.schedules?.[key] === null ? null : isoInstant(data.schedules?.[key]);
+    schedules[key] =
+      data.schedules?.[key] === null ? null : isoInstant(data.schedules?.[key]);
   }
   // One response refreshes both panels. Keeping them in one normalized object
   // prevents the schedule poll from displaying records from a different race.
   return {
-    publishedAt: isoInstant(data.publishedAt), nextRefreshAt: schedules.play_time || null, schedules, periods,
-    raceId: typeof data.raceId === 'string' ? data.raceId : 'dockside',
-    raceName: typeof data.raceName === 'string' ? data.raceName : 'DOCKSIDE SPRINT',
-    raceRecords: leaderboardRows(data.raceRecords, 'race'),
+    publishedAt: isoInstant(data.publishedAt),
+    nextRefreshAt: schedules.play_time || null,
+    schedules,
+    periods,
+    raceId: typeof data.raceId === "string" ? data.raceId : "dockside",
+    raceName:
+      typeof data.raceName === "string" ? data.raceName : "DOCKSIDE SPRINT",
+    raceRecords: leaderboardRows(data.raceRecords, "race"),
   };
 }
 
 function paintLeaderboardTime(node, value) {
   put(node, fmtUtc(value));
-  if (value) node.setAttribute('datetime', value); else node.removeAttribute('datetime');
+  if (value) node.setAttribute("datetime", value);
+  else node.removeAttribute("datetime");
 }
 
 function paintLeaderboardBusy() {
   for (const card of leaderboardCards) {
-    card.querySelector('[data-save]')?.toggleAttribute('disabled', leaderboardWriteBusy);
-    const cancel = card.querySelector('[data-cancel]');
-    if (cancel) cancel.disabled = leaderboardWriteBusy || !leaderboardState?.schedules?.[card.dataset.board];
-    card.querySelector('[data-refresh]')?.toggleAttribute('disabled', leaderboardWriteBusy);
+    card
+      .querySelector("[data-save]")
+      ?.toggleAttribute("disabled", leaderboardWriteBusy);
+    const cancel = card.querySelector("[data-cancel]");
+    if (cancel)
+      cancel.disabled =
+        leaderboardWriteBusy ||
+        !leaderboardState?.schedules?.[card.dataset.board];
+    card
+      .querySelector("[data-refresh]")
+      ?.toggleAttribute("disabled", leaderboardWriteBusy);
   }
   leaderboardRaceSelect.disabled = leaderboardWriteBusy;
-  leaderboardScheduleEl.setAttribute('aria-busy', String(leaderboardWriteBusy));
+  leaderboardScheduleEl.setAttribute("aria-busy", String(leaderboardWriteBusy));
 }
 
 function paintLeaderboardMetadata() {
   paintLeaderboardTime(leaderboardPublishedAt, leaderboardState?.publishedAt);
-  paintLeaderboardTime(leaderboardNextRefreshAt, leaderboardState?.nextRefreshAt);
+  paintLeaderboardTime(
+    leaderboardNextRefreshAt,
+    leaderboardState?.nextRefreshAt,
+  );
   for (const card of leaderboardCards) {
     const key = card.dataset.board;
     const next = leaderboardState?.schedules?.[key] || null;
-    paintLeaderboardTime(card.querySelector('[data-next]'), next);
-    const input = card.querySelector('[data-refresh]');
-    if (input && !leaderboardWriteBusy && !leaderboardInputDirty) input.value = next ? localInputValue(next) : '';
+    paintLeaderboardTime(card.querySelector("[data-next]"), next);
+    const input = card.querySelector("[data-refresh]");
+    if (input && !leaderboardWriteBusy && !leaderboardInputDirty)
+      input.value = next ? localInputValue(next) : "";
   }
-  if (leaderboardState?.raceId && leaderboardRaceSelect.value !== leaderboardState.raceId) leaderboardRaceSelect.value = leaderboardState.raceId;
+  if (
+    leaderboardState?.raceId &&
+    leaderboardRaceSelect.value !== leaderboardState.raceId
+  )
+    leaderboardRaceSelect.value = leaderboardState.raceId;
   paintLeaderboardBusy();
 }
 
-function setLeaderboardStatus(message, bad = false, state = 'notice') {
+function setLeaderboardStatus(message, bad = false, state = "notice") {
   leaderboardScheduleStatus.textContent = message;
-  leaderboardScheduleStatus.classList.toggle('admin-error', bad);
+  leaderboardScheduleStatus.classList.toggle("admin-error", bad);
   leaderboardScheduleStatus.dataset.state = state;
 }
 
 function leaderboardEmptyMessage() {
-  const scheduled = Object.entries(leaderboardState?.schedules || {}).filter(([, value]) => value);
-  return scheduled.length ? `${scheduled.length} public leaderboard schedule${scheduled.length === 1 ? '' : 's'} active.` : 'No refresh is scheduled. Each public board remains frozen until its owner schedules a refresh.';
+  const scheduled = Object.entries(leaderboardState?.schedules || {}).filter(
+    ([, value]) => value,
+  );
+  return scheduled.length
+    ? `${scheduled.length} public leaderboard schedule${scheduled.length === 1 ? "" : "s"} active.`
+    : "No refresh is scheduled. Each public board remains frozen until its owner schedules a refresh.";
 }
 
 function leaderboardRow(entry, board, rank, maxValue) {
-  const row = document.createElement('li');
-  row.className = `leaderboard-dashboard-row is-${board === 'playTime' ? 'play' : 'race'}`;
+  const row = document.createElement("li");
+  row.className = `leaderboard-dashboard-row is-${board === "playTime" ? "play" : "race"}`;
   row.tabIndex = 0;
   // Play time is larger-is-better; race times are smaller-is-better. Invert
   // the race ratio so the fastest record receives the longest bar.
-  const share = board === 'playTime'
-    ? (maxValue > 0 ? (entry.playMs / maxValue) * 100 : 0)
-    : (entry.bestMs > 0 && maxValue > 0 ? (maxValue / entry.bestMs) * 100 : 0);
-  row.style.setProperty('--leaderboard-bar', `${Math.max(2, Math.min(100, Math.round(share)))}%`);
-  const rankNode = document.createElement('span'); rankNode.className = 'leaderboard-dashboard-rank'; rankNode.textContent = String(rank);
-  const name = document.createElement('span'); name.className = 'leaderboard-dashboard-name'; name.textContent = entry.username;
-  const value = document.createElement('span'); value.className = 'leaderboard-dashboard-value';
-  const main = document.createElement('b'); const detail = document.createElement('small');
-  if (board === 'playTime') { main.textContent = fmtDuration(entry.playMs); detail.textContent = `${leaderboardNumber.format(entry.playMs)} ms`; }
-  else { main.textContent = fmtLap(entry.bestMs); detail.textContent = `${leaderboardNumber.format(entry.bestMs)} ms`; }
-  value.append(main, detail); const bar = document.createElement('i'); bar.className = 'leaderboard-dashboard-bar'; bar.setAttribute('aria-hidden', 'true'); row.append(rankNode, name, value, bar); return row;
+  const share =
+    board === "playTime"
+      ? maxValue > 0
+        ? (entry.playMs / maxValue) * 100
+        : 0
+      : entry.bestMs > 0 && maxValue > 0
+        ? (maxValue / entry.bestMs) * 100
+        : 0;
+  row.style.setProperty(
+    "--leaderboard-bar",
+    `${Math.max(2, Math.min(100, Math.round(share)))}%`,
+  );
+  const rankNode = document.createElement("span");
+  rankNode.className = "leaderboard-dashboard-rank";
+  rankNode.textContent = String(rank);
+  const name = document.createElement("span");
+  name.className = "leaderboard-dashboard-name";
+  name.textContent = entry.username;
+  const value = document.createElement("span");
+  value.className = "leaderboard-dashboard-value";
+  const main = document.createElement("b");
+  const detail = document.createElement("small");
+  if (board === "playTime") {
+    main.textContent = fmtDuration(entry.playMs);
+    detail.textContent = `${leaderboardNumber.format(entry.playMs)} ms`;
+  } else {
+    main.textContent = fmtLap(entry.bestMs);
+    detail.textContent = `${leaderboardNumber.format(entry.bestMs)} ms`;
+  }
+  value.append(main, detail);
+  const bar = document.createElement("i");
+  bar.className = "leaderboard-dashboard-bar";
+  bar.setAttribute("aria-hidden", "true");
+  row.append(rankNode, name, value, bar);
+  return row;
 }
 
 function leaderboardBoard(period, board, maxPlayMs) {
-  const section = document.createElement('section');
+  const section = document.createElement("section");
   const id = `leaderboard-${period.key}-play-time`;
-  section.className = 'leaderboard-dashboard-board is-play'; section.setAttribute('aria-labelledby', id);
-  const heading = document.createElement('h5'); heading.id = id; heading.textContent = 'PLAY TIME'; section.append(heading);
+  section.className = "leaderboard-dashboard-board is-play";
+  section.setAttribute("aria-labelledby", id);
+  const heading = document.createElement("h5");
+  heading.id = id;
+  heading.textContent = "PLAY TIME";
+  section.append(heading);
   const entries = period.playTime;
-  if (!entries.length) { const empty = document.createElement('p'); empty.className = 'leaderboard-dashboard-no-data'; empty.textContent = 'No qualifying drivers.'; section.append(empty); return section; }
-  const list = document.createElement('ol'); for (const [index, entry] of entries.entries()) list.append(leaderboardRow(entry, board, index + 1, maxPlayMs)); section.append(list); return section;
+  if (!entries.length) {
+    const empty = document.createElement("p");
+    empty.className = "leaderboard-dashboard-no-data";
+    empty.textContent = "No qualifying drivers.";
+    section.append(empty);
+    return section;
+  }
+  const list = document.createElement("ol");
+  for (const [index, entry] of entries.entries())
+    list.append(leaderboardRow(entry, board, index + 1, maxPlayMs));
+  section.append(list);
+  return section;
 }
 
 function renderLeaderboardPeriods(periods) {
   clear(leaderboardPeriodsEl);
-  const playValues = periods.flatMap((period) => period.playTime.map((entry) => entry.playMs));
+  const playValues = periods.flatMap((period) =>
+    period.playTime.map((entry) => entry.playMs),
+  );
   const maxPlayMs = playValues.length ? Math.max(...playValues) : 0;
   const empty = !playValues.length;
-  leaderboardPeriodsEl.classList.toggle('hidden', empty);
-  leaderboardEmpty.classList.toggle('hidden', !empty);
+  leaderboardPeriodsEl.classList.toggle("hidden", empty);
+  leaderboardEmpty.classList.toggle("hidden", !empty);
   if (empty) return;
   for (const period of periods) {
-    const card = document.createElement('article'); card.className = 'leaderboard-dashboard-period'; card.setAttribute('role', 'listitem');
-    const heading = document.createElement('h4'); heading.textContent = period.label; card.append(heading, leaderboardBoard(period, 'playTime', maxPlayMs)); leaderboardPeriodsEl.append(card);
+    const card = document.createElement("article");
+    card.className = "leaderboard-dashboard-period";
+    card.setAttribute("role", "listitem");
+    const heading = document.createElement("h4");
+    heading.textContent = period.label;
+    card.append(heading, leaderboardBoard(period, "playTime", maxPlayMs));
+    leaderboardPeriodsEl.append(card);
   }
 }
 
@@ -1240,68 +1579,165 @@ function renderLeaderboardRace(records) {
   // reference value for the visual comparison bars.
   clear(leaderboardRaceRecordsEl);
   const fastest = records.length ? records[0].bestMs : 0;
-  leaderboardRaceRecordsEl.classList.toggle('hidden', !records.length);
-  leaderboardRaceEmpty.classList.toggle('hidden', !!records.length);
-  for (const [index, entry] of records.entries()) leaderboardRaceRecordsEl.append(leaderboardRow(entry, 'race', index + 1, fastest));
+  leaderboardRaceRecordsEl.classList.toggle("hidden", !records.length);
+  leaderboardRaceEmpty.classList.toggle("hidden", !!records.length);
+  for (const [index, entry] of records.entries())
+    leaderboardRaceRecordsEl.append(
+      leaderboardRow(entry, "race", index + 1, fastest),
+    );
 }
 
 function resetLeaderboardDashboard() {
-  leaderboardTicket += 1; leaderboardState = null; leaderboardWriteBusy = false; leaderboardInputDirty = false; clear(leaderboardPeriodsEl); clear(leaderboardRaceRecordsEl); leaderboardPeriodsEl.classList.add('hidden'); leaderboardEmpty.classList.remove('hidden'); leaderboardRaceRecordsEl.classList.add('hidden'); leaderboardRaceEmpty.classList.remove('hidden');
-  updateLeaderboardInputLimits(); leaderboardTimezoneNote.textContent = `Inputs use ${browserTimezone()} browser-local time and are converted to UTC ISO instants. Published and scheduled timestamps use UTC.`; paintLeaderboardMetadata(); setLeaderboardStatus('Loading the publication schedules…', false, 'loading');
+  leaderboardTicket += 1;
+  leaderboardState = null;
+  leaderboardWriteBusy = false;
+  leaderboardInputDirty = false;
+  clear(leaderboardPeriodsEl);
+  clear(leaderboardRaceRecordsEl);
+  leaderboardPeriodsEl.classList.add("hidden");
+  leaderboardEmpty.classList.remove("hidden");
+  leaderboardRaceRecordsEl.classList.add("hidden");
+  leaderboardRaceEmpty.classList.remove("hidden");
+  updateLeaderboardInputLimits();
+  leaderboardTimezoneNote.textContent = `Inputs use ${browserTimezone()} browser-local time and are converted to UTC ISO instants. Published and scheduled timestamps use UTC.`;
+  paintLeaderboardMetadata();
+  setLeaderboardStatus("Loading the publication schedules…", false, "loading");
 }
 
 async function refreshLeaderboards() {
   if (!owner || leaderboardWriteBusy) return;
   const ticket = ++leaderboardTicket;
-  const raceId = leaderboardRaceSelect.value || 'dockside';
-  const out = await request(`/api/admin/leaderboard?raceId=${encodeURIComponent(raceId)}`);
+  const raceId = leaderboardRaceSelect.value || "dockside";
+  const out = await request(
+    `/api/admin/leaderboard?raceId=${encodeURIComponent(raceId)}`,
+  );
   if (ticket !== leaderboardTicket || !owner) return;
-  if (!out.ok) { setLeaderboardStatus(out.message, true, 'error'); return; }
+  if (!out.ok) {
+    setLeaderboardStatus(out.message, true, "error");
+    return;
+  }
   const next = normalizeLeaderboard(out.data);
-  if (!next) { setLeaderboardStatus(MESSAGES.server, true, 'error'); return; }
+  if (!next) {
+    setLeaderboardStatus(MESSAGES.server, true, "error");
+    return;
+  }
   leaderboardState = next;
   paintLeaderboardMetadata();
   renderLeaderboardPeriods(next.periods);
   renderLeaderboardRace(next.raceRecords);
-  if (['loading', 'error'].includes(leaderboardScheduleStatus.dataset.state)) {
+  if (["loading", "error"].includes(leaderboardScheduleStatus.dataset.state)) {
     setLeaderboardStatus(leaderboardEmptyMessage());
   }
 }
 
 async function writeLeaderboardSchedule(board, refreshAt, successMessage) {
   if (!owner || leaderboardWriteBusy) return;
-  const ticket = ++leaderboardTicket; leaderboardWriteBusy = true; paintLeaderboardBusy(); setLeaderboardStatus(refreshAt ? `Saving the ${board} refresh time…` : `Cancelling the ${board} schedule…`, false, 'loading');
+  const ticket = ++leaderboardTicket;
+  leaderboardWriteBusy = true;
+  paintLeaderboardBusy();
+  setLeaderboardStatus(
+    refreshAt
+      ? `Saving the ${board} refresh time…`
+      : `Cancelling the ${board} schedule…`,
+    false,
+    "loading",
+  );
   try {
-    const out = await request(`/api/admin/leaderboard?raceId=${encodeURIComponent(leaderboardRaceSelect.value || 'dockside')}`, { board, refreshAt });
+    const out = await request(
+      `/api/admin/leaderboard?raceId=${encodeURIComponent(leaderboardRaceSelect.value || "dockside")}`,
+      { board, refreshAt },
+    );
     if (ticket !== leaderboardTicket || !owner) return;
-    if (!out.ok) { setLeaderboardStatus(out.code === 'invalid_input' ? 'The server rejected that time. Choose a future instant within 366 days and try again.' : out.message, true, 'error'); return; }
-    const next = normalizeLeaderboard(out.data, leaderboardState?.periods); if (!next) { setLeaderboardStatus(MESSAGES.server, true, 'error'); return; }
-    leaderboardState = next; leaderboardInputDirty = false; paintLeaderboardMetadata(); setLeaderboardStatus(successMessage); void refreshLeaderboards();
-  } finally { leaderboardWriteBusy = false; paintLeaderboardBusy(); }
+    if (!out.ok) {
+      setLeaderboardStatus(
+        out.code === "invalid_input"
+          ? "The server rejected that time. Choose a future instant within 366 days and try again."
+          : out.message,
+        true,
+        "error",
+      );
+      return;
+    }
+    const next = normalizeLeaderboard(out.data, leaderboardState?.periods);
+    if (!next) {
+      setLeaderboardStatus(MESSAGES.server, true, "error");
+      return;
+    }
+    leaderboardState = next;
+    leaderboardInputDirty = false;
+    paintLeaderboardMetadata();
+    setLeaderboardStatus(successMessage);
+    void refreshLeaderboards();
+  } finally {
+    leaderboardWriteBusy = false;
+    paintLeaderboardBusy();
+  }
 }
 
 function saveLeaderboardCard(card) {
-  updateLeaderboardInputLimits(); const input = card.querySelector('[data-refresh]'); const refreshAt = localInputToUtc(input?.value);
-  if (!refreshAt) { setLeaderboardStatus('Choose a valid future date and time in your browser-local timezone.', true, 'error'); input?.focus(); return; }
-  const at = Date.parse(refreshAt); const current = Date.now();
-  if (at <= current || at > current + LEADERBOARD_MAX_SCHEDULE_MS) { setLeaderboardStatus('Choose a future time no more than 366 days from now.', true, 'error'); input?.focus(); return; }
-  void writeLeaderboardSchedule(card.dataset.board, refreshAt, `${card.querySelector('b')?.textContent || 'This'} will refresh once at ${fmtUtc(refreshAt)}.`);
+  updateLeaderboardInputLimits();
+  const input = card.querySelector("[data-refresh]");
+  const refreshAt = localInputToUtc(input?.value);
+  if (!refreshAt) {
+    setLeaderboardStatus(
+      "Choose a valid future date and time in your browser-local timezone.",
+      true,
+      "error",
+    );
+    input?.focus();
+    return;
+  }
+  const at = Date.parse(refreshAt);
+  const current = Date.now();
+  if (at <= current || at > current + LEADERBOARD_MAX_SCHEDULE_MS) {
+    setLeaderboardStatus(
+      "Choose a future time no more than 366 days from now.",
+      true,
+      "error",
+    );
+    input?.focus();
+    return;
+  }
+  void writeLeaderboardSchedule(
+    card.dataset.board,
+    refreshAt,
+    `${card.querySelector("b")?.textContent || "This"} will refresh once at ${fmtUtc(refreshAt)}.`,
+  );
 }
 
 for (const card of leaderboardCards) {
-  card.querySelector('[data-refresh]')?.addEventListener('input', () => { leaderboardInputDirty = true; if (leaderboardScheduleStatus.dataset.state !== 'loading') setLeaderboardStatus('Unsaved time. Choose SAVE on the board you changed.'); });
-  card.querySelector('[data-refresh]')?.addEventListener('change', updateLeaderboardInputLimits);
-  card.querySelector('[data-save]')?.addEventListener('click', () => saveLeaderboardCard(card));
-  card.querySelector('[data-cancel]')?.addEventListener('click', () => { if (leaderboardState?.schedules?.[card.dataset.board]) void writeLeaderboardSchedule(card.dataset.board, null, `${card.querySelector('b')?.textContent || 'This'} schedule cancelled.`); });
+  card.querySelector("[data-refresh]")?.addEventListener("input", () => {
+    leaderboardInputDirty = true;
+    if (leaderboardScheduleStatus.dataset.state !== "loading")
+      setLeaderboardStatus(
+        "Unsaved time. Choose SAVE on the board you changed.",
+      );
+  });
+  card
+    .querySelector("[data-refresh]")
+    ?.addEventListener("change", updateLeaderboardInputLimits);
+  card
+    .querySelector("[data-save]")
+    ?.addEventListener("click", () => saveLeaderboardCard(card));
+  card.querySelector("[data-cancel]")?.addEventListener("click", () => {
+    if (leaderboardState?.schedules?.[card.dataset.board])
+      void writeLeaderboardSchedule(
+        card.dataset.board,
+        null,
+        `${card.querySelector("b")?.textContent || "This"} schedule cancelled.`,
+      );
+  });
 }
-leaderboardRaceSelect.addEventListener('change', () => { if (!leaderboardWriteBusy) void refreshLeaderboards(); });
+leaderboardRaceSelect.addEventListener("change", () => {
+  if (!leaderboardWriteBusy) void refreshLeaderboards();
+});
 
 async function refreshChart() {
   const out = await request(`/api/admin/activity?days=${nights}`);
   if (out.ok) {
     // Record what is on screen (the click asked for this draw, so it happens
     // either way) or the next poll would rebuild the identical chart.
-    changed('chart', [new Date().toDateString(), nights, out.data]);
+    changed("chart", [new Date().toDateString(), nights, out.data]);
     renderChart({ days: nights, ...out.data });
     return;
   }
@@ -1317,7 +1753,7 @@ async function refresh() {
   // visitors, activity chart or live controls.
   void refreshLeaderboards();
   const [over, players, visitors, activity] = await Promise.all([
-    request('/api/admin/overview'),
+    request("/api/admin/overview"),
     request(`/api/admin/players?sort=${sort}&limit=${PAGE}`),
     request(`/api/admin/visitors?limit=${PAGE}`),
     request(`/api/admin/activity?days=${nights}`),
@@ -1325,58 +1761,63 @@ async function refresh() {
   busy = false;
 
   if (!over.ok) {
-    statsEl.classList.add('hidden');
+    statsEl.classList.add("hidden");
     setNotice(playersEmpty, over.message);
     setNotice(visitorsEmpty, over.message);
     clear(chartSvg);
     setNotice(chartEmpty, over.message);
-    forget('stats', 'players', 'visitors', 'chart');
+    forget("stats", "players", "visitors", "chart");
     return;
   }
-  statsEl.classList.remove('hidden');
-  if (changed('stats', over.data)) renderStats(over.data);
+  statsEl.classList.remove("hidden");
+  if (changed("stats", over.data)) renderStats(over.data);
   // The server sweeps at most once a quarter-hour and only answers with this field
   // on the poll that removed something, so this line is a one-time report.
   const purged = over.data.suspendedPurged;
   if (purged && Number.isSafeInteger(purged.deleted) && purged.deleted > 0) {
-    sayAction(`${purged.deleted} account${purged.deleted === 1 ? '' : 's'} deleted: on hold for over 7 days.`);
+    sayAction(
+      `${purged.deleted} account${purged.deleted === 1 ? "" : "s"} deleted: on hold for over 7 days.`,
+    );
   }
 
   if (players.ok) {
     const items = players.data.items ?? [];
     // A read that started before a suspend landed must not undo the state the owner
     // just asked for; the action re-reads once it settles.
-    if (!actionBusy && changed('players', [items, players.data.total ?? 0, sort])) {
+    if (
+      !actionBusy &&
+      changed("players", [items, players.data.total ?? 0, sort])
+    ) {
       renderPlayers(items, players.data.total ?? 0);
     }
   } else {
     resetRoster();
     clear(playersBody);
-    forget('players');
+    forget("players");
     setNotice(playersEmpty, players.message);
   }
 
   if (visitors.ok) {
     const items = visitors.data.items ?? [];
-    if (changed('visitors', [items, visitors.data.total ?? 0])) {
+    if (changed("visitors", [items, visitors.data.total ?? 0])) {
       renderVisitors(items, visitors.data.total ?? 0);
     }
   } else {
     clear(visitorsBody);
-    forget('visitors');
+    forget("visitors");
     setNotice(visitorsEmpty, visitors.message);
   }
 
   if (activity.ok) {
     // A new calendar day moves the buckets even when no event arrived, so the
     // date belongs in what counts as a change.
-    if (changed('chart', [new Date().toDateString(), nights, activity.data])) {
+    if (changed("chart", [new Date().toDateString(), nights, activity.data])) {
       renderChart({ days: nights, ...activity.data });
     }
   } else {
     clear(chartSvg);
     clear(chartLegend);
-    forget('chart');
+    forget("chart");
     setNotice(chartEmpty, activity.message);
   }
 
@@ -1389,7 +1830,7 @@ async function refresh() {
 // The live values ride on the same public status call the game gate reads, so
 // there is one shape for them here and nothing to guess about.
 function paintAccess(access) {
-  if (!access || typeof access !== 'object') return;
+  if (!access || typeof access !== "object") return;
   ctlMaintenance.checked = access.maintenance === true;
   ctlSignups.checked = access.signupsOpen !== false;
 }
@@ -1401,30 +1842,36 @@ function numberInput(input, min, max, fallback) {
 }
 
 async function loadControls() {
-  const out = await request('/api/status');
+  const out = await request("/api/status");
   if (!out.ok) {
     ctlNote.textContent = out.message;
-    ctlNote.classList.add('admin-error');
+    ctlNote.classList.add("admin-error");
     return;
   }
-  ctlNote.classList.remove('admin-error');
+  ctlNote.classList.remove("admin-error");
   const tuning = out.data.tuning ?? {};
   paintAccess(out.data.access);
   ctlReward.value = String(tuning.rewardMultiplier ?? 1);
   ctlTraffic.value = String(tuning.trafficScale ?? 1);
-  ctlWeather.value = ['clear', 'rain', 'snow'].includes(tuning.weather) ? tuning.weather : 'clear';
-  ctlNote.textContent = `Live now: reward ×${tuning.rewardMultiplier ?? 1}, traffic `
-    + `×${tuning.trafficScale ?? 1}, `
-    + `weather ${String(tuning.weather ?? 'clear').toUpperCase()}`
-    + `${out.data.access?.maintenance === true ? ', grid CLOSED for drivers' : ''}.`;
+  ctlWeather.value = ["clear", "rain", "snow"].includes(tuning.weather)
+    ? tuning.weather
+    : "clear";
+  ctlNote.textContent =
+    `Live now: reward ×${tuning.rewardMultiplier ?? 1}, traffic ` +
+    `×${tuning.trafficScale ?? 1}, ` +
+    `weather ${String(tuning.weather ?? "clear").toUpperCase()}` +
+    `${out.data.access?.maintenance === true ? ", grid CLOSED for drivers" : ""}.`;
 }
 
 async function applyControls() {
   ctlApply.disabled = true;
-  ctlNote.textContent = 'Sending…';
-  ctlNote.classList.remove('admin-error');
-  const out = await request('/api/admin/settings', {
-    access: { maintenance: ctlMaintenance.checked, signupsOpen: ctlSignups.checked },
+  ctlNote.textContent = "Sending…";
+  ctlNote.classList.remove("admin-error");
+  const out = await request("/api/admin/settings", {
+    access: {
+      maintenance: ctlMaintenance.checked,
+      signupsOpen: ctlSignups.checked,
+    },
     tuning: {
       rewardMultiplier: numberInput(ctlReward, 0, 5, 1),
       trafficScale: numberInput(ctlTraffic, 0, 2, 1),
@@ -1434,14 +1881,15 @@ async function applyControls() {
   ctlApply.disabled = false;
   if (!out.ok) {
     ctlNote.textContent = out.message;
-    ctlNote.classList.add('admin-error');
+    ctlNote.classList.add("admin-error");
     return;
   }
   const tuning = out.data.tuning ?? {};
   paintAccess(out.data.access);
-  ctlNote.textContent = 'Saved. A driver picks it up when their session loads — '
-    + `reward ×${tuning.rewardMultiplier}, traffic ×${tuning.trafficScale}, `
-    + `weather ${String(tuning.weather).toUpperCase()}.`;
+  ctlNote.textContent =
+    "Saved. A driver picks it up when their session loads — " +
+    `reward ×${tuning.rewardMultiplier}, traffic ×${tuning.trafficScale}, ` +
+    `weather ${String(tuning.weather).toUpperCase()}.`;
 }
 
 // ── player actions ──────────────────────────────────────────────────────────
@@ -1450,13 +1898,13 @@ async function applyControls() {
 // instead of being erased a frame after it appeared.
 function sayAction(text, bad) {
   playersActionText.textContent = text;
-  playersAction.classList.remove('hidden');
-  playersAction.classList.toggle('is-bad', !!bad);
+  playersAction.classList.remove("hidden");
+  playersAction.classList.toggle("is-bad", !!bad);
 }
 
 function setUndo(entry) {
   undoAction = entry;
-  playersUndo.classList.toggle('hidden', !entry);
+  playersUndo.classList.toggle("hidden", !entry);
 }
 
 function rosterRowFor(id) {
@@ -1465,12 +1913,12 @@ function rosterRowFor(id) {
 
 // The state the action asked for, not the state the response happens to carry: a
 // response without `state` used to report a suspend as "now active".
-const heldAfter = (actionName) => actionName === 'suspend';
+const heldAfter = (actionName) => actionName === "suspend";
 
 // A running game only learns its session was ended on its next keep-alive, which
 // is 30s (HEARTBEAT_MS in auth.js). Without this the owner watches the car keep
 // driving and reads a landed action as a dead button.
-const KICK_NOTE = ' They reach the sign-in screen within 30 seconds.';
+const KICK_NOTE = " They reach the sign-in screen within 30 seconds.";
 
 function applyLocalState(id, state) {
   const row = rosterRowFor(id);
@@ -1486,24 +1934,33 @@ function applyLocalState(id, state) {
     detailPlayer.state = state;
     paintDetailActs(detailPlayer);
     const card = detailStats.querySelector('[data-stat="state"] b');
-    if (card) put(card, state === 'suspended' ? 'ON HOLD' : 'ACTIVE');
+    if (card) put(card, state === "suspended" ? "ON HOLD" : "ACTIVE");
   }
 }
 
 async function controlPlayer(id, username, actionName) {
   if (actionBusy) return;
   const row = rosterRowFor(id);
-  const before = row ? row.state
-    : detailPlayer && detailPlayer.id === id ? detailPlayer.state : null;
-  const asksState = actionName !== 'signout';
+  const before = row
+    ? row.state
+    : detailPlayer && detailPlayer.id === id
+      ? detailPlayer.state
+      : null;
+  const asksState = actionName !== "signout";
   actionBusy = true;
   setUndo(null);
-  if (asksState) applyLocalState(id, heldAfter(actionName) ? 'suspended' : 'active');
-  sayAction(asksState
-    ? `${username} → ${heldAfter(actionName) ? 'ON HOLD' : 'ACTIVE'}…`
-    : `Ending ${username}'s live sessions…`);
+  if (asksState)
+    applyLocalState(id, heldAfter(actionName) ? "suspended" : "active");
+  sayAction(
+    asksState
+      ? `${username} → ${heldAfter(actionName) ? "ON HOLD" : "ACTIVE"}…`
+      : `Ending ${username}'s live sessions…`,
+  );
 
-  const out = await request('/api/admin/player', { playerId: id, action: actionName });
+  const out = await request("/api/admin/player", {
+    playerId: id,
+    action: actionName,
+  });
   actionBusy = false;
   if (!out.ok) {
     if (asksState && before !== null) applyLocalState(id, before);
@@ -1513,22 +1970,30 @@ async function controlPlayer(id, username, actionName) {
   if (asksState) {
     const held = heldAfter(actionName);
     const ended = out.data.sessionsRevoked ?? 0;
-    sayAction(`${username} is now ${held ? 'on hold' : 'active'}.`
-      + (held ? ` Ended ${ended} live session(s). Reinstating within 7 days keeps the account; `
-        + 'an account left on hold that long is deleted.' : '')
-      + (held && ended > 0 ? KICK_NOTE : ''));
-    setUndo({ id, username, action: held ? 'reinstate' : 'suspend' });
+    sayAction(
+      `${username} is now ${held ? "on hold" : "active"}.` +
+        (held
+          ? ` Ended ${ended} live session(s). Reinstating within 7 days keeps the account; ` +
+            "an account left on hold that long is deleted."
+          : "") +
+        (held && ended > 0 ? KICK_NOTE : ""),
+    );
+    setUndo({ id, username, action: held ? "reinstate" : "suspend" });
   } else {
     const ended = out.data.revoked ?? 0;
-    sayAction(`Signed ${username} out of ${ended} live session(s).`
-      + (ended > 0 ? KICK_NOTE : '')
-      + (out.data.capped ? ' More than the read window was found — run it again to sweep the rest.' : ''));
+    sayAction(
+      `Signed ${username} out of ${ended} live session(s).` +
+        (ended > 0 ? KICK_NOTE : "") +
+        (out.data.capped
+          ? " More than the read window was found — run it again to sweep the rest."
+          : ""),
+    );
   }
-  forget('players');
+  forget("players");
   refresh();
 }
 
-playersUndo.addEventListener('click', () => {
+playersUndo.addEventListener("click", () => {
   const entry = undoAction;
   if (!entry) return;
   setUndo(null);
@@ -1537,12 +2002,12 @@ playersUndo.addEventListener('click', () => {
 
 // ── per-driver detail ───────────────────────────────────────────────────────
 function statCard(label, value) {
-  const card = document.createElement('div');
-  card.className = 'admin-stat';
-  card.dataset.stat = label.toLowerCase().replace(/\s+/g, '-');
-  const b = document.createElement('b');
+  const card = document.createElement("div");
+  card.className = "admin-stat";
+  card.dataset.stat = label.toLowerCase().replace(/\s+/g, "-");
+  const b = document.createElement("b");
   b.textContent = value;
-  const s = document.createElement('span');
+  const s = document.createElement("span");
   s.textContent = label.toUpperCase();
   card.append(b, s);
   return card;
@@ -1554,26 +2019,34 @@ function statCard(label, value) {
 let detailActsKey = null;
 
 function paintDetailActs(player) {
-  const key = JSON.stringify([player.id, player.admin === true, player.state === 'suspended']);
+  const key = JSON.stringify([
+    player.id,
+    player.admin === true,
+    player.state === "suspended",
+  ]);
   if (detailActsKey === key) return;
   detailActsKey = key;
   clear(detailActs);
-  const who = document.createElement('span');
-  who.className = 'admin-detail-who';
+  const who = document.createElement("span");
+  who.className = "admin-detail-who";
   if (player.admin === true) {
-    who.textContent = 'Your own account — the owner seat cannot be held or signed out from here.';
+    who.textContent =
+      "Your own account — the owner seat cannot be held or signed out from here.";
     detailActs.append(who);
     return;
   }
-  const held = player.state === 'suspended';
+  const held = player.state === "suspended";
   who.textContent = held
-    ? 'ON HOLD · cannot sign in, and every live session has ended'
-    : 'ACTIVE · can sign in and race';
+    ? "ON HOLD · cannot sign in, and every live session has ended"
+    : "ACTIVE · can sign in and race";
   detailActs.append(
     who,
-    act(held ? 'REINSTATE' : 'SUSPEND', 'warn',
-      () => controlPlayer(player.id, player.username, held ? 'reinstate' : 'suspend')),
-    act('SIGN OUT', '', () => controlPlayer(player.id, player.username, 'signout')),
+    act(held ? "REINSTATE" : "SUSPEND", "warn", () =>
+      controlPlayer(player.id, player.username, held ? "reinstate" : "suspend"),
+    ),
+    act("SIGN OUT", "", () =>
+      controlPlayer(player.id, player.username, "signout"),
+    ),
   );
 }
 
@@ -1583,37 +2056,42 @@ function renderDetail(data) {
   paintDetailActs(player);
   clear(detailStats);
   const cards = [
-    statCard('Visits', num(player.visits)),
-    statCard('Races', num(player.races)),
-    statCard('Total play time', fmtDuration(player.play_ms)),
-    statCard('State', player.state === 'suspended' ? 'ON HOLD' : 'ACTIVE'),
-    statCard('Joined', fmtDate(player.created_at)),
-    statCard('Last seen', fmtAgo(player.last_seen_at)),
+    statCard("Visits", num(player.visits)),
+    statCard("Races", num(player.races)),
+    statCard("Total play time", fmtDuration(player.play_ms)),
+    statCard("State", player.state === "suspended" ? "ON HOLD" : "ACTIVE"),
+    statCard("Joined", fmtDate(player.created_at)),
+    statCard("Last seen", fmtAgo(player.last_seen_at)),
   ];
   // Only accounts that gave one: a name has been required since this field shipped,
   // so an empty card means the driver joined before that and is not a data fault.
-  if (typeof player.real_name === 'string' && player.real_name) {
-    cards.unshift(statCard('Real name', player.real_name));
+  if (typeof player.real_name === "string" && player.real_name) {
+    cards.unshift(statCard("Real name", player.real_name));
   }
-  if (typeof player.phone === 'string' && player.phone) {
-    cards.unshift(statCard('Phone', player.phone));
+  if (typeof player.phone === "string" && player.phone) {
+    cards.unshift(statCard("Phone", player.phone));
   }
   detailStats.append(...cards);
-  detailNote.textContent = `Device: ${player.last_device || '—'}`;
+  detailNote.textContent = `Device: ${player.last_device || "—"}`;
 
   clear(detailRacesBody);
   const races = data.races ?? [];
   if (!races.length) {
-    setNotice(detailRacesEmpty, '');
+    setNotice(detailRacesEmpty, "");
   } else {
-    detailRacesEmpty.classList.add('hidden');
+    detailRacesEmpty.classList.add("hidden");
     for (const race of races) {
-      const tr = document.createElement('tr');
+      const tr = document.createElement("tr");
       tr.append(
-        cell(race.race_id || 'race', 'name'),
-        cell(fmtTime(race.recorded_at), 'admin-ts'),
-        cell(fmtLap(race.run_ms), 'num'),
-        cell(Number.isSafeInteger(race.finish_pos) && race.finish_pos > 0 ? `P${race.finish_pos}` : '—', 'num'),
+        cell(race.race_id || "race", "name"),
+        cell(fmtTime(race.recorded_at), "admin-ts"),
+        cell(fmtLap(race.run_ms), "num"),
+        cell(
+          Number.isSafeInteger(race.finish_pos) && race.finish_pos > 0
+            ? `P${race.finish_pos}`
+            : "—",
+          "num",
+        ),
       );
       detailRacesBody.append(tr);
     }
@@ -1621,18 +2099,24 @@ function renderDetail(data) {
 
   clear(detailSessionsBody);
   for (const session of data.sessions ?? []) {
-    const tr = document.createElement('tr');
+    const tr = document.createElement("tr");
     tr.append(
-      cell(fmtTime(session.created_at), 'admin-ts'),
-      cell(fmtTime(session.expires_at), 'admin-ts'),
-      cell(session.revoked_at ? `signed out ${fmtTime(session.revoked_at)}` : 'live'),
+      cell(fmtTime(session.created_at), "admin-ts"),
+      cell(fmtTime(session.expires_at), "admin-ts"),
+      cell(
+        session.revoked_at
+          ? `signed out ${fmtTime(session.revoked_at)}`
+          : "live",
+      ),
     );
     detailSessionsBody.append(tr);
   }
 }
 
 async function refreshDetail(playerId) {
-  const out = await request(`/api/admin/player?playerId=${encodeURIComponent(playerId)}`);
+  const out = await request(
+    `/api/admin/player?playerId=${encodeURIComponent(playerId)}`,
+  );
   if (!out.ok) {
     detailNote.textContent = out.message;
     return;
@@ -1646,22 +2130,22 @@ async function openDetail(playerId, username) {
   detailActsKey = null;
   clear(detailActs);
   detailTitle.textContent = `DRIVER · ${username}`;
-  detailNote.textContent = 'Loading…';
+  detailNote.textContent = "Loading…";
   clear(detailRacesBody);
   clear(detailSessionsBody);
-  detailEl.classList.remove('hidden');
+  detailEl.classList.remove("hidden");
   // The record sits below the roster, so opening it from a row near the top has to
   // bring it into view or the click reads as having done nothing.
-  detailEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  detailEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
   refreshDetail(playerId);
 }
 
-$('detailClose').addEventListener('click', () => {
+$("detailClose").addEventListener("click", () => {
   detailFor = null;
   detailPlayer = null;
   detailActsKey = null;
   clear(detailActs);
-  detailEl.classList.add('hidden');
+  detailEl.classList.add("hidden");
 });
 
 // ── entry ───────────────────────────────────────────────────────────────────
@@ -1677,17 +2161,17 @@ function showDashboard(user) {
   resetRoster();
   clear(playersBody);
   clear(visitorsBody);
-  forget('stats', 'players', 'visitors', 'chart');
+  forget("stats", "players", "visitors", "chart");
   detailFor = null;
   detailPlayer = null;
   detailActsKey = null;
   clear(detailActs);
-  detailEl.classList.add('hidden');
+  detailEl.classList.add("hidden");
   setUndo(null);
-  playersAction.classList.add('hidden');
+  playersAction.classList.add("hidden");
   resetLeaderboardDashboard();
-  signInEl.classList.add('hidden');
-  shellEl.classList.remove('hidden');
+  signInEl.classList.add("hidden");
+  shellEl.classList.remove("hidden");
   adminWho.textContent = `Signed in as ${user.username}`;
   clearBadge();
   startAutoRefresh();
@@ -1705,45 +2189,46 @@ function showSignIn(message) {
   timer = null;
   actionBusy = false;
   setUndo(null);
-  playersAction.classList.add('hidden');
-  shellEl.classList.add('hidden');
-  signInEl.classList.remove('hidden');
-  const notice = message || 'Enter the owner name and password to continue.';
+  playersAction.classList.add("hidden");
+  shellEl.classList.add("hidden");
+  signInEl.classList.remove("hidden");
+  const notice = message || "Enter the owner name and password to continue.";
   ownerMsg.textContent = notice;
-  ownerMsg.classList.remove('is-good');
-  ownerMsg.classList.toggle('is-bad', !!message);
-  $('ownerUser').focus();
+  ownerMsg.classList.remove("is-good");
+  ownerMsg.classList.toggle("is-bad", !!message);
+  $("ownerUser").focus();
 }
 
 function setBusy(state) {
   ownerSubmit.disabled = state;
-  ownerSubmitLabel.textContent = state ? 'CHECKING…' : 'OPEN DASHBOARD';
+  ownerSubmitLabel.textContent = state ? "CHECKING…" : "OPEN DASHBOARD";
 }
 
 async function authenticate(username, password) {
-  const out = await request('/api/login', { username, password });
-  if (!out?.ok) return out || { ok: false, code: 'server', message: MESSAGES.server };
+  const out = await request("/api/login", { username, password });
+  if (!out?.ok)
+    return out || { ok: false, code: "server", message: MESSAGES.server };
   // Accept both the normalized portal shape and the direct Railway login shape.
   const user = out.data?.user || out.user;
   if (!isUser(user)) return { ok: false, message: MESSAGES.server };
   // A valid password for a non-owner account is still not a key to this room.
   // The empty object makes this a POST; the portal revokes a session on POST only.
   if (user.admin !== true) {
-    await request('/api/logout', {});
-    return { ok: false, message: 'That account is not the site owner.' };
+    await request("/api/logout", {});
+    return { ok: false, message: "That account is not the site owner." };
   }
   return { ok: true, user };
 }
 
-ownerForm.addEventListener('submit', async (event) => {
+ownerForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (busy) return;
   authAttempt += 1;
-  const username = $('ownerUser').value.trim();
-  const password = $('ownerPass').value;
+  const username = $("ownerUser").value.trim();
+  const password = $("ownerPass").value;
   if (!username || !password) {
-    ownerMsg.textContent = 'Enter the owner name and password.';
-    ownerMsg.classList.add('is-bad');
+    ownerMsg.textContent = "Enter the owner name and password.";
+    ownerMsg.classList.add("is-bad");
     return;
   }
   busy = true;
@@ -1752,7 +2237,7 @@ ownerForm.addEventListener('submit', async (event) => {
   try {
     out = await authenticate(username, password);
   } catch {
-    out = { ok: false, code: 'network', message: MESSAGES.network };
+    out = { ok: false, code: "network", message: MESSAGES.network };
   } finally {
     busy = false;
     setBusy(false);
@@ -1761,14 +2246,14 @@ ownerForm.addEventListener('submit', async (event) => {
     // Reveal the authenticated shell before its secondary panels begin loading.
     // A panel-specific initialization problem must not make a valid owner login
     // look like a rejected password.
-    $('ownerPass').value = '';
+    $("ownerPass").value = "";
     owner = out.user;
-    signInEl.classList.add('hidden');
-    shellEl.classList.remove('hidden');
+    signInEl.classList.add("hidden");
+    shellEl.classList.remove("hidden");
     try {
       showDashboard(out.user);
     } catch (error) {
-      console.error('Owner dashboard initialization failed', error);
+      console.error("Owner dashboard initialization failed", error);
       adminWho.textContent = `Signed in as ${out.user.username}`;
       startAutoRefresh();
       void refresh();
@@ -1789,10 +2274,10 @@ ownerForm.addEventListener('submit', async (event) => {
 // stealing 165px from a phone would squeeze the controls back out of reach, so
 // only the action row keeps the lane and the rest of the card uses the width.
 function clearBadge() {
-  const badge = document.getElementById('qoder-sites-watermark');
+  const badge = document.getElementById("qoder-sites-watermark");
   if (!badge) {
-    shellEl.style.removeProperty('--badge-gutter');
-    shellEl.style.removeProperty('--badge-lane');
+    shellEl.style.removeProperty("--badge-gutter");
+    shellEl.style.removeProperty("--badge-lane");
     return;
   }
   const box = badge.getBoundingClientRect();
@@ -1800,29 +2285,32 @@ function clearBadge() {
   const maxWidth = parseFloat(getComputedStyle(shellEl).maxWidth) || bodyWidth;
   const shellWidth = Math.min(maxWidth, bodyWidth);
   const shellRight = (bodyWidth - shellWidth) / 2 + shellWidth;
-  const lane = box.width > 0 && shellRight > box.left - 8
-    ? Math.ceil(box.width + (window.innerWidth - box.right) + 8)
-    : 0;
+  const lane =
+    box.width > 0 && shellRight > box.left - 8
+      ? Math.ceil(box.width + (window.innerWidth - box.right) + 8)
+      : 0;
   const wide = bodyWidth >= 900;
-  shellEl.style.setProperty('--badge-gutter', `${wide ? lane : 0}px`);
-  shellEl.style.setProperty('--badge-lane', `${wide ? 0 : lane}px`);
+  shellEl.style.setProperty("--badge-gutter", `${wide ? lane : 0}px`);
+  shellEl.style.setProperty("--badge-lane", `${wide ? 0 : lane}px`);
 }
 
 clearBadge();
-window.addEventListener('resize', clearBadge);
+window.addEventListener("resize", clearBadge);
 // The badge is appended to <html> after this module runs, so waiting for it is the
 // only way to measure it at all.
-new MutationObserver(clearBadge).observe(document.documentElement, { childList: true });
+new MutationObserver(clearBadge).observe(document.documentElement, {
+  childList: true,
+});
 
 // Theme. The inline script in admin.html already chose this visit's mode before
 // the first paint, so nothing here decides it — it only mirrors the choice onto
 // the button and keeps the label honest when the operating system changes its
 // mind while the dashboard is open.
-const THEME_KEY = 'apex.portal.theme';
-const lightQuery = matchMedia('(prefers-color-scheme: light)');
+const THEME_KEY = "apex.portal.theme";
+const lightQuery = matchMedia("(prefers-color-scheme: light)");
 
 function themeMode() {
-  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
 function storedTheme() {
@@ -1836,13 +2324,13 @@ function storedTheme() {
 // The label names the click, not the current screen: on the dark dashboard the
 // button offers LIGHT.
 function paintThemeButton(mode) {
-  const next = mode === 'light' ? 'dark' : 'light';
+  const next = mode === "light" ? "dark" : "light";
   themeBtn.textContent = next.toUpperCase();
-  themeBtn.setAttribute('aria-label', `Switch to the ${next} dashboard`);
+  themeBtn.setAttribute("aria-label", `Switch to the ${next} dashboard`);
 }
 
 function applyTheme(mode, remember) {
-  if (mode === 'light') document.documentElement.dataset.theme = 'light';
+  if (mode === "light") document.documentElement.dataset.theme = "light";
   else delete document.documentElement.dataset.theme;
   if (remember) {
     try {
@@ -1857,46 +2345,48 @@ function applyTheme(mode, remember) {
 
 paintThemeButton(themeMode());
 
-themeBtn.addEventListener('click', () => {
-  applyTheme(themeMode() === 'light' ? 'dark' : 'light', true);
+themeBtn.addEventListener("click", () => {
+  applyTheme(themeMode() === "light" ? "dark" : "light", true);
 });
 
 // Only while nothing is stored does the page keep following the system. The
 // moment the owner picks a side, that pick wins and survives a reload.
-lightQuery.addEventListener('change', (event) => {
+lightQuery.addEventListener("change", (event) => {
   if (storedTheme()) return;
-  applyTheme(event.matches ? 'light' : 'dark', false);
+  applyTheme(event.matches ? "light" : "dark", false);
 });
 
-$('adminRefresh').addEventListener('click', () => {
+$("adminRefresh").addEventListener("click", () => {
   refresh();
 });
 
-$('ctlApply').addEventListener('click', () => applyControls());
+$("ctlApply").addEventListener("click", () => applyControls());
 
-$('adminSignOut').addEventListener('click', () => {
-  const button = $('adminSignOut');
+$("adminSignOut").addEventListener("click", () => {
+  const button = $("adminSignOut");
   button.disabled = true;
-  request('/api/logout', {}).finally(() => { location.reload(); });
+  request("/api/logout", {}).finally(() => {
+    location.reload();
+  });
 });
 
 for (const button of sortButtons) {
-  button.addEventListener('click', () => {
-    sort = button.dataset.sort === 'newest' ? 'newest' : 'last_seen';
+  button.addEventListener("click", () => {
+    sort = button.dataset.sort === "newest" ? "newest" : "last_seen";
     for (const other of sortButtons) {
-      other.classList.toggle('is-on', other === button);
+      other.classList.toggle("is-on", other === button);
     }
     refresh();
   });
 }
 
 for (const button of nightButtons) {
-  button.addEventListener('click', () => {
+  button.addEventListener("click", () => {
     nights = Number(button.dataset.days) || 14;
     // The pin belongs to a window; a different window is a different question.
     pinnedAt = null;
     for (const other of nightButtons) {
-      other.classList.toggle('is-on', other === button);
+      other.classList.toggle("is-on", other === button);
     }
     refreshChart();
   });
@@ -1905,45 +2395,52 @@ for (const button of nightButtons) {
 // One delegated set of listeners on the SVG itself: the columns are rebuilt on
 // every draw, so per-column handlers would either leak or need tearing down.
 function dayIndexAt(target) {
-  const band = target instanceof Element ? target.closest('[data-day]') : null;
-  return band ? Number(band.getAttribute('data-day')) : -1;
+  const band = target instanceof Element ? target.closest("[data-day]") : null;
+  return band ? Number(band.getAttribute("data-day")) : -1;
 }
 
-chartSvg.addEventListener('pointermove', (event) => {
+chartSvg.addEventListener("pointermove", (event) => {
   const index = dayIndexAt(event.target);
   if (index < 0) hideTip();
   else showTip(index, event.clientX, event.clientY);
 });
-chartSvg.addEventListener('pointerleave', hideTip);
-chartSvg.addEventListener('click', (event) => {
+chartSvg.addEventListener("pointerleave", hideTip);
+chartSvg.addEventListener("click", (event) => {
   const index = dayIndexAt(event.target);
   if (index >= 0) pinDay(index);
 });
-chartSvg.addEventListener('keydown', (event) => {
+chartSvg.addEventListener("keydown", (event) => {
   const count = chartCols.length;
   if (!count) return;
-  const current = pinnedAt === null ? -1 : chartCols.findIndex((col) => col.at === pinnedAt);
+  const current =
+    pinnedAt === null ? -1 : chartCols.findIndex((col) => col.at === pinnedAt);
   let next = null;
-  if (event.key === 'ArrowRight') next = current < 0 ? count - 1 : Math.min(count - 1, current + 1);
-  else if (event.key === 'ArrowLeft') next = current < 0 ? count - 1 : Math.max(0, current - 1);
-  else if (event.key === 'Home') next = 0;
-  else if (event.key === 'End') next = count - 1;
-  else if (event.key === 'Escape') { clearPin(); event.preventDefault(); return; }
-  else if (event.key === 'Enter' || event.key === ' ') next = current < 0 ? count - 1 : current;
+  if (event.key === "ArrowRight")
+    next = current < 0 ? count - 1 : Math.min(count - 1, current + 1);
+  else if (event.key === "ArrowLeft")
+    next = current < 0 ? count - 1 : Math.max(0, current - 1);
+  else if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = count - 1;
+  else if (event.key === "Escape") {
+    clearPin();
+    event.preventDefault();
+    return;
+  } else if (event.key === "Enter" || event.key === " ")
+    next = current < 0 ? count - 1 : current;
   if (next === null) return;
   event.preventDefault();
   // pinDay toggles, so stepping onto the already-pinned day must not unpin it.
   if (chartCols[next].at !== pinnedAt) pinDay(next);
 });
-chartSvg.addEventListener('blur', hideTip);
+chartSvg.addEventListener("blur", hideTip);
 
 for (const [key, button] of Object.entries(chartTools)) {
-  button.classList.toggle('is-on', chartPrefs[key]);
-  button.setAttribute('aria-pressed', String(chartPrefs[key]));
-  button.addEventListener('click', () => {
+  button.classList.toggle("is-on", chartPrefs[key]);
+  button.setAttribute("aria-pressed", String(chartPrefs[key]));
+  button.addEventListener("click", () => {
     chartPrefs[key] = !chartPrefs[key];
-    button.classList.toggle('is-on', chartPrefs[key]);
-    button.setAttribute('aria-pressed', String(chartPrefs[key]));
+    button.classList.toggle("is-on", chartPrefs[key]);
+    button.setAttribute("aria-pressed", String(chartPrefs[key]));
     try {
       localStorage.setItem(CHART_PREFS_KEY, JSON.stringify(chartPrefs));
     } catch {
@@ -1953,21 +2450,22 @@ for (const [key, button] of Object.entries(chartTools)) {
   });
 }
 
-$('chartExport').addEventListener('click', () => {
+$("chartExport").addEventListener("click", () => {
   if (chartCols.length) exportChartCsv();
 });
 
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden || shellEl.classList.contains('hidden')) return;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || shellEl.classList.contains("hidden")) return;
   if (!busy) refresh();
 });
 
 // Every visit to this page starts at the password box. Nothing is inferred from a
 // cookie left behind by an earlier session.
 const statusAttempt = authAttempt;
-const status = await request('/api/status');
+const status = await request("/api/status");
 // The status request can finish after the owner has already submitted. Never let
 // that late startup response erase a login error or hide a newly opened dashboard.
 if (statusAttempt === authAttempt && !owner && !busy) {
-  if (!status.ok) showSignIn(status.message || MESSAGES[status.code] || MESSAGES.server);
+  if (!status.ok)
+    showSignIn(status.message || MESSAGES[status.code] || MESSAGES.server);
 }

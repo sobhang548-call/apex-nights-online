@@ -1,9 +1,9 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { Hud } from '../src/ui/hud.js';
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Hud } from "../src/ui/hud.js";
 
 function textNode() {
-  return { textContent: '' };
+  return { textContent: "" };
 }
 
 function raceHud() {
@@ -17,20 +17,35 @@ function raceHud() {
 }
 
 const state = (time, position = 1) => ({
-  position, total: 4, lap: 1, laps: 3, time, name: 'Test Race',
+  position,
+  total: 4,
+  lap: 1,
+  laps: 3,
+  time,
+  name: "Test Race",
 });
 
-test('race HUD throttles timer writes while position changes remain immediate', () => {
+test("race HUD throttles timer writes while position changes remain immediate", () => {
   const hud = raceHud();
   let timeWrites = 0;
   let positionWrites = 0;
-  Object.defineProperty(hud.raceTime, 'textContent', {
-    get() { return this._timeText || ''; },
-    set(value) { this._timeText = value; timeWrites++; },
+  Object.defineProperty(hud.raceTime, "textContent", {
+    get() {
+      return this._timeText || "";
+    },
+    set(value) {
+      this._timeText = value;
+      timeWrites++;
+    },
   });
-  Object.defineProperty(hud.racePos, 'textContent', {
-    get() { return this._positionText || ''; },
-    set(value) { this._positionText = value; positionWrites++; },
+  Object.defineProperty(hud.racePos, "textContent", {
+    get() {
+      return this._positionText || "";
+    },
+    set(value) {
+      this._positionText = value;
+      positionWrites++;
+    },
   });
 
   hud.updateRace(state(0));

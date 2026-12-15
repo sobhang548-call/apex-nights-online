@@ -1,18 +1,37 @@
 import {
-  careerPayload, careerProgress, chooseNewestSave, mergeStarterProgress,
-  sameCareerProgress, saveTimestamp, withLocalRuntime,
-} from './save-contract.js';
+  careerPayload,
+  careerProgress,
+  chooseNewestSave,
+  mergeStarterProgress,
+  sameCareerProgress,
+  saveTimestamp,
+  withLocalRuntime,
+} from "./save-contract.js";
 
 const TERMINAL_ERRORS = new Set([
-  'invalid_save', 'invalid_input', 'payload_too_large', 'login_required', 'account_suspended',
-  'game_closed', 'origin_forbidden', 'method_not_allowed', 'invalid_cookie', 'dead_copy', 'not_found',
+  "invalid_save",
+  "invalid_input",
+  "payload_too_large",
+  "login_required",
+  "account_suspended",
+  "game_closed",
+  "origin_forbidden",
+  "method_not_allowed",
+  "invalid_cookie",
+  "dead_copy",
+  "not_found",
 ]);
 const MAX_RETRY_MS = 160_000;
-const sameCareer = (left, right) => JSON.stringify(careerPayload(left)) === JSON.stringify(careerPayload(right));
+const sameCareer = (left, right) =>
+  JSON.stringify(careerPayload(left)) === JSON.stringify(careerPayload(right));
 
 export class ProgressSync {
   constructor({
-    request, loadLocal, persistLocal, createLocal, onRemoteRestore,
+    request,
+    loadLocal,
+    persistLocal,
+    createLocal,
+    onRemoteRestore,
     schedule = (fn, delay = 1500) => setTimeout(fn, delay),
   }) {
     this.request = request;
@@ -45,7 +64,7 @@ export class ProgressSync {
   async initialize() {
     if (this.stopped) return;
     const local = this.loadLocal();
-    const result = await this.request('/api/save');
+    const result = await this.request("/api/save");
     if (this.stopped) return;
     if (!result?.ok) {
       if (TERMINAL_ERRORS.has(result?.code)) {
@@ -73,18 +92,36 @@ export class ProgressSync {
     let selected = null;
     let cloudWins = false;
     if (cloud?.payload) {
-      const starter = this.pristineOfflineCareer === null ? null : JSON.parse(this.pristineOfflineCareer);
-      const pristine = starter !== null && local !== null && sameCareerProgress(local, starter);
-      cloudWins = local === null || starter !== null || saveTimestamp(cloud.payload) >= saveTimestamp(local);
+      const starter =
+        this.pristineOfflineCareer === null
+          ? null
+          : JSON.parse(this.pristineOfflineCareer);
+      const pristine =
+        starter !== null &&
+        local !== null &&
+        sameCareerProgress(local, starter);
+      cloudWins =
+        local === null ||
+        starter !== null ||
+        saveTimestamp(cloud.payload) >= saveTimestamp(local);
       if (local === null || pristine) {
-        selected = { ...careerPayload(cloud.payload), settings: local?.settings ?? this.createLocal().settings };
+        selected = {
+          ...careerPayload(cloud.payload),
+          settings: local?.settings ?? this.createLocal().settings,
+        };
       } else if (starter !== null) {
-        selected = { ...mergeStarterProgress(starter, local, cloud.payload), settings: local.settings };
+        selected = {
+          ...mergeStarterProgress(starter, local, cloud.payload),
+          settings: local.settings,
+        };
       } else {
         selected = chooseNewestSave(local, cloud.payload, local.settings);
       }
       if (this.store(selected)) {
-        this.dirty = starter !== null ? !pristine : !cloudWins && !sameCareer(local, cloud.payload);
+        this.dirty =
+          starter !== null
+            ? !pristine
+            : !cloudWins && !sameCareer(local, cloud.payload);
         this.pristineOfflineCareer = null;
       }
     } else {
@@ -94,7 +131,12 @@ export class ProgressSync {
     this.revision = cloud?.revision ?? null;
     this.needsRead = false;
     this.retryAttempt = 0;
-    if (notify && cloud?.payload && cloudWins && (local === null || !sameCareer(local, cloud.payload))) {
+    if (
+      notify &&
+      cloud?.payload &&
+      cloudWins &&
+      (local === null || !sameCareer(local, cloud.payload))
+    ) {
       this.onRemoteRestore?.(selected);
     }
   }
@@ -106,7 +148,8 @@ export class ProgressSync {
   }
 
   queue() {
-    if (this.stopped || this.terminalError || this.timer || this.writing) return;
+    if (this.stopped || this.terminalError || this.timer || this.writing)
+      return;
     this.timer = this.schedule(() => {
       this.timer = null;
       return this.flush();
@@ -114,8 +157,14 @@ export class ProgressSync {
   }
 
   confirmed() {
-    return this.ready && !this.stopped && !this.terminalError
-      && !this.dirty && !this.needsRead && !this.persistenceFailed;
+    return (
+      this.ready &&
+      !this.stopped &&
+      !this.terminalError &&
+      !this.dirty &&
+      !this.needsRead &&
+      !this.persistenceFailed
+    );
   }
 
   async flush() {
@@ -126,15 +175,23 @@ export class ProgressSync {
     if (this.confirmed()) return true;
     if (!this.ready || this.stopped || this.terminalError) return false;
     this.writing = this._flush();
-    try { await this.writing; } finally { this.writing = null; }
+    try {
+      await this.writing;
+    } finally {
+      this.writing = null;
+    }
     if (this.dirty && !this.stopped) this.queue();
     return this.confirmed();
   }
 
   async _flush() {
-    for (let attempt = 0; attempt < 4 && (this.dirty || this.needsRead) && !this.stopped; attempt++) {
+    for (
+      let attempt = 0;
+      attempt < 4 && (this.dirty || this.needsRead) && !this.stopped;
+      attempt++
+    ) {
       if (this.needsRead) {
-        const read = await this.request('/api/save');
+        const read = await this.request("/api/save");
         if (this.stopped) return;
         if (read?.ok) {
           await this.restore(read.data?.save ?? null, null, true);
@@ -150,7 +207,10 @@ export class ProgressSync {
       }
       const local = this.loadLocal();
       const payload = careerPayload(local);
-      const result = await this.request('/api/save', { revision: this.revision, save: payload });
+      const result = await this.request("/api/save", {
+        revision: this.revision,
+        save: payload,
+      });
       if (this.stopped) return;
       if (result?.ok && result.data?.save) {
         const server = result.data.save;
@@ -158,19 +218,29 @@ export class ProgressSync {
         const live = this.loadLocal();
         const changedDuringWrite = !sameCareerProgress(live, payload);
         if (changedDuringWrite) {
-          const updatedAt = Math.max(saveTimestamp(live), saveTimestamp(server.payload) + 1);
-          this.store({ ...careerPayload(live), settings: live.settings, updatedAt });
+          const updatedAt = Math.max(
+            saveTimestamp(live),
+            saveTimestamp(server.payload) + 1,
+          );
+          this.store({
+            ...careerPayload(live),
+            settings: live.settings,
+            updatedAt,
+          });
           this.dirty = true;
         } else {
           if (saveTimestamp(server.payload) !== saveTimestamp(payload)) {
-            this.store({ ...withLocalRuntime(server.payload, live), settings: live.settings });
+            this.store({
+              ...withLocalRuntime(server.payload, live),
+              settings: live.settings,
+            });
           }
           this.dirty = false;
         }
         this.retryAttempt = 0;
         return;
       }
-      if (result?.code === 'save_conflict') {
+      if (result?.code === "save_conflict") {
         const cloud = result.data?.save ?? null;
         this.revision = cloud?.revision ?? null;
         if (!cloud?.payload) {
@@ -180,15 +250,31 @@ export class ProgressSync {
         const live = this.loadLocal() ?? local;
         const changedDuringWrite = !sameCareerProgress(live, payload);
         if (changedDuringWrite) {
-          const updatedAt = Math.max(saveTimestamp(live), saveTimestamp(cloud.payload) + 1);
-          if (this.store({ ...careerPayload(live), settings: live.settings, updatedAt })) this.dirty = true;
+          const updatedAt = Math.max(
+            saveTimestamp(live),
+            saveTimestamp(cloud.payload) + 1,
+          );
+          if (
+            this.store({
+              ...careerPayload(live),
+              settings: live.settings,
+              updatedAt,
+            })
+          )
+            this.dirty = true;
           this.pristineOfflineCareer = null;
           this.retryAttempt = 0;
           return;
         }
-        const selected = chooseNewestSave(payload, cloud.payload, live.settings);
+        const selected = chooseNewestSave(
+          payload,
+          cloud.payload,
+          live.settings,
+        );
         const localWins = saveTimestamp(payload) > saveTimestamp(cloud.payload);
-        const preserved = localWins ? { ...withLocalRuntime(selected, live), settings: live.settings } : selected;
+        const preserved = localWins
+          ? { ...withLocalRuntime(selected, live), settings: live.settings }
+          : selected;
         if (this.store(preserved)) this.dirty = localWins;
         this.pristineOfflineCareer = null;
         this.retryAttempt = 0;
@@ -210,7 +296,10 @@ export class ProgressSync {
 
   retry() {
     if (this.stopped || this.terminalError || this.timer) return;
-    const delay = Math.min(5000 * (2 ** Math.min(this.retryAttempt, 5)), MAX_RETRY_MS);
+    const delay = Math.min(
+      5000 * 2 ** Math.min(this.retryAttempt, 5),
+      MAX_RETRY_MS,
+    );
     this.retryAttempt += 1;
     this.timer = this.schedule(() => {
       this.timer = null;
@@ -227,11 +316,19 @@ export class ProgressSync {
     let confirmed = false;
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
-        const result = await this.request('/api/save', { revision: this.revision, save: careerPayload(reset) });
+        const result = await this.request("/api/save", {
+          revision: this.revision,
+          save: careerPayload(reset),
+        });
         if (result?.ok && result.data?.save) {
           this.revision = result.data.save.revision;
           this.dirty = true;
-          if (this.store({ ...careerPayload(result.data.save.payload), settings: reset.settings })) {
+          if (
+            this.store({
+              ...careerPayload(result.data.save.payload),
+              settings: reset.settings,
+            })
+          ) {
             this.dirty = false;
             this.needsRead = false;
             this.pristineOfflineCareer = null;
@@ -240,10 +337,14 @@ export class ProgressSync {
           }
           return false;
         }
-        if (result?.code !== 'save_conflict') return false;
+        if (result?.code !== "save_conflict") return false;
         const cloud = result.data?.save ?? null;
         this.revision = cloud?.revision ?? null;
-        if (cloud?.payload && saveTimestamp(cloud.payload) >= saveTimestamp(reset)) return false;
+        if (
+          cloud?.payload &&
+          saveTimestamp(cloud.payload) >= saveTimestamp(reset)
+        )
+          return false;
       }
       return false;
     } finally {
@@ -256,7 +357,8 @@ export class ProgressSync {
 
   async stop() {
     this.stopped = true;
-    if (this.timer !== null && typeof clearTimeout === 'function') clearTimeout(this.timer);
+    if (this.timer !== null && typeof clearTimeout === "function")
+      clearTimeout(this.timer);
     this.timer = null;
     if (this.writing) await this.writing;
   }

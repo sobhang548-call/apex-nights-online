@@ -1,10 +1,17 @@
-import * as THREE from 'three';
-import { CAR_BY_ID, GARAGE, RIMS, FINISHES, ownedStyle, purchasedCosmetics } from '../data.js';
-import { formatTime, POINT_SCALE, clamp } from '../util.js';
-import { drawSplitMap } from '../ui/hud.js';
-import { ChaseCamera } from './camera.js';
-import { obbNormal } from './traffic.js';
-import { SplitParkourCoordinator } from './splitParkour.js';
+import * as THREE from "three";
+import {
+  CAR_BY_ID,
+  GARAGE,
+  RIMS,
+  FINISHES,
+  ownedStyle,
+  purchasedCosmetics,
+} from "../data.js";
+import { formatTime, POINT_SCALE, clamp } from "../util.js";
+import { drawSplitMap } from "../ui/hud.js";
+import { ChaseCamera } from "./camera.js";
+import { obbNormal } from "./traffic.js";
+import { SplitParkourCoordinator } from "./splitParkour.js";
 
 // Grid slots behind player 1: [side, back] in metres.
 const SPAWN = [
@@ -14,9 +21,15 @@ const SPAWN = [
   [0, -13],
 ];
 // Driver colours, matching the .split-tag tints in styles.css.
-const SLOT_COLORS = ['#ffb020', '#25e0ff', '#4dffa6', '#ff8a3c'];
+const SLOT_COLORS = ["#ffb020", "#25e0ff", "#4dffa6", "#ff8a3c"];
 const ZERO_CTRL = {
-  throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false, shiftUp: false, shiftDown: false,
+  throttle: 0,
+  brake: 0,
+  steer: 0,
+  handbrake: false,
+  boost: false,
+  shiftUp: false,
+  shiftDown: false,
 };
 
 export class LocalMulti {
@@ -29,11 +42,13 @@ export class LocalMulti {
     this.prevPlayer = null;
     this.savedPose = null;
     this.splitParkour = new SplitParkourCoordinator(game);
-    this.overlay = document.getElementById('splitHud');
-    this.resultsEl = document.getElementById('splitResults');
-    this._size = '';
-    this._onResize = () => { this._size = ''; };
-    window.addEventListener('resize', this._onResize);
+    this.overlay = document.getElementById("splitHud");
+    this.resultsEl = document.getElementById("splitResults");
+    this._size = "";
+    this._onResize = () => {
+      this._size = "";
+    };
+    window.addEventListener("resize", this._onResize);
   }
 
   /** entry = { carId, paint, device, padIndex, name } in driver order. */
@@ -44,8 +59,16 @@ export class LocalMulti {
     if (!this.anchor) {
       // Every lobby stages on the forecourt in front of the garage, whatever
       // corner of the city the host was standing in.
-      this.anchor = { x: GARAGE.spawn.x, z: GARAGE.spawn.z, yaw: GARAGE.spawn.yaw };
-      this.savedPose = { x: g.player.pos.x, z: g.player.pos.z, yaw: g.player.yaw };
+      this.anchor = {
+        x: GARAGE.spawn.x,
+        z: GARAGE.spawn.z,
+        yaw: GARAGE.spawn.yaw,
+      };
+      this.savedPose = {
+        x: g.player.pos.x,
+        z: g.player.pos.z,
+        yaw: g.player.yaw,
+      };
     }
     const def = CAR_BY_ID[entry.carId] || g.player.def;
     // A session car wears the cosmetics that car has in the career save. The
@@ -86,14 +109,18 @@ export class LocalMulti {
     vehicle.setNight(g.sky.night);
     g.warmShaders(vehicle.root);
     if (!host) {
-      vehicle.y = g.world.groundHeightAt ? g.world.groundHeightAt(pose.x, pose.z, 0) : 0;
+      vehicle.y = g.world.groundHeightAt
+        ? g.world.groundHeightAt(pose.x, pose.z, 0)
+        : 0;
       vehicle._groundY = vehicle.y;
       vehicle._syncTransform();
     }
 
-    const camera = host ? g.cameraObject : new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
+    const camera = host
+      ? g.cameraObject
+      : new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
     const cam = host ? g.camera : new ChaseCamera(camera, g.world);
-    cam.setMode('chase');
+    cam.setMode("chase");
     cam.snap(vehicle);
     this.players.push({
       slot: i,
@@ -102,7 +129,7 @@ export class LocalMulti {
       cam,
       camera,
       padIndex: entry.padIndex ?? null,
-      device: entry.device || (entry.padIndex == null ? 'keyboard' : 'pad'),
+      device: entry.device || (entry.padIndex == null ? "keyboard" : "pad"),
       carId: def.id,
       paint,
       cos,
@@ -113,7 +140,7 @@ export class LocalMulti {
     g.audio.ensureVoices(this.players.length);
     this.buildOverlay();
     this.active = true;
-    this._size = '';
+    this._size = "";
     return this.players[i];
   }
 
@@ -125,7 +152,11 @@ export class LocalMulti {
     const rx = Math.cos(a.yaw);
     const rz = -Math.sin(a.yaw);
     const [side, back] = SPAWN[i] || [0, -22];
-    return { x: a.x + rx * side + fx * back, z: a.z + rz * side + fz * back, yaw: a.yaw };
+    return {
+      x: a.x + rx * side + fx * back,
+      z: a.z + rz * side + fz * back,
+      yaw: a.yaw,
+    };
   }
 
   removeDriver(i) {
@@ -137,7 +168,10 @@ export class LocalMulti {
     g.scene.remove(p.vehicle.root);
     if (p.vehicle.dispose) p.vehicle.dispose();
     this.players.splice(i, 1);
-    this.players.forEach((q, k) => { q.slot = k; q.name = `P${k + 1}`; });
+    this.players.forEach((q, k) => {
+      q.slot = k;
+      q.name = `P${k + 1}`;
+    });
     g.input.releasePads();
     for (const q of this.players) {
       if (q.padIndex != null) g.input.claimPad(q.padIndex, q.slot);
@@ -145,7 +179,7 @@ export class LocalMulti {
     this.buildOverlay();
     g.audio.releaseVoices(this.players.length);
     if (!this.players.length) this.active = false;
-    this._size = '';
+    this._size = "";
     return true;
   }
 
@@ -208,7 +242,11 @@ export class LocalMulti {
   styleChoices(i) {
     const p = this.players[i];
     if (!p) return null;
-    return { cos: p.cos, carId: p.carId, owned: ownedStyle(this.game.save, p.carId) };
+    return {
+      cos: p.cos,
+      carId: p.carId,
+      owned: ownedStyle(this.game.save, p.carId),
+    };
   }
 
   // patch = { paint?, rimStyle?, spoiler?, neon? } — only values the driver
@@ -221,27 +259,35 @@ export class LocalMulti {
     const next = { ...p.cos };
     let changed = false;
     const take = (key, list, value) => {
-      if (value === undefined || value === next[key] || !list.includes(value)) return;
+      if (value === undefined || value === next[key] || !list.includes(value))
+        return;
       next[key] = value;
       changed = true;
     };
-    take('paint', owned.paints, patch.paint);
+    take("paint", owned.paints, patch.paint);
     // A finish is not a purchase: single player gives all three away with the
     // body, so the split counter offers the same three and checks only that the
     // value is one of them.
-    if (patch.finish !== undefined && next.finish !== patch.finish
-      && FINISHES.some((f) => f.id === patch.finish)) {
+    if (
+      patch.finish !== undefined &&
+      next.finish !== patch.finish &&
+      FINISHES.some((f) => f.id === patch.finish)
+    ) {
       next.finish = patch.finish;
       changed = true;
     }
-    if (patch.rimStyle !== undefined && next.rimStyle !== patch.rimStyle && owned.rims.includes(patch.rimStyle)) {
+    if (
+      patch.rimStyle !== undefined &&
+      next.rimStyle !== patch.rimStyle &&
+      owned.rims.includes(patch.rimStyle)
+    ) {
       const rim = RIMS.find((r) => r.id === patch.rimStyle);
       next.rimStyle = rim.id;
       next.rimColor = rim.color;
       changed = true;
     }
-    take('spoiler', owned.spoilers, patch.spoiler);
-    take('neon', owned.neons, patch.neon);
+    take("spoiler", owned.spoilers, patch.spoiler);
+    take("neon", owned.neons, patch.neon);
     if (!changed) return false;
     p.cos = next;
     p.paint = next.paint;
@@ -290,9 +336,15 @@ export class LocalMulti {
       }
       const prev = this.prevPlayer;
       g.scene.add(prev.root);
-      const pose = this.savedPose || { x: prev.pos.x, z: prev.pos.z, yaw: prev.yaw };
+      const pose = this.savedPose || {
+        x: prev.pos.x,
+        z: prev.pos.z,
+        yaw: prev.yaw,
+      };
       prev.setPose(pose.x, pose.z, pose.yaw);
-      prev.y = g.world.groundHeightAt ? g.world.groundHeightAt(pose.x, pose.z, 0) : 0;
+      prev.y = g.world.groundHeightAt
+        ? g.world.groundHeightAt(pose.x, pose.z, 0)
+        : 0;
       prev._groundY = prev.y;
       prev._syncTransform();
       prev.manual = this.prevManual;
@@ -305,10 +357,10 @@ export class LocalMulti {
     this.cells = [];
     this.active = false;
     this.anchor = null;
-    document.body.classList.remove('in-split');
+    document.body.classList.remove("in-split");
     if (this.overlay) {
-      this.overlay.classList.add('hidden');
-      this.overlay.innerHTML = '';
+      this.overlay.classList.add("hidden");
+      this.overlay.innerHTML = "";
     }
     this.hideSplitResults();
   }
@@ -317,7 +369,8 @@ export class LocalMulti {
   extraVehicles() {
     const out = this._guests || (this._guests = []);
     out.length = 0;
-    for (let i = 1; i < this.players.length; i++) out.push(this.players[i].vehicle);
+    for (let i = 1; i < this.players.length; i++)
+      out.push(this.players[i].vehicle);
     return out;
   }
 
@@ -343,7 +396,7 @@ export class LocalMulti {
     if (p && p.garage) return ZERO_CTRL;
     const rm = g.raceManager;
     if (rm && rm.split && rm.active) {
-      if (rm.phase !== 'racing') return ZERO_CTRL;
+      if (rm.phase !== "racing") return ZERO_CTRL;
       const sp = rm.splitPlayers[i];
       if (sp && sp.finished) return ZERO_CTRL;
     }
@@ -395,7 +448,9 @@ export class LocalMulti {
       p.vehicle.setNight(g.sky.night);
       const parkour = this.splitParkour;
       const simulate = !parkour?.active || parkour.simulates(i);
-      const hit = simulate ? p.vehicle.update(dt, this.controlsFor(i), g.world) : null;
+      const hit = simulate
+        ? p.vehicle.update(dt, this.controlsFor(i), g.world)
+        : null;
       if (i === 0) {
         // The host view is the reference: mouse orbit and impact trauma are both
         // off, or P1 gets a shaking screen the other drivers do not.
@@ -427,7 +482,8 @@ export class LocalMulti {
     // most one eligible body there is no local car-car pair to solve.
     if (this.splitParkour?.active) return;
     const ps = this.players;
-    for (const p of ps) p.vehicle._carHitCd = Math.max(0, (p.vehicle._carHitCd || 0) - dt);
+    for (const p of ps)
+      p.vehicle._carHitCd = Math.max(0, (p.vehicle._carHitCd || 0) - dt);
     for (let i = 0; i < ps.length; i++) {
       const a = ps[i].vehicle;
       for (let j = i + 1; j < ps.length; j++) {
@@ -436,8 +492,16 @@ export class LocalMulti {
         // let a nose-to-tail shunt overlap by well over a metre before it fired,
         // and the impulse along the centre line turned a head-on into a side nudge.
         const hit = obbNormal(
-          a.pos.x, a.pos.z, a.yaw, a.halfLength, a.halfWidth,
-          b.pos.x, b.pos.z, b.yaw, b.halfLength, b.halfWidth,
+          a.pos.x,
+          a.pos.z,
+          a.yaw,
+          a.halfLength,
+          a.halfWidth,
+          b.pos.x,
+          b.pos.z,
+          b.yaw,
+          b.halfLength,
+          b.halfWidth,
         );
         if (!hit) continue;
         const nx = hit.nx;
@@ -480,10 +544,25 @@ export class LocalMulti {
           const kick = Math.min(0.55, closing / 40);
           a.yawRate += (nx > 0 ? -1 : 1) * kick * 0.25;
           b.yawRate -= (nx > 0 ? -1 : 1) * kick * 0.25;
-          if (a.effects) a.effects.sparkBurst((a.pos.x + b.pos.x) / 2, 0.8, (a.pos.z + b.pos.z) / 2, 10, nx, nz, clamp01(closing / 18));
+          if (a.effects)
+            a.effects.sparkBurst(
+              (a.pos.x + b.pos.x) / 2,
+              0.8,
+              (a.pos.z + b.pos.z) / 2,
+              10,
+              nx,
+              nz,
+              clamp01(closing / 18),
+            );
           const dmg = Math.min(11, Math.max(0.8, closing * 1.15));
-          if (a._carHitCd <= 0) { a.applyDamage(dmg); a._carHitCd = 0.45; }
-          if (b._carHitCd <= 0) { b.applyDamage(dmg); b._carHitCd = 0.45; }
+          if (a._carHitCd <= 0) {
+            a.applyDamage(dmg);
+            a._carHitCd = 0.45;
+          }
+          if (b._carHitCd <= 0) {
+            b.applyDamage(dmg);
+            b._carHitCd = 0.45;
+          }
           if (i === 0 || j === 0) {
             // No trauma on the host camera in split: P1 owns that viewport and
             // a jolt there reads as a rendering fault, not as a hit. The pad
@@ -502,9 +581,12 @@ export class LocalMulti {
   railInset() {
     const lobby = this.game.splitLobby;
     if (!lobby || !lobby.open_ || !lobby.screen) return 0;
-    const panel = lobby.screen.querySelector('.lobby-panel');
+    const panel = lobby.screen.querySelector(".lobby-panel");
     if (!panel) return 0;
-    return Math.min(window.innerWidth * 0.5, panel.getBoundingClientRect().right + 14);
+    return Math.min(
+      window.innerWidth * 0.5,
+      panel.getBoundingClientRect().right + 14,
+    );
   }
 
   layout(n = this.players.length) {
@@ -572,58 +654,77 @@ export class LocalMulti {
   // tearing down the whole rail and rebuilding every canvas.
   createCell(i) {
     const p = this.players[i];
-    const cell = document.createElement('div');
-    cell.className = 'split-cell';
-    const tag = document.createElement('div');
-    tag.className = 'split-tag';
+    const cell = document.createElement("div");
+    cell.className = "split-cell";
+    const tag = document.createElement("div");
+    tag.className = "split-tag";
     tag.textContent = p.name;
     // Only player one gets a map. Each chip was a separate full street-layer
     // repaint every 50 ms, so a four-car session spent three quarters of its map
     // budget drawing screens nobody in that quadrant could read while watching
     // their own road.
-    const map = i === 0 ? document.createElement('canvas') : null;
-    if (map) map.className = 'split-map';
-    const panel = document.createElement('div');
-    panel.className = 'split-panel';
-    const car = document.createElement('div');
-    car.className = 'split-car';
-    car.textContent = p.vehicle.def ? `${p.vehicle.def.brand} ${p.vehicle.def.name}` : '';
-    const speed = document.createElement('div');
-    speed.className = 'split-speed';
-    const b = document.createElement('b');
-    b.textContent = '0';
-    const unit = document.createElement('span');
-    unit.textContent = 'KM/H';
+    const map = i === 0 ? document.createElement("canvas") : null;
+    if (map) map.className = "split-map";
+    const panel = document.createElement("div");
+    panel.className = "split-panel";
+    const car = document.createElement("div");
+    car.className = "split-car";
+    car.textContent = p.vehicle.def
+      ? `${p.vehicle.def.brand} ${p.vehicle.def.name}`
+      : "";
+    const speed = document.createElement("div");
+    speed.className = "split-speed";
+    const b = document.createElement("b");
+    b.textContent = "0";
+    const unit = document.createElement("span");
+    unit.textContent = "KM/H";
     speed.append(b, unit);
-    const meter = document.createElement('div');
-    meter.className = 'split-meter';
-    const fill = document.createElement('i');
+    const meter = document.createElement("div");
+    meter.className = "split-meter";
+    const fill = document.createElement("i");
     meter.append(fill);
-    const gear = document.createElement('div');
-    gear.className = 'split-gear';
-    gear.textContent = 'GEAR 1';
-    const race = document.createElement('div');
-    race.className = 'split-race hidden';
+    const gear = document.createElement("div");
+    gear.className = "split-gear";
+    gear.textContent = "GEAR 1";
+    const race = document.createElement("div");
+    race.className = "split-race hidden";
     panel.append(car, speed, meter, gear);
     cell.append(tag, panel, race);
     if (map) cell.append(map);
     this.overlay.appendChild(cell);
     return {
-      cell, tag, speed: b, gear, car, race, map, meter: fill,
-      mapCtx: map ? map.getContext('2d') : null, mapPx: 0, mapAcc: 0,
-      lastSpeed: -1, lastGear: -1, lastTag: '', lastRace: '', lastPct: -1, lastCar: '',
+      cell,
+      tag,
+      speed: b,
+      gear,
+      car,
+      race,
+      map,
+      meter: fill,
+      mapCtx: map ? map.getContext("2d") : null,
+      mapPx: 0,
+      mapAcc: 0,
+      lastSpeed: -1,
+      lastGear: -1,
+      lastTag: "",
+      lastRace: "",
+      lastPct: -1,
+      lastCar: "",
     };
   }
 
   buildOverlay() {
     const el = this.overlay;
     if (!el) return;
-    document.body.classList.toggle('in-split', this.players.length > 0);
-    el.classList.remove('hidden');
-    while (this.cells.length > this.players.length) this.cells.pop().cell.remove();
-    for (const c of this.cells) c.cell.classList.toggle('big', c === this.cells[0]);
-    while (this.cells.length < this.players.length) this.cells.push(this.createCell(this.cells.length));
-    this._size = '';
+    document.body.classList.toggle("in-split", this.players.length > 0);
+    el.classList.remove("hidden");
+    while (this.cells.length > this.players.length)
+      this.cells.pop().cell.remove();
+    for (const c of this.cells)
+      c.cell.classList.toggle("big", c === this.cells[0]);
+    while (this.cells.length < this.players.length)
+      this.cells.push(this.createCell(this.cells.length));
+    this._size = "";
     this.layoutCells(this.layout());
   }
 
@@ -640,12 +741,17 @@ export class LocalMulti {
       c.cell.style.top = `${H - r.y - r.h}px`;
       c.cell.style.width = `${r.w}px`;
       c.cell.style.height = `${r.h}px`;
-      c.cell.classList.toggle('compact', r.h < H * 0.55);
+      c.cell.classList.toggle("compact", r.h < H * 0.55);
       // The map is sized as a share of the host cell large enough to read the
       // route and the challenge markers off.
       if (!c.map) return;
-      const css = Math.round(Math.min(340, Math.max(210, Math.min(r.w, r.h) * 0.46)));
-      const px = Math.max(1, Math.round(css * Math.min(2, window.devicePixelRatio || 1)));
+      const css = Math.round(
+        Math.min(340, Math.max(210, Math.min(r.w, r.h) * 0.46)),
+      );
+      const px = Math.max(
+        1,
+        Math.round(css * Math.min(2, window.devicePixelRatio || 1)),
+      );
       if (px !== c.mapPx) {
         c.mapPx = px;
         c.map.width = px;
@@ -670,12 +776,19 @@ export class LocalMulti {
     const peers = [];
     for (let k = 0; k < this.players.length; k++) {
       if (k === i) continue;
-      peers.push({ pos: this.players[k].vehicle.pos, color: SLOT_COLORS[k % SLOT_COLORS.length] });
+      peers.push({
+        pos: this.players[k].vehicle.pos,
+        color: SLOT_COLORS[k % SLOT_COLORS.length],
+      });
     }
     const rm = g.raceManager;
-    const raceState = rm && rm.active && rm.route && rm.route.length > 1 ? g._raceState() : null;
+    const raceState =
+      rm && rm.active && rm.route && rm.route.length > 1
+        ? g._raceState()
+        : null;
     if (raceState && raceState.rivals) {
-      for (const r of raceState.rivals) peers.push({ pos: r.pos, color: '#ffb020', r: 3.2 });
+      for (const r of raceState.rivals)
+        peers.push({ pos: r.pos, color: "#ffb020", r: 3.2 });
     }
     const splitRun = this.splitParkour?.hudFor(i) || null;
     const run = splitRun || g.parkourFor(i);
@@ -685,16 +798,29 @@ export class LocalMulti {
     // parkour tower, the next-gate ring — forces the repaint back on.
     const host = this.players[i].vehicle;
     let sig = `${c.mapPx}|${this.players.length}|${Math.round(host.pos.x * 4)}|${Math.round(host.pos.z * 4)}|${Math.round(host.yaw * 57)}`;
-    for (const p of peers) sig += `|${Math.round(p.pos.x * 4)}|${Math.round(p.pos.z * 4)}`;
+    for (const p of peers)
+      sig += `|${Math.round(p.pos.x * 4)}|${Math.round(p.pos.z * 4)}`;
     const still = sig === c.mapSig && !raceState && !run;
     c.mapSig = sig;
     if (still) return;
-    drawSplitMap(c.mapCtx, c.mapPx, host, g.world,
-      raceState, peers, SLOT_COLORS[i % SLOT_COLORS.length], {
+    drawSplitMap(
+      c.mapCtx,
+      c.mapPx,
+      host,
+      g.world,
+      raceState,
+      peers,
+      SLOT_COLORS[i % SLOT_COLORS.length],
+      {
         big: true,
         t: g.time,
-        target: splitRun ? splitRun.target : run ? run.course.gates[run.gate] : null,
-      });
+        target: splitRun
+          ? splitRun.target
+          : run
+            ? run.course.gates[run.gate]
+            : null,
+      },
+    );
   }
 
   updateCell(i, dt = 0) {
@@ -706,7 +832,13 @@ export class LocalMulti {
       c.speed.textContent = String(kmh);
       c.lastSpeed = kmh;
     }
-    const pct = Math.round(clamp(p.vehicle.speedMs / Math.max(1, p.vehicle.topSpeedMs) * 100, 0, 100));
+    const pct = Math.round(
+      clamp(
+        (p.vehicle.speedMs / Math.max(1, p.vehicle.topSpeedMs)) * 100,
+        0,
+        100,
+      ),
+    );
     if (pct !== c.lastPct) {
       c.meter.style.width = `${pct}%`;
       c.lastPct = pct;
@@ -716,17 +848,19 @@ export class LocalMulti {
       c.gear.textContent = `GEAR ${gear}`;
       c.lastGear = gear;
     }
-    const carName = p.vehicle.def ? `${p.vehicle.def.brand} ${p.vehicle.def.name}` : '';
+    const carName = p.vehicle.def
+      ? `${p.vehicle.def.brand} ${p.vehicle.def.name}`
+      : "";
     if (carName !== c.lastCar) {
       c.car.textContent = carName;
       c.lastCar = carName;
     }
     const live = i === 0 || this.padSlotFor(i) !== null;
-    const base = p.device === 'keyboard' ? `${p.name} · KEYS` : p.name;
+    const base = p.device === "keyboard" ? `${p.name} · KEYS` : p.name;
     const tag = live ? base : `${base} · NO PAD`;
     if (tag !== c.lastTag) {
       c.tag.textContent = tag;
-      c.cell.classList.toggle('offline', i > 0 && !live);
+      c.cell.classList.toggle("offline", i > 0 && !live);
       c.lastTag = tag;
     }
     this.drawCellMap(c, i, dt);
@@ -735,15 +869,15 @@ export class LocalMulti {
     const info = rm && rm.splitInfo ? rm.splitInfo(i) : null;
     const splitRun = this.splitParkour?.hudFor(i) || null;
     const run = splitRun || this.game.parkourFor(i);
-    let html = '';
+    let html = "";
     let finish = false;
     let starting = false;
     if (splitRun) {
       const { course, attempt } = splitRun;
-      if (splitRun.phase === 'countdown') {
+      if (splitRun.phase === "countdown") {
         starting = true;
         html = `<b class="count">${splitRun.count}</b><span class="split-pos">${course.name}</span>`;
-      } else if (splitRun.phase === 'running') {
+      } else if (splitRun.phase === "running") {
         if (splitRun.active && splitRun.go) {
           starting = true;
           html = `<b class="count go">GO</b><span class="split-pos">${course.name}</span>`;
@@ -752,24 +886,26 @@ export class LocalMulti {
             ? `<b>${(splitRun.remainingMs / 1000).toFixed(1)} S</b><span class="split-pos">GATE ${splitRun.checkpoint + 1}/${splitRun.totalGates}</span>`
             : `<b>WAITING · P${splitRun.number}</b><span class="split-pos">TURN ${splitRun.number}/${this.players.length}</span>`;
         }
-      } else if (attempt.status === 'finished') {
+      } else if (attempt.status === "finished") {
         finish = true;
         html = `<b>FINISHED · ${formatTime(attempt.timeMs / 1000)}</b><span class="split-pos">P${splitRun.number}</span>`;
-      } else if (attempt.status === 'dnf') {
-        html = `<b>DNF · ${String(attempt.reason || 'FORFEIT').toUpperCase()}</b><span class="split-pos">GATE ${splitRun.checkpoint}/${splitRun.totalGates}</span>`;
+      } else if (attempt.status === "dnf") {
+        html = `<b>DNF · ${String(attempt.reason || "FORFEIT").toUpperCase()}</b><span class="split-pos">GATE ${splitRun.checkpoint}/${splitRun.totalGates}</span>`;
       } else {
         html = `<b>WAITING · P${splitRun.number}</b><span class="split-pos">SEQUENTIAL PARKOUR</span>`;
       }
     } else if (run) {
       const name = run.course.name;
-      if (run.phase === 'count') {
+      if (run.phase === "count") {
         starting = true;
-        html = run.count > 0
-          ? `<b class="count">${run.count}</b><span class="split-pos">${name}</span>`
-          : `<b class="count go">GO</b><span class="split-pos">${name}</span>`;
+        html =
+          run.count > 0
+            ? `<b class="count">${run.count}</b><span class="split-pos">${name}</span>`
+            : `<b class="count go">GO</b><span class="split-pos">${name}</span>`;
       } else {
-        html = `<b>${Math.max(0, run.limit - run.t).toFixed(1)} S</b>`
-          + `<span class="split-pos">GATE ${run.gate + 1}/${run.course.gates.length}</span>`;
+        html =
+          `<b>${Math.max(0, run.limit - run.t).toFixed(1)} S</b>` +
+          `<span class="split-pos">GATE ${run.gate + 1}/${run.course.gates.length}</span>`;
       }
     } else if (info) {
       finish = !!info.finished;
@@ -789,18 +925,18 @@ export class LocalMulti {
       }
     }
     if (!html) {
-      if (c.lastRace !== '') {
-        c.race.classList.add('hidden');
-        c.cell.classList.remove('race');
-        c.race.innerHTML = '';
-        c.lastRace = '';
+      if (c.lastRace !== "") {
+        c.race.classList.add("hidden");
+        c.cell.classList.remove("race");
+        c.race.innerHTML = "";
+        c.lastRace = "";
       }
       return;
     }
-    c.race.classList.remove('hidden');
-    c.cell.classList.add('race');
-    c.race.classList.toggle('finish', finish);
-    c.race.classList.toggle('starting', starting);
+    c.race.classList.remove("hidden");
+    c.cell.classList.add("race");
+    c.race.classList.toggle("finish", finish);
+    c.race.classList.toggle("starting", starting);
     if (html !== c.lastRace) {
       c.race.innerHTML = html;
       c.lastRace = html;
@@ -811,55 +947,67 @@ export class LocalMulti {
   showSplitResults({ race, results, parkour }) {
     const el = this.resultsEl;
     if (!el) return;
-    const kicker = document.getElementById('splitResultKicker');
-    const name = document.getElementById('splitResultName');
-    const rows = document.getElementById('splitResultRows');
-    const rematch = document.getElementById('btnSplitRematch');
-    const vote = document.getElementById('btnSplitVote');
-    const free = document.getElementById('btnSplitFree');
+    const kicker = document.getElementById("splitResultKicker");
+    const name = document.getElementById("splitResultName");
+    const rows = document.getElementById("splitResultRows");
+    const rematch = document.getElementById("btnSplitRematch");
+    const vote = document.getElementById("btnSplitVote");
+    const free = document.getElementById("btnSplitFree");
     if (parkour) {
-      const finished = results.filter((r) => r.status === 'finished').length;
+      const finished = results.filter((r) => r.status === "finished").length;
       const winner = parkour.winner;
-      if (kicker) kicker.textContent = winner
-        ? `P${winner.number} · ${winner.name} WINS · ${formatTime(winner.time)} · ${finished}/${results.length} FINISHED`
-        : `NO FINISHER · ALL DNF · ${finished}/${results.length} FINISHED`;
+      if (kicker)
+        kicker.textContent = winner
+          ? `P${winner.number} · ${winner.name} WINS · ${formatTime(winner.time)} · ${finished}/${results.length} FINISHED`
+          : `NO FINISHER · ALL DNF · ${finished}/${results.length} FINISHED`;
       if (name) name.textContent = parkour.course.name;
       if (rows) {
-        rows.innerHTML = results.map((r) => `
-          <div class="split-result-row ${r.position === 1 && r.status === 'finished' ? 'win' : ''} p${r.number}">
+        rows.innerHTML = results
+          .map(
+            (r) => `
+          <div class="split-result-row ${r.position === 1 && r.status === "finished" ? "win" : ""} p${r.number}">
             <span class="sr-pos">${r.position}</span>
             <span class="sr-name">${r.name}</span>
-            <span class="sr-lap">${r.status === 'finished'
-              ? `FINISHED · GATE ${r.checkpoint}/${r.totalGates}`
-              : `DNF · ${String(r.reason || 'FORFEIT').toUpperCase()} · GATE ${r.checkpoint}/${r.totalGates}`}</span>
-            <span class="sr-time">${r.status === 'finished' ? formatTime(r.time) : 'DNF'}</span>
-          </div>`).join('');
+            <span class="sr-lap">${
+              r.status === "finished"
+                ? `FINISHED · GATE ${r.checkpoint}/${r.totalGates}`
+                : `DNF · ${String(r.reason || "FORFEIT").toUpperCase()} · GATE ${r.checkpoint}/${r.totalGates}`
+            }</span>
+            <span class="sr-time">${r.status === "finished" ? formatTime(r.time) : "DNF"}</span>
+          </div>`,
+          )
+          .join("");
       }
-      rematch?.classList.add('hidden');
-      vote?.classList.add('hidden');
-      if (free) free.textContent = 'RETURN TO FREE ROAM';
+      rematch?.classList.add("hidden");
+      vote?.classList.add("hidden");
+      if (free) free.textContent = "RETURN TO FREE ROAM";
     } else {
-      if (kicker) kicker.textContent = `${results.filter((r) => r.finished).length}/${results.length} DRIVERS · RACE COMPLETE`;
-      if (name) name.textContent = race ? race.name : 'MULTIPLAYER RACE';
+      if (kicker)
+        kicker.textContent = `${results.filter((r) => r.finished).length}/${results.length} DRIVERS · RACE COMPLETE`;
+      if (name) name.textContent = race ? race.name : "MULTIPLAYER RACE";
       if (rows) {
-        rows.innerHTML = results.map((r) => `
-          <div class="split-result-row ${r.position === 1 ? 'win' : ''} p${r.position}">
+        rows.innerHTML = results
+          .map(
+            (r) => `
+          <div class="split-result-row ${r.position === 1 ? "win" : ""} p${r.position}">
             <span class="sr-pos">${r.position}</span>
             <span class="sr-name">${r.name}</span>
             <span class="sr-lap">${r.finished ? `LAP ${r.laps}/${r.laps}` : `LAP ${r.lap}/${r.laps} · DID NOT FINISH`}</span>
             <span class="sr-time">${formatTime(r.time)}</span>
-          </div>`).join('');
+          </div>`,
+          )
+          .join("");
       }
-      rematch?.classList.remove('hidden');
-      vote?.classList.remove('hidden');
-      if (free) free.textContent = 'FREE ROAM';
+      rematch?.classList.remove("hidden");
+      vote?.classList.remove("hidden");
+      if (free) free.textContent = "FREE ROAM";
     }
-    el.classList.remove('hidden');
+    el.classList.remove("hidden");
     this.resultsOpen = true;
   }
 
   hideSplitResults() {
-    if (this.resultsEl) this.resultsEl.classList.add('hidden');
+    if (this.resultsEl) this.resultsEl.classList.add("hidden");
     this.resultsOpen = false;
   }
 }

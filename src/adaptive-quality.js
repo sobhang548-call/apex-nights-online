@@ -1,9 +1,34 @@
 const LEVELS = Object.freeze([
-  Object.freeze({ renderScale: 1, trafficScale: 1, shadowRelief: 0, bloomScale: 1 }),
-  Object.freeze({ renderScale: 1, trafficScale: 0.82, shadowRelief: 1, bloomScale: 0.82 }),
-  Object.freeze({ renderScale: 0.94, trafficScale: 0.64, shadowRelief: 2, bloomScale: 0.64 }),
-  Object.freeze({ renderScale: 0.84, trafficScale: 0.46, shadowRelief: 3, bloomScale: 0.46 }),
-  Object.freeze({ renderScale: 0.72, trafficScale: 0.3, shadowRelief: 4, bloomScale: 0.3 }),
+  Object.freeze({
+    renderScale: 1,
+    trafficScale: 1,
+    shadowRelief: 0,
+    bloomScale: 1,
+  }),
+  Object.freeze({
+    renderScale: 1,
+    trafficScale: 0.82,
+    shadowRelief: 1,
+    bloomScale: 0.82,
+  }),
+  Object.freeze({
+    renderScale: 0.94,
+    trafficScale: 0.64,
+    shadowRelief: 2,
+    bloomScale: 0.64,
+  }),
+  Object.freeze({
+    renderScale: 0.84,
+    trafficScale: 0.46,
+    shadowRelief: 3,
+    bloomScale: 0.46,
+  }),
+  Object.freeze({
+    renderScale: 0.72,
+    trafficScale: 0.3,
+    shadowRelief: 4,
+    bloomScale: 0.3,
+  }),
 ]);
 
 const WINDOW = 1.2;
@@ -74,7 +99,10 @@ export class AdaptivePerformance {
     if (this.cooldown > 0) return false;
     const urgent = avg > 0.045 && this.warm > 9;
     let changed = false;
-    if (this.slowWindows >= (urgent ? 1 : 2) && this.level < LEVELS.length - 1) {
+    if (
+      this.slowWindows >= (urgent ? 1 : 2) &&
+      this.level < LEVELS.length - 1
+    ) {
       this.level++;
       changed = true;
     } else if (this.fastWindows >= 5 && this.level > 0) {
@@ -91,7 +119,9 @@ export class AdaptivePerformance {
 }
 
 export function effectiveRenderScale(savedScale, profile) {
-  const saved = Number.isFinite(savedScale) ? Math.max(0.7, Math.min(1.25, savedScale / 100)) : 1;
+  const saved = Number.isFinite(savedScale)
+    ? Math.max(0.7, Math.min(1.25, savedScale / 100))
+    : 1;
   return Math.round(Math.max(0.7, saved * profile.renderScale) * 1000) / 1000;
 }
 
@@ -100,16 +130,28 @@ export function effectiveTrafficCount(base, profile) {
 }
 
 export function msaaSamples(quality, { lean = false } = {}) {
-  if (quality === 'low' || lean) return 0;
-  return quality === 'high' || quality === 'ultra' ? 4 : 2;
+  if (quality === "low" || lean) return 0;
+  return quality === "high" || quality === "ultra" ? 4 : 2;
 }
 
-export function shadowInterval({ moving, night, aloft, lean, split, relief = 0 }) {
+export function shadowInterval({
+  moving,
+  night,
+  aloft,
+  lean,
+  split,
+  relief = 0,
+}) {
   // A moving daylight shadow map is a full depth render of the city. Thirty
   // updates per second remains visually continuous while avoiding a depth
   // pass on every driving frame, which was the largest recurring GPU hitch.
-  const base = moving && night < 0.7 && !aloft
-    ? 1 / 30
-    : aloft ? (lean ? 1 / 12 : 1 / 15) : 0.25;
+  const base =
+    moving && night < 0.7 && !aloft
+      ? 1 / 30
+      : aloft
+        ? lean
+          ? 1 / 12
+          : 1 / 15
+        : 0.25;
   return base * (1 + relief);
 }

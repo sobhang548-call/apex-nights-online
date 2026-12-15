@@ -1,13 +1,13 @@
-import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import {
-  RACES, RACE_BY_ID, CAR_BY_ID, emptyCosmetics,
-} from '../data.js';
-import { clamp, wrapAngle, createCanvas } from '../util.js';
-import { writeSave } from '../storage.js';
-import { Vehicle } from '../car/vehicle.js';
-import { obbNormal } from './traffic.js';
-import { OnlineRace } from './online-race.js';
+// Race simulation: builds course geometry, advances checkpoints/laps, manages
+// rivals and split/online sessions, and hands presentation/results to Game and HUD.
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { RACES, RACE_BY_ID, CAR_BY_ID, emptyCosmetics } from "../data.js";
+import { clamp, wrapAngle, createCanvas } from "../util.js";
+import { writeSave } from "../storage.js";
+import { Vehicle } from "../car/vehicle.js";
+import { obbNormal } from "./traffic.js";
+import { OnlineRace } from "./online-race.js";
 
 const INTRO_TIME = 3.4;
 const COUNTDOWN_STEP = 0.9;
@@ -43,7 +43,7 @@ const CORNER_BEVEL = 5.0;
 
 function barrierTexture() {
   const { canvas, ctx } = createCanvas(128, 64);
-  ctx.fillStyle = '#d9d6cf';
+  ctx.fillStyle = "#d9d6cf";
   ctx.fillRect(0, 0, 128, 64);
   ctx.save();
   ctx.beginPath();
@@ -53,7 +53,7 @@ function barrierTexture() {
   // the old hazard chevron, and a wall of it running the length of the course is
   // exactly the "red lights during the race" the player keeps asking to have
   // deleted — the barrier must read as track furniture, never as a signal.
-  ctx.fillStyle = '#252b32';
+  ctx.fillStyle = "#252b32";
   for (let x = -64; x < 192; x += 64) {
     ctx.beginPath();
     ctx.moveTo(x, 64);
@@ -65,9 +65,9 @@ function barrierTexture() {
   }
   ctx.restore();
   const grime = ctx.createLinearGradient(0, 0, 0, 64);
-  grime.addColorStop(0, 'rgba(255,255,255,0.10)');
-  grime.addColorStop(0.55, 'rgba(0,0,0,0)');
-  grime.addColorStop(1, 'rgba(0,0,0,0.55)');
+  grime.addColorStop(0, "rgba(255,255,255,0.10)");
+  grime.addColorStop(0.55, "rgba(0,0,0,0)");
+  grime.addColorStop(1, "rgba(0,0,0,0.55)");
   ctx.fillStyle = grime;
   ctx.fillRect(0, 0, 128, 64);
   const tex = new THREE.CanvasTexture(canvas);
@@ -82,7 +82,7 @@ function checkerTexture() {
   const cell = 16;
   for (let x = 0; x < 8; x++) {
     for (let y = 0; y < 2; y++) {
-      ctx.fillStyle = (x + y) % 2 === 0 ? '#f2f3f0' : '#0b0e13';
+      ctx.fillStyle = (x + y) % 2 === 0 ? "#f2f3f0" : "#0b0e13";
       ctx.fillRect(x * cell, y * cell, cell, cell);
     }
   }
@@ -95,7 +95,7 @@ function checkerTexture() {
 export class RaceManager {
   constructor(game) {
     this.game = game;
-    this.phase = 'idle';
+    this.phase = "idle";
     this.race = null;
     this.rivals = [];
     this.time = 0;
@@ -137,7 +137,7 @@ export class RaceManager {
   }
 
   get active() {
-    return this.phase !== 'idle';
+    return this.phase !== "idle";
   }
 
   get player() {
@@ -153,7 +153,7 @@ export class RaceManager {
   }
 
   startOnline(room, transport, { resume = false } = {}) {
-    if (!room || !transport || room.status !== 'racing') return false;
+    if (!room || !transport || room.status !== "racing") return false;
     if (resume && this.onlineSession?.resync(room, transport)) return true;
     this.onlineRoam?.suspend();
     this.abort();
@@ -168,7 +168,7 @@ export class RaceManager {
     this.onlineStartAt = null;
     this.remotes.length = 0;
     this._disposeCourse();
-    this.phase = 'idle';
+    this.phase = "idle";
     this.race = null;
     this.game.hud.hideCountdown();
     this.game.hud.setRaceVisible(false);
@@ -193,10 +193,10 @@ export class RaceManager {
     this.time = 0;
     this.position = 1;
     this.playerScore = 0;
-    this.phase = 'intro';
+    this.phase = "intro";
     this.phaseTimer = 0;
     this.count = 3;
-    this.game.state = 'play';
+    this.game.state = "play";
     this.game.hud.hidePrompt();
     this.game.hud.hideResults();
     this.game.hud.setNav(null);
@@ -211,19 +211,26 @@ export class RaceManager {
     const yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
 
     this.player.setPose(p0.x, p0.z, yaw);
-    this.game.cameraMode = 'chase';
-    this.game.camera.setMode('chase');
+    this.game.cameraMode = "chase";
+    this.game.camera.setMode("chase");
     this.game.camera.snap(this.player);
 
     this._spawnRivals(p0, yaw);
     this._buildCourseVisuals();
-    this.game.hud.setObjective(`${race.name} · 1/${race.laps}`, this.distanceToFinish());
+    this.game.hud.setObjective(
+      `${race.name} · 1/${race.laps}`,
+      this.distanceToFinish(),
+    );
 
     this.game.hud.setRaceVisible(false);
     this.game.hud.setLetterbox(true);
-    this.game.hud.showIntro(race, this._distanceKm(race), this.totalRacers,
-      this.game.scaledReward(race.payout[0]));
-    this.game.camera.setMode('cinematic');
+    this.game.hud.showIntro(
+      race,
+      this._distanceKm(race),
+      this.totalRacers,
+      this.game.scaledReward(race.payout[0]),
+    );
+    this.game.camera.setMode("cinematic");
     this.game.audio.ui();
   }
 
@@ -250,7 +257,7 @@ export class RaceManager {
       score: 0,
       position: i + 1,
     }));
-    this.phase = 'countdown';
+    this.phase = "countdown";
     this.phaseTimer = 0;
     this.count = 3;
     this.time = 0;
@@ -292,7 +299,8 @@ export class RaceManager {
       const x = p0.x + rx * side;
       const z = p0.z + rz * side;
       sp.vehicle.setPose(x, z, yaw);
-      sp.vehicle.y = world && world.groundHeightAt ? world.groundHeightAt(x, z, 0) : 0;
+      sp.vehicle.y =
+        world && world.groundHeightAt ? world.groundHeightAt(x, z, 0) : 0;
       sp.vehicle._groundY = sp.vehicle.y;
       sp.vehicle._syncTransform?.();
       const proj = this._projectRouteS(sp.vehicle.pos);
@@ -302,16 +310,22 @@ export class RaceManager {
     const first = this.splitPlayers[0] && this.splitPlayers[0].vehicle;
     if (this.game.multi) this.game.multi.snapCameras();
     if (first) {
-      this.game.cameraMode = 'chase';
-      this.game.camera.setMode('chase');
+      this.game.cameraMode = "chase";
+      this.game.camera.setMode("chase");
       this.game.camera.snap(first);
     }
   }
 
   restartSplit() {
     if (!this.split || !this.splitPlayers.length) return false;
-    const players = this.splitPlayers.map((sp) => ({ name: sp.name, vehicle: sp.vehicle }));
-    return this.startSplit(this._lastRaceId, { players, laps: this._splitLaps });
+    const players = this.splitPlayers.map((sp) => ({
+      name: sp.name,
+      vehicle: sp.vehicle,
+    }));
+    return this.startSplit(this._lastRaceId, {
+      players,
+      laps: this._splitLaps,
+    });
   }
 
   endSplit() {
@@ -319,7 +333,7 @@ export class RaceManager {
     this._disposeCourse();
     this.split = false;
     this.splitPlayers.length = 0;
-    this.phase = 'idle';
+    this.phase = "idle";
     this.race = null;
     this.game.hud.hideCountdown();
     this.game.hud.setRaceVisible(false);
@@ -337,17 +351,17 @@ export class RaceManager {
       time: this.time,
       finished: sp.finished,
       finishTime: sp.finishTime,
-      countdown: this.phase === 'countdown' ? this.count : 0,
-      go: this.phase === 'racing' && this._goTimer > 0,
-      racing: this.phase === 'racing',
+      countdown: this.phase === "countdown" ? this.count : 0,
+      go: this.phase === "racing" && this._goTimer > 0,
+      racing: this.phase === "racing",
       grace: this._splitGrace > 0 ? Math.ceil(this._splitGrace) : 0,
     };
   }
 
   updateSplit(dt) {
-    if (this.phase === 'idle') return;
+    if (this.phase === "idle") return;
 
-    if (this.phase === 'countdown') {
+    if (this.phase === "countdown") {
       this.phaseTimer += dt;
       if (this.phaseTimer >= COUNTDOWN_STEP) {
         this.phaseTimer = 0;
@@ -358,12 +372,12 @@ export class RaceManager {
         } else {
           this.game.hud.showGo();
           this.game.audio.countdown(true);
-          this.phase = 'racing';
+          this.phase = "racing";
           this.time = 0;
           this._goTimer = 1.2;
           const first = this.splitPlayers[0] && this.splitPlayers[0].vehicle;
           if (first) {
-            this.game.camera.setMode('chase');
+            this.game.camera.setMode("chase");
             this.game.camera.snap(first);
           }
         }
@@ -371,7 +385,7 @@ export class RaceManager {
       return;
     }
 
-    if (this.phase !== 'racing') return;
+    if (this.phase !== "racing") return;
 
     if (this._goTimer > 0) {
       this._goTimer -= dt;
@@ -424,7 +438,8 @@ export class RaceManager {
   }
 
   _awardSplit(sp, gate, sparks) {
-    if (this.game.effects) this.game.effects.sparkBurst(gate.x, 1.4, gate.z, sparks, 0, 1, 0.7);
+    if (this.game.effects)
+      this.game.effects.sparkBurst(gate.x, 1.4, gate.z, sparks, 0, 1, 0.7);
     sp.gateIdx++;
     if (sp.gateIdx >= this.race.gates.length) {
       sp.gateIdx = 0;
@@ -435,7 +450,12 @@ export class RaceManager {
         sp.vehicle.vLong = 0;
         sp.vehicle.vLat = 0;
         sp.vehicle.yawRate = 0;
-        this.game.hud.toast(`${sp.name}`, 'CHECKERED FLAG', 'Waiting on the field', '');
+        this.game.hud.toast(
+          `${sp.name}`,
+          "CHECKERED FLAG",
+          "Waiting on the field",
+          "",
+        );
       }
     }
   }
@@ -494,7 +514,9 @@ export class RaceManager {
     if (gs === undefined) return false;
     const proj = this._advanceCourseS(holder, vehicle, dt);
     if (proj.dist > MISS_SIDE) return false;
-    return holder.courseS >= gs + (this.closedLoop ? (lap - 1) * this.routeTotal : 0);
+    return (
+      holder.courseS >= gs + (this.closedLoop ? (lap - 1) * this.routeTotal : 0)
+    );
   }
 
   _updateSplitStandings() {
@@ -506,11 +528,13 @@ export class RaceManager {
       }
     }
     const order = this.splitPlayers.slice().sort((a, b) => b.score - a.score);
-    order.forEach((sp, i) => { sp.position = i + 1; });
+    order.forEach((sp, i) => {
+      sp.position = i + 1;
+    });
   }
 
   _finishSplit() {
-    this.phase = 'finished';
+    this.phase = "finished";
     this._splitGrace = null;
     const order = this.splitPlayers.slice().sort((a, b) => b.score - a.score);
     const results = order.map((sp, i) => ({
@@ -523,7 +547,7 @@ export class RaceManager {
     }));
     this.game.audio.finish();
     this.game.multi?.showSplitResults({ race: this.race, results });
-    this.game.state = 'splitResults';
+    this.game.state = "splitResults";
   }
 
   abort() {
@@ -537,14 +561,14 @@ export class RaceManager {
     this.split = false;
     this.splitPlayers.length = 0;
     if (!this.race) {
-      this.phase = 'idle';
+      this.phase = "idle";
       return;
     }
     this.game.hud.hideIntro();
     this.game.hud.hideCountdown();
     this.game.hud.setLetterbox(false);
     this.game.hud.setRaceVisible(false);
-    this.phase = 'idle';
+    this.phase = "idle";
     this.race = null;
     this.rivals = [];
   }
@@ -553,15 +577,15 @@ export class RaceManager {
     const id = this._lastRaceId || this.race?.id;
     if (!id) return;
     this.game.hud.hideResults();
-    this.game.state = 'play';
+    this.game.state = "play";
     this.start(id);
   }
 
   continueToCity() {
     this.game.hud.hideResults();
-    this.game.state = 'play';
+    this.game.state = "play";
     this.abort();
-    this.game.cameraMode = this.game.cameraMode === 'hood' ? 'hood' : 'chase';
+    this.game.cameraMode = this.game.cameraMode === "hood" ? "hood" : "chase";
     this.game.camera.setMode(this.game.cameraMode);
     this.game.camera.snap(this.player);
     this.game._updateObjective?.();
@@ -574,7 +598,8 @@ export class RaceManager {
     const pts = [{ x: race.start.x, z: race.start.z }];
     const push = (x, z) => {
       const last = pts[pts.length - 1];
-      if (!last || Math.hypot(last.x - x, last.z - z) > 0.75) pts.push({ x, z });
+      if (!last || Math.hypot(last.x - x, last.z - z) > 0.75)
+        pts.push({ x, z });
     };
 
     if (graph) {
@@ -597,9 +622,12 @@ export class RaceManager {
     }
 
     const lastGate = race.gates[race.gates.length - 1];
-    const nearStart = Math.hypot(lastGate.x - race.start.x, lastGate.z - race.start.z) < 2;
+    const nearStart =
+      Math.hypot(lastGate.x - race.start.x, lastGate.z - race.start.z) < 2;
     const last = pts[pts.length - 1];
-    this.closedLoop = !!(nearStart && Math.hypot(last.x - race.start.x, last.z - race.start.z) < 2);
+    this.closedLoop = !!(
+      nearStart && Math.hypot(last.x - race.start.x, last.z - race.start.z) < 2
+    );
     if (this.closedLoop) {
       last.x = race.start.x;
       last.z = race.start.z;
@@ -617,7 +645,10 @@ export class RaceManager {
     this.routeLens = new Array(this.route.length).fill(0);
     let total = 0;
     for (let i = 1; i < this.route.length; i++) {
-      total += Math.hypot(this.route[i].x - this.route[i - 1].x, this.route[i].z - this.route[i - 1].z);
+      total += Math.hypot(
+        this.route[i].x - this.route[i - 1].x,
+        this.route[i].z - this.route[i - 1].z,
+      );
       this.routeLens[i] = total;
     }
     this.routeTotal = total;
@@ -671,24 +702,42 @@ export class RaceManager {
     const r = this.wallRoute;
     const half = (this.roadHalf || 14) + 5;
     const segs = [];
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity;
     for (let i = 1; i < r.length; i++) {
-      const a = r[i - 1], b = r[i];
-      const dx = b.x - a.x, dz = b.z - a.z;
+      const a = r[i - 1],
+        b = r[i];
+      const dx = b.x - a.x,
+        dz = b.z - a.z;
       const len2 = dx * dx + dz * dz;
       if (len2 < 1) continue;
       segs.push({
-        ax: a.x, az: a.z, dx, dz, len2,
-        minX: Math.min(a.x, b.x) - half, maxX: Math.max(a.x, b.x) + half,
-        minZ: Math.min(a.z, b.z) - half, maxZ: Math.max(a.z, b.z) + half,
+        ax: a.x,
+        az: a.z,
+        dx,
+        dz,
+        len2,
+        minX: Math.min(a.x, b.x) - half,
+        maxX: Math.max(a.x, b.x) + half,
+        minZ: Math.min(a.z, b.z) - half,
+        maxZ: Math.max(a.z, b.z) + half,
       });
-      minX = Math.min(minX, a.x, b.x); maxX = Math.max(maxX, a.x, b.x);
-      minZ = Math.min(minZ, a.z, b.z); maxZ = Math.max(maxZ, a.z, b.z);
+      minX = Math.min(minX, a.x, b.x);
+      maxX = Math.max(maxX, a.x, b.x);
+      minZ = Math.min(minZ, a.z, b.z);
+      maxZ = Math.max(maxZ, a.z, b.z);
     }
     this._blockSegs = segs;
     this._blockHalf = half;
     this._blockBounds = segs.length
-      ? { minX: minX - half, maxX: maxX + half, minZ: minZ - half, maxZ: maxZ + half }
+      ? {
+          minX: minX - half,
+          maxX: maxX + half,
+          minZ: minZ - half,
+          maxZ: maxZ + half,
+        }
       : null;
   }
 
@@ -719,7 +768,10 @@ export class RaceManager {
     for (let i = 0; i < n; i++) {
       const b = pts[i];
       const isCorner = i > 0 && i < n - 1;
-      if (!isCorner) { out.push({ x: b.x, z: b.z }); continue; }
+      if (!isCorner) {
+        out.push({ x: b.x, z: b.z });
+        continue;
+      }
       const a = pts[i - 1];
       const d = pts[i + 1];
       const inX = b.x - a.x;
@@ -728,14 +780,20 @@ export class RaceManager {
       const outZ = d.z - b.z;
       const l1 = Math.hypot(inX, inZ);
       const l2 = Math.hypot(outX, outZ);
-      if (l1 < 2 || l2 < 2) { out.push({ x: b.x, z: b.z }); continue; }
+      if (l1 < 2 || l2 < 2) {
+        out.push({ x: b.x, z: b.z });
+        continue;
+      }
       const u1x = inX / l1;
       const u1z = inZ / l1;
       const u2x = outX / l2;
       const u2z = outZ / l2;
       const dot = u1x * u2x + u1z * u2z;
       // Gentle bends stay as they are; junction turns get the cut.
-      if (dot > 0.9) { out.push({ x: b.x, z: b.z }); continue; }
+      if (dot > 0.9) {
+        out.push({ x: b.x, z: b.z });
+        continue;
+      }
       const cut = Math.min(ROUTE_CHAMFER, l1 * 0.4, l2 * 0.4);
       out.push({ x: b.x - u1x * cut, z: b.z - u1z * cut });
       out.push({ x: b.x + u2x * cut, z: b.z + u2z * cut });
@@ -781,14 +839,17 @@ export class RaceManager {
       const nz = u1x;
       let cx = sx + nx * rr;
       let cz = sz + nz * rr;
-      if (Math.abs(Math.hypot(ex - cx, ez - cz) - rr) > Math.abs(Math.hypot(ex - (sx - nx * rr), ez - (sz - nz * rr)) - rr)) {
+      if (
+        Math.abs(Math.hypot(ex - cx, ez - cz) - rr) >
+        Math.abs(Math.hypot(ex - (sx - nx * rr), ez - (sz - nz * rr)) - rr)
+      ) {
         cx = sx - nx * rr;
         cz = sz - nz * rr;
       }
       const a0 = Math.atan2(sz - cz, sx - cx);
       const a1 = Math.atan2(ez - cz, ex - cx);
       const da = wrapAngle(a1 - a0);
-      const steps = Math.max(2, Math.ceil(Math.abs(da) * rr / 1.6));
+      const steps = Math.max(2, Math.ceil((Math.abs(da) * rr) / 1.6));
       for (let k = 1; k < steps; k++) {
         const a = a0 + (da * k) / steps;
         push(cx + Math.cos(a) * rr, cz + Math.sin(a) * rr, 1 / rr);
@@ -802,13 +863,19 @@ export class RaceManager {
       const c = P(i + 1);
       const l1 = Math.hypot(b.x - a.x, b.z - a.z);
       const l2 = Math.hypot(c.x - b.x, c.z - b.z);
-      if (l1 < 2 || l2 < 2) { push(b.x, b.z, 0); return; }
+      if (l1 < 2 || l2 < 2) {
+        push(b.x, b.z, 0);
+        return;
+      }
       const u1x = (b.x - a.x) / l1;
       const u1z = (b.z - a.z) / l1;
       const u2x = (c.x - b.x) / l2;
       const u2z = (c.z - b.z) / l2;
       const ang = Math.acos(clamp(u1x * u2x + u1z * u2z, -1, 1));
-      if (ang < 0.06) { push(b.x, b.z, 0); return; }
+      if (ang < 0.06) {
+        push(b.x, b.z, 0);
+        return;
+      }
       const t = Math.min(R * Math.tan(ang / 2), l1 * 0.48, l2 * 0.48);
       const sx = b.x - u1x * t;
       const sz = b.z - u1z * t;
@@ -845,7 +912,10 @@ export class RaceManager {
       const steps = Math.floor(len / 6);
       for (let k = 1; k <= steps; k++) {
         const t = (k * 6) / len;
-        dense.push({ x: pts[i].x + (b.x - pts[i].x) * t, z: pts[i].z + (b.z - pts[i].z) * t });
+        dense.push({
+          x: pts[i].x + (b.x - pts[i].x) * t,
+          z: pts[i].z + (b.z - pts[i].z) * t,
+        });
         denseCurv.push(0);
       }
     }
@@ -905,7 +975,11 @@ export class RaceManager {
     for (let pass = 0; pass < (closed ? 3 : 1); pass++) {
       for (let i = count - 2; i >= 0; i--) {
         const ds = lens[i + 1] - lens[i];
-        if (ds > 0.05) speed[i] = Math.min(speed[i], Math.sqrt(speed[i + 1] * speed[i + 1] + 2 * brakeA * ds));
+        if (ds > 0.05)
+          speed[i] = Math.min(
+            speed[i],
+            Math.sqrt(speed[i + 1] * speed[i + 1] + 2 * brakeA * ds),
+          );
       }
       if (closed) {
         // The array closes back onto its first sample, so the wrap step is
@@ -914,7 +988,10 @@ export class RaceManager {
         // from the last real corner to the seam read as unlimited — rivals
         // met the finish hairpin flat out.
         const ds = total - lens[count - 1];
-        speed[count - 1] = Math.min(speed[count - 1], Math.sqrt(speed[0] * speed[0] + 2 * brakeA * ds));
+        speed[count - 1] = Math.min(
+          speed[count - 1],
+          Math.sqrt(speed[0] * speed[0] + 2 * brakeA * ds),
+        );
       }
     }
 
@@ -950,7 +1027,9 @@ export class RaceManager {
   _aiSpeedAt(s) {
     const ai = this.ai;
     if (!ai) return 30;
-    const d = ai.closed ? ((s % ai.total) + ai.total) % ai.total : clamp(s, 0, ai.total);
+    const d = ai.closed
+      ? ((s % ai.total) + ai.total) % ai.total
+      : clamp(s, 0, ai.total);
     const lens = ai.lens;
     let lo = 1;
     let hi = lens.length - 1;
@@ -960,7 +1039,11 @@ export class RaceManager {
       else hi = mid;
     }
     const prev = Math.max(0, lo - 1);
-    const t = clamp((d - lens[prev]) / Math.max(0.001, lens[lo] - lens[prev]), 0, 1);
+    const t = clamp(
+      (d - lens[prev]) / Math.max(0.001, lens[lo] - lens[prev]),
+      0,
+      1,
+    );
     // Interpolate kinetic energy, not the lower endpoint of a six-metre bin.
     // The backward pass describes v² = u² + 2as along this actual distance.
     return Math.sqrt(ai.speed[prev] ** 2 * (1 - t) + ai.speed[lo] ** 2 * t);
@@ -982,7 +1065,9 @@ export class RaceManager {
   _aiCurvAt(s) {
     const ai = this.ai;
     if (!ai || !ai.curv) return 0;
-    const d = ai.closed ? ((s % ai.total) + ai.total) % ai.total : clamp(s, 0, ai.total);
+    const d = ai.closed
+      ? ((s % ai.total) + ai.total) % ai.total
+      : clamp(s, 0, ai.total);
     const lens = ai.lens;
     let lo = 1;
     let hi = lens.length - 1;
@@ -1001,7 +1086,8 @@ export class RaceManager {
     const lens = ai.lens;
     const n = pts.length;
     const last = n - 1;
-    const px = pos.x, pz = pos.z;
+    const px = pos.x,
+      pz = pos.z;
     let best = Infinity;
     let best2 = Infinity;
     let bs = 0;
@@ -1040,9 +1126,8 @@ export class RaceManager {
     // the whole course five times a frame and scanning 97 segments.
     if (hint >= 1 && hint <= last) {
       const span = 48;
-      const wrap = (k) => (ai.closed
-        ? ((((hint + k - 1) % last) + last) % last) + 1
-        : hint + k);
+      const wrap = (k) =>
+        ai.closed ? ((((hint + k - 1) % last) + last) % last) + 1 : hint + k;
       // The hinted leg first: it is the one the car was nearest a frame ago, so
       // it usually answers within a metre. With a finite `best` from leg one,
       // every other leg in the window is rejected on its centre distance in two
@@ -1076,7 +1161,8 @@ export class RaceManager {
   _projectRouteS(pos) {
     const route = this.route;
     if (!route || route.length < 2) return { s: 0, dist: 0, idx: 0 };
-    const px = pos.x, pz = pos.z;
+    const px = pos.x,
+      pz = pos.z;
     let s = 0;
     let dist = Infinity;
     let dist2 = Infinity;
@@ -1174,7 +1260,8 @@ export class RaceManager {
       const outYaw = Math.atan2(c.x - b.x, c.z - b.z);
       const delta = wrapAngle(outYaw - inYaw);
       const ang = Math.abs(delta);
-      if (ang > 0.3) return { d: Math.max(0, d), ang, dir: Math.sign(delta) || 1 };
+      if (ang > 0.3)
+        return { d: Math.max(0, d), ang, dir: Math.sign(delta) || 1 };
     }
     return null;
   }
@@ -1200,17 +1287,22 @@ export class RaceManager {
   // ── course visuals ────────────────────────────────────────
   _buildCourseVisuals() {
     const group = new THREE.Group();
-    group.name = 'race-course';
+    group.name = "race-course";
     this.game.scene.add(group);
     this.courseGroup = group;
 
     const checker = checkerTexture();
     this._checkerTex = checker;
     const startMat = new THREE.MeshBasicMaterial({
-      map: checker, polygonOffset: true, polygonOffsetFactor: -4,
+      map: checker,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
     });
     const finishMat = new THREE.MeshBasicMaterial({
-      map: checker, color: 0xffcf7a, polygonOffset: true, polygonOffsetFactor: -4,
+      map: checker,
+      color: 0xffcf7a,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
     });
 
     const p0 = this.route[0];
@@ -1256,8 +1348,9 @@ export class RaceManager {
       const horizontal = Math.abs(ex - sx) >= Math.abs(ez - sz);
       const runLen = horizontal ? Math.abs(ex - sx) : Math.abs(ez - sz);
       if (runLen < 0.6) return;
-      const key = `${Math.min(sx, ex).toFixed(1)}:${Math.min(sz, ez).toFixed(1)}`
-        + `:${Math.max(sx, ex).toFixed(1)}:${Math.max(sz, ez).toFixed(1)}`;
+      const key =
+        `${Math.min(sx, ex).toFixed(1)}:${Math.min(sz, ez).toFixed(1)}` +
+        `:${Math.max(sx, ex).toFixed(1)}:${Math.max(sz, ez).toFixed(1)}`;
       if (seen.has(key)) return;
       seen.add(key);
 
@@ -1288,7 +1381,7 @@ export class RaceManager {
         maxX: horizontal ? Math.max(sx, ex) : cx + 0.6,
         minZ: horizontal ? cz - 0.6 : Math.min(sz, ez),
         maxZ: horizontal ? cz + 0.6 : Math.max(sz, ez),
-        tag: 'racewall',
+        tag: "racewall",
       };
       if (world) {
         world.addCollider(col);
@@ -1301,8 +1394,9 @@ export class RaceManager {
     const addDiag = (sx, sz, ex, ez) => {
       const len = Math.hypot(ex - sx, ez - sz);
       if (len < 0.6) return;
-      const key = `d:${Math.min(sx, ex).toFixed(1)}:${Math.min(sz, ez).toFixed(1)}`
-        + `:${Math.max(sx, ex).toFixed(1)}:${Math.max(sz, ez).toFixed(1)}`;
+      const key =
+        `d:${Math.min(sx, ex).toFixed(1)}:${Math.min(sz, ez).toFixed(1)}` +
+        `:${Math.max(sx, ex).toFixed(1)}:${Math.max(sz, ez).toFixed(1)}`;
       if (seen.has(key)) return;
       seen.add(key);
       const cx = (sx + ex) / 2;
@@ -1326,7 +1420,12 @@ export class RaceManager {
       // an axis-aligned box around a diagonal wall would be a fat invisible
       // square parked in the middle of the corner.
       const col = {
-        cx, cz, yaw, hx: len / 2, hz: WALL_THICK / 2, tag: 'racewall',
+        cx,
+        cz,
+        yaw,
+        hx: len / 2,
+        hz: WALL_THICK / 2,
+        tag: "racewall",
       };
       if (world) {
         world.addCollider(col);
@@ -1381,8 +1480,10 @@ export class RaceManager {
         const l1 = Math.hypot(d1x, d1z);
         const l2 = Math.hypot(d2x, d2z);
         if (l1 < 2 || l2 < 2) continue;
-        const u1x = d1x / l1, u1z = d1z / l1;
-        const u2x = d2x / l2, u2z = d2z / l2;
+        const u1x = d1x / l1,
+          u1z = d1z / l1;
+        const u2x = d2x / l2,
+          u2z = d2z / l2;
         const dot = u1x * u2x + u1z * u2z;
         const cross = u1x * u2z - u1z * u2x;
         if (Math.abs(dot) > 0.25) continue;
@@ -1396,8 +1497,10 @@ export class RaceManager {
         const n2x = left ? -u2z : u2z;
         const n2z = left ? u2x : -u2x;
 
-        const ring1 = Math.abs(u1x) > 0.5 ? Math.abs(b.z) > 960 : Math.abs(b.x) > 960;
-        const ring2 = Math.abs(u2x) > 0.5 ? Math.abs(c.z) > 960 : Math.abs(c.x) > 960;
+        const ring1 =
+          Math.abs(u1x) > 0.5 ? Math.abs(b.z) > 960 : Math.abs(b.x) > 960;
+        const ring2 =
+          Math.abs(u2x) > 0.5 ? Math.abs(c.z) > 960 : Math.abs(c.x) > 960;
         const trim1 = ring1 ? WALL_TRIM_RING : WALL_TRIM;
         const trim2 = ring2 ? WALL_TRIM_RING : WALL_TRIM;
         if (l1 <= trim1 * 2 + 5 || l2 <= trim2 * 2 + 5) continue;
@@ -1411,12 +1514,24 @@ export class RaceManager {
         const cornerX = b.x + n1x * off1 + n2x * off2;
         const cornerZ = b.z + n1z * off1 + n2z * off2;
 
-        addRun(p1x, p1z, cornerX - u1x * CORNER_BEVEL, cornerZ - u1z * CORNER_BEVEL);
-        addDiag(
-          cornerX - u1x * CORNER_BEVEL, cornerZ - u1z * CORNER_BEVEL,
-          cornerX + u2x * CORNER_BEVEL, cornerZ + u2z * CORNER_BEVEL,
+        addRun(
+          p1x,
+          p1z,
+          cornerX - u1x * CORNER_BEVEL,
+          cornerZ - u1z * CORNER_BEVEL,
         );
-        addRun(cornerX + u2x * CORNER_BEVEL, cornerZ + u2z * CORNER_BEVEL, p2x, p2z);
+        addDiag(
+          cornerX - u1x * CORNER_BEVEL,
+          cornerZ - u1z * CORNER_BEVEL,
+          cornerX + u2x * CORNER_BEVEL,
+          cornerZ + u2z * CORNER_BEVEL,
+        );
+        addRun(
+          cornerX + u2x * CORNER_BEVEL,
+          cornerZ + u2z * CORNER_BEVEL,
+          p2x,
+          p2z,
+        );
       }
     }
 
@@ -1424,7 +1539,9 @@ export class RaceManager {
       const merged = mergeGeometries(bodies, false);
       bodies.forEach((g) => g.dispose());
       const mat = new THREE.MeshStandardMaterial({
-        map: barrierTexture(), roughness: 0.72, metalness: 0.08,
+        map: barrierTexture(),
+        roughness: 0.72,
+        metalness: 0.08,
       });
       const mesh = new THREE.Mesh(merged, mat);
       mesh.receiveShadow = true;
@@ -1434,7 +1551,10 @@ export class RaceManager {
     if (caps.length) {
       const merged = mergeGeometries(caps, false);
       caps.forEach((g) => g.dispose());
-      const mat = new THREE.MeshBasicMaterial({ color: 0x25e0ff, toneMapped: false });
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x25e0ff,
+        toneMapped: false,
+      });
       mat.color.multiplyScalar(2.1);
       this.courseGroup.add(new THREE.Mesh(merged, mat));
     }
@@ -1498,7 +1618,16 @@ export class RaceManager {
       vehicle.aiAssist = true;
       // Heavier contact bodies, with the same power/drag per kilogram. Merely
       // adding ballast also cut acceleration by a third and broke race pacing.
-      for (const key of ['mass', 'izz', 'fMax', 'powerW', 'rollForce', 'dragK', 'cla']) vehicle[key] *= 1.5;
+      for (const key of [
+        "mass",
+        "izz",
+        "fMax",
+        "powerW",
+        "rollForce",
+        "dragK",
+        "cla",
+      ])
+        vehicle[key] *= 1.5;
       vehicle.setNight(this.game.sky ? this.game.sky.night : 0);
       this.game.warmShaders(vehicle.root);
       // A touch of extra bite so the field can actually corner cleanly.
@@ -1542,10 +1671,17 @@ export class RaceManager {
     if (this.onlineSession) return this.onlineSession.controls();
     // Game calls controls BEFORE player.update, but race.update afterwards.
     // Taking this snapshot in update misses the player's entire sweep.
-    if (this.phase === 'racing' && !this.split) this._rememberContactPose(this.player);
+    if (this.phase === "racing" && !this.split)
+      this._rememberContactPose(this.player);
     const input = this.game.input;
-    if (this.phase !== 'racing') {
-      return { throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false };
+    if (this.phase !== "racing") {
+      return {
+        throttle: 0,
+        brake: 0,
+        steer: 0,
+        handbrake: false,
+        boost: false,
+      };
     }
     return {
       throttle: input.throttle,
@@ -1558,9 +1694,11 @@ export class RaceManager {
 
   // ── update ────────────────────────────────────────────────
   update(dt, options = {}) {
-    if (this.phase === 'idle') return;
+    if (this.phase === "idle") return;
     const { presentation = true, presentationDt = dt } = options;
-    const visualDt = Number.isFinite(presentationDt) ? Math.max(0, presentationDt) : dt;
+    const visualDt = Number.isFinite(presentationDt)
+      ? Math.max(0, presentationDt)
+      : dt;
     if (this.split) {
       this.updateSplit(dt);
       return;
@@ -1570,12 +1708,13 @@ export class RaceManager {
       return;
     }
 
-    if (this.phase === 'intro') {
+    if (this.phase === "intro") {
       this.phaseTimer += dt;
       const p = clamp(this.phaseTimer / INTRO_TIME, 0, 1);
-      if (presentation) this.game.camera.updateCinematic(visualDt, this.player, p, 12);
+      if (presentation)
+        this.game.camera.updateCinematic(visualDt, this.player, p, 12);
       if (this.phaseTimer >= INTRO_TIME) {
-        this.phase = 'countdown';
+        this.phase = "countdown";
         this.phaseTimer = 0;
         this.game.hud.hideIntro();
         this.game.hud.showCountdown(3);
@@ -1584,9 +1723,10 @@ export class RaceManager {
       return;
     }
 
-    if (this.phase === 'countdown') {
+    if (this.phase === "countdown") {
       this.phaseTimer += dt;
-      if (presentation) this.game.camera.updateCinematic(visualDt, this.player, 1, 12);
+      if (presentation)
+        this.game.camera.updateCinematic(visualDt, this.player, 1, 12);
       if (this.phaseTimer >= COUNTDOWN_STEP) {
         this.phaseTimer = 0;
         this.count--;
@@ -1596,12 +1736,14 @@ export class RaceManager {
         } else {
           this.game.hud.showGo();
           this.game.audio.countdown(true);
-          this.phase = 'racing';
+          this.phase = "racing";
           this.time = 0;
           this._goTimer = 1.2;
           this.game.hud.setLetterbox(false);
           this.game.hud.setRaceVisible(true);
-          this.game.camera.setMode(this.game.cameraMode === 'hood' ? 'hood' : 'chase');
+          this.game.camera.setMode(
+            this.game.cameraMode === "hood" ? "hood" : "chase",
+          );
           this.game.camera.snap(this.player);
           this._lastRaceId = this.race.id;
         }
@@ -1609,7 +1751,7 @@ export class RaceManager {
       return;
     }
 
-    if (this.phase !== 'racing') return;
+    if (this.phase !== "racing") return;
 
     if (this._goTimer > 0) {
       this._goTimer -= dt;
@@ -1620,7 +1762,7 @@ export class RaceManager {
     this._updateRivals(dt);
     this._separate(dt);
     this._updatePlayerProgress(dt);
-    if (this.phase !== 'racing') return;
+    if (this.phase !== "racing") return;
     this._updateStandings();
 
     if (presentation) {
@@ -1640,7 +1782,8 @@ export class RaceManager {
     const gate = gates[this.nextIdx];
     const dx = this.player.pos.x - gate.x;
     const dz = this.player.pos.z - gate.z;
-    const isFinish = this.nextIdx >= gates.length - 1 && this.lap >= this.race.laps;
+    const isFinish =
+      this.nextIdx >= gates.length - 1 && this.lap >= this.race.laps;
     // The last gate of the last lap is the painted line, so it is judged by
     // course distance past the paint rather than by a 16 m circle around it.
     const inside = !isFinish && Math.hypot(dx, dz) < GATE_RADIUS;
@@ -1648,7 +1791,9 @@ export class RaceManager {
     // drove past a checkpoint they never entered, kept aiming at it, and the lap
     // counter stopped moving. Same continuous course distance the rivals and every
     // split driver are scored on, so the flag cannot fall before the paint.
-    const through = !inside && this._gateReached(this, this.player, this.nextIdx, this.lap, dt);
+    const through =
+      !inside &&
+      this._gateReached(this, this.player, this.nextIdx, this.lap, dt);
     if (!inside && !through) return;
 
     this.game.audio.ui();
@@ -1673,7 +1818,12 @@ export class RaceManager {
 
   lapToast() {
     const left = this.race.laps - this.lap + 1;
-    this.game.hud.toast('LAP', `LAP ${this.lap} OF ${this.race.laps}`, left === 1 ? 'FINAL LAP' : `${left} LAPS TO GO`, '');
+    this.game.hud.toast(
+      "LAP",
+      `LAP ${this.lap} OF ${this.race.laps}`,
+      left === 1 ? "FINAL LAP" : `${left} LAPS TO GO`,
+      "",
+    );
   }
 
   _updateRivals(dt) {
@@ -1683,13 +1833,15 @@ export class RaceManager {
     // opening races stay a warm-up for a stock starter car while the late ones
     // run at the limit of the AI line. Difficulty alone was not enough: it
     // pinned the first event to almost the same pace as the last.
-    const wins = this.save && this.save.completed ? this.save.completed.length : 0;
+    const wins =
+      this.save && this.save.completed ? this.save.completed.length : 0;
     const ramp = 1 + Math.min(0.14, wins * 0.014);
     const pace = clamp((0.5 + diff * 0.07) * ramp, 0.48, 0.94);
     // How much of the corner speed the precomputed line they may actually use.
     const cornerCap = 0.8 + Math.min(0.15, diff * 0.02 + wins * 0.008);
     const traffic = this.game.traffic;
-    const playerS = this._projectRouteS(this.player.pos).s + (this.lap - 1) * this.routeTotal;
+    const playerS =
+      this._projectRouteS(this.player.pos).s + (this.lap - 1) * this.routeTotal;
 
     // Snapshot the whole field before any rival moves (not inside pair solving).
     for (const r of this.rivals) this._rememberContactPose(r.vehicle);
@@ -1737,11 +1889,22 @@ export class RaceManager {
       // Reached the end of a point-to-point course with a checkpoint still
       // outstanding: drop the car back before the missed gate instead of
       // letting it circle the endpoint forever.
-      if (!this.closedLoop && r.gateIdx < race.gates.length - 1 && proj.s > this.routeTotal - 4) {
-        const back = Math.max(0, (this.gateS ? this.gateS[r.gateIdx] : this.routeTotal) - 40);
+      if (
+        !this.closedLoop &&
+        r.gateIdx < race.gates.length - 1 &&
+        proj.s > this.routeTotal - 4
+      ) {
+        const back = Math.max(
+          0,
+          (this.gateS ? this.gateS[r.gateIdx] : this.routeTotal) - 40,
+        );
         const here = this._pointAtDistance(back);
         const ahead = this._pointAtDistance(back + 20);
-        v.setPose(here.x, here.z, Math.atan2(ahead.x - here.x, ahead.z - here.z));
+        v.setPose(
+          here.x,
+          here.z,
+          Math.atan2(ahead.x - here.x, ahead.z - here.z),
+        );
         this._rememberContactPose(v);
         v.vLong = 10;
         r.prevS = back;
@@ -1760,14 +1923,23 @@ export class RaceManager {
       // Rivals launch behind the first route point, so ignore the brief
       // "off course" reading while the field rolls up to the start line.
       const launched = this.time > 2.5;
-      if (launched && !r.contactHold && (proj.dist > 16 || (headingError > 2.1 && speed > 6))) r.offRoute += dt;
+      if (
+        launched &&
+        !r.contactHold &&
+        (proj.dist > 16 || (headingError > 2.1 && speed > 6))
+      )
+        r.offRoute += dt;
       else r.offRoute = Math.max(0, r.offRoute - dt * 2);
       if (r.offRoute > 1.2) {
         r.offRoute = 0;
         const here = this._pointAtDistance(proj.s + 3);
         const ahead = this._pointAtDistance(proj.s + 22);
         const keep = Math.min(16, Math.max(8, speed * 0.45));
-        v.setPose(here.x, here.z, Math.atan2(ahead.x - here.x, ahead.z - here.z));
+        v.setPose(
+          here.x,
+          here.z,
+          Math.atan2(ahead.x - here.x, ahead.z - here.z),
+        );
         this._rememberContactPose(v);
         v.vLong = keep;
         v.fuel = Math.max(v.fuel, 30);
@@ -1792,18 +1964,32 @@ export class RaceManager {
       const gripCircle = 9.81 * 1.04 * grip;
       const profileScale = cornerCap * Math.sqrt(Math.min(1, grip / 1.05));
       const pathCurv = this._aiCurvAt(aiP.s + 2);
-      const latUse = clamp(pathCurv * speed * speed / gripCircle, 0, 1);
-      const brakeA = Math.max(2, Math.min(6.5, gripCircle * 0.68,
-        9.81 * 1.45 * (v.stats.brake || 1) * 0.65));
-      const brakeLook = clamp(speed * speed / (2 * brakeA) + speed * 0.3, 18, 200);
+      const latUse = clamp((pathCurv * speed * speed) / gripCircle, 0, 1);
+      const brakeA = Math.max(
+        2,
+        Math.min(
+          6.5,
+          gripCircle * 0.68,
+          9.81 * 1.45 * (v.stats.brake || 1) * 0.65,
+        ),
+      );
+      const brakeLook = clamp(
+        (speed * speed) / (2 * brakeA) + speed * 0.3,
+        18,
+        200,
+      );
       let profile = this._aiSpeedAt(aiP.s) * profileScale;
       // Future samples limit today's speed by their TRUE remaining distance.
       // Looking only half a second ahead cannot brake for a fast straight into
       // a tight turn; treating that sample as today's speed brakes too early.
       for (let d = 6; d <= brakeLook; d += 6) {
         const cornerSpeed = this._aiSpeedAt(aiP.s + d) * profileScale;
-        profile = Math.min(profile, Math.sqrt(cornerSpeed ** 2
-          + 2 * brakeA * Math.max(0, d - speed * 0.3)));
+        profile = Math.min(
+          profile,
+          Math.sqrt(
+            cornerSpeed ** 2 + 2 * brakeA * Math.max(0, d - speed * 0.3),
+          ),
+        );
       }
       // The rubber band may only lift straight-line pace. Scaling the corner
       // limit with it put trailing cars into junctions above the grip the
@@ -1827,7 +2013,10 @@ export class RaceManager {
         if (Math.abs(side) > 3.2) return;
         // Latch the passing side until the manoeuvre clears, rather than
         // switching each time the lead car crosses our centreline.
-        const want = Math.abs(side) > 0.65 ? -Math.sign(side) : (r.passSide || Math.sign(r.laneBias) || 1);
+        const want =
+          Math.abs(side) > 0.65
+            ? -Math.sign(side)
+            : r.passSide || Math.sign(r.laneBias) || 1;
         const push = 2.6 + (3.2 - Math.abs(side)) * 0.4;
         if (ahead <= 1) {
           // Abreast: both cars aim at the same line and lean into each other
@@ -1843,7 +2032,8 @@ export class RaceManager {
           target = Math.min(target, follow);
         }
       };
-      if (traffic) for (const c of traffic.cars) scan(c.pos.x, c.pos.z, c.speed, 26);
+      if (traffic)
+        for (const c of traffic.cars) scan(c.pos.x, c.pos.z, c.speed, 26);
       const myS = (r.lap - 1) * this.routeTotal + r.routeS;
       for (const other of this.rivals) {
         if (other === r) continue;
@@ -1852,7 +2042,13 @@ export class RaceManager {
         // locked 20 km/h pair that neither one can ever break. Only a rival
         // that is genuinely further round the course may set the pace.
         const aheadS = (other.lap - 1) * this.routeTotal + other.routeS - myS;
-        scan(other.vehicle.pos.x, other.vehicle.pos.z, other.vehicle.speedMs, 20, aheadS > 0.5);
+        scan(
+          other.vehicle.pos.x,
+          other.vehicle.pos.z,
+          other.vehicle.speedMs,
+          20,
+          aheadS > 0.5,
+        );
       }
       scan(this.player.pos.x, this.player.pos.z, this.player.speedMs, 16);
 
@@ -1871,8 +2067,13 @@ export class RaceManager {
       const wantedBias = clamp(r.laneBias + dodge, -4.5, 4.5);
       // Keep real lane width at speed, but slew changes slowly: fading the
       // width itself collapsed three rivals onto the same racing line.
-      r.aimBias = (r.aimBias ?? r.laneBias) + clamp(wantedBias - (r.aimBias ?? r.laneBias),
-        -dt * (speed > 30 ? 1.4 : 3), dt * (speed > 30 ? 1.4 : 3));
+      r.aimBias =
+        (r.aimBias ?? r.laneBias) +
+        clamp(
+          wantedBias - (r.aimBias ?? r.laneBias),
+          -dt * (speed > 30 ? 1.4 : 3),
+          dt * (speed > 30 ? 1.4 : 3),
+        );
       const bias = r.aimBias;
       const aimX = aim.x + Math.cos(aim.yaw) * bias;
       const aimZ = aim.z - Math.sin(aim.yaw) * bias;
@@ -1909,7 +2110,8 @@ export class RaceManager {
       // Brake straight, then turn. The pedal unloads the rear axle, so the
       // lock is faded with it; the assist in Vehicle already stops a slide
       // from becoming a spin, so the car may keep most of its steering.
-      if ((r.brake || 0) > 0.02) steerCmd *= clamp(1 - (r.brake || 0) * 0.55, 0.45, 1);
+      if ((r.brake || 0) > 0.02)
+        steerCmd *= clamp(1 - (r.brake || 0) * 0.55, 0.45, 1);
       // Grip-circle limit: the curvature the wheel asks for may not exceed
       // mu*g/v², so a car arriving hot is steered gently instead of being
       // commanded into a spin it then has to catch. At speed the model has
@@ -1919,11 +2121,13 @@ export class RaceManager {
       // A deadband plus a wide band: an overspeed of a couple of km/h used to
       // command most of the pedal, which unloaded the rear axle for no reason.
       const braked = clamp((speed - target - 0.6) / 3, 0, 1);
-      const kappaDemand = Math.tan(clamp(steerCmd, -1, 1) * maxSteer) / v.wheelbase;
+      const kappaDemand =
+        Math.tan(clamp(steerCmd, -1, 1) * maxSteer) / v.wheelbase;
       const speedSlack = clamp(1 - Math.max(0, speed - 30) / 70, 0.58, 1);
       const gripPool = gripCircle * speedSlack * (1 - 0.62 * (r.brake || 0));
       const kappaGrip = gripPool / Math.max(36, speed * speed);
-      if (Math.abs(kappaDemand) > kappaGrip) steerCmd *= kappaGrip / Math.abs(kappaDemand);
+      if (Math.abs(kappaDemand) > kappaGrip)
+        steerCmd *= kappaGrip / Math.abs(kappaDemand);
       // Already sliding? Unwind the lock and counter-steer so the slide is
       // caught rather than pinned into a spin. Slip is signed by the lateral
       // velocity, so steering with that sign turns the wheels into the slide.
@@ -1932,7 +2136,8 @@ export class RaceManager {
       // a straight before the pursuit loop sees any heading error at all.
       if (Math.abs(v.slipAngle) > 0.05) {
         const counter = clamp((Math.abs(v.slipAngle) - 0.05) * 3.0, 0, 1);
-        steerCmd = steerCmd * (1 - counter) + Math.sign(v.slipAngle) * counter * 0.9;
+        steerCmd =
+          steerCmd * (1 - counter) + Math.sign(v.slipAngle) * counter * 0.9;
       }
       // Braking spends the same tyres as cornering, and this car unloads its
       // rear axle under the pedal — full brake with any lock at all spins it.
@@ -1940,21 +2145,38 @@ export class RaceManager {
       // the carrot sits in the coming corner, so a transient heading error
       // would lift the pedal on every straight and send the car in hot.
       const slipping = Math.abs(v.slipAngle) > 0.3;
-      const actualLat = Math.abs(v.yawRate) * speed / gripCircle;
-      const brakeBudget = clamp(1 - Math.max(latUse, actualLat) * 1.25, 0.05, 1);
+      const actualLat = (Math.abs(v.yawRate) * speed) / gripCircle;
+      const brakeBudget = clamp(
+        1 - Math.max(latUse, actualLat) * 1.25,
+        0.05,
+        1,
+      );
       const wantBrake = braked * brakeBudget * (slipping ? 0 : 1);
       // Ramp the pedal: a snap release throws the weight back onto the rear
       // mid-corner and kicks the tail out.
-      r.brake = clamp((r.brake || 0) + clamp(wantBrake - (r.brake || 0), -6 * dt, 9 * dt), 0, 1);
-      const wantThrottle = slipping || r.brake > 0.08 ? 0
-        : clamp((target - speed) / 3.5, 0.06, 1) * clamp(1 - latUse * 0.4, 0.45, 1);
-      r.throttle = clamp((r.throttle || 0) + clamp(wantThrottle - (r.throttle || 0), -5 * dt, 1.8 * dt), 0, 1);
+      r.brake = clamp(
+        (r.brake || 0) + clamp(wantBrake - (r.brake || 0), -6 * dt, 9 * dt),
+        0,
+        1,
+      );
+      const wantThrottle =
+        slipping || r.brake > 0.08
+          ? 0
+          : clamp((target - speed) / 3.5, 0.06, 1) *
+            clamp(1 - latUse * 0.4, 0.45, 1);
+      r.throttle = clamp(
+        (r.throttle || 0) +
+          clamp(wantThrottle - (r.throttle || 0), -5 * dt, 1.8 * dt),
+        0,
+        1,
+      );
       const ctrl = {
         throttle: r.brake > 0.12 ? 0 : r.throttle,
         brake: r.brake,
         steer: clamp(steerCmd - yawDamp, -1, 1),
         handbrake: false,
-        boost: boost && r.brake < 0.02 && !dodge && !slipping && speed < target - 2,
+        boost:
+          boost && r.brake < 0.02 && !dodge && !slipping && speed < target - 2,
       };
       // Nose against a barrier: back off in a fixed arc to open an angle.
       // The wheel direction is latched when recovery starts; steering from
@@ -1976,7 +2198,8 @@ export class RaceManager {
       if (this.time > 3) {
         const lastX = r.lastX ?? v.pos.x;
         const lastZ = r.lastZ ?? v.pos.z;
-        r.moveAcc = (r.moveAcc || 0) + Math.hypot(v.pos.x - lastX, v.pos.z - lastZ);
+        r.moveAcc =
+          (r.moveAcc || 0) + Math.hypot(v.pos.x - lastX, v.pos.z - lastZ);
         r.moveTimer = (r.moveTimer || 0) + dt;
         if (r.moveTimer >= 1.1) {
           // Queued behind another car on the grid or in a pack is not stuck:
@@ -1987,7 +2210,12 @@ export class RaceManager {
           for (const other of this.rivals) {
             if (other === r) continue;
             if (other.vehicle.speedMs < 3.5) continue;
-            if (Math.hypot(other.vehicle.pos.x - v.pos.x, other.vehicle.pos.z - v.pos.z) < 6) {
+            if (
+              Math.hypot(
+                other.vehicle.pos.x - v.pos.x,
+                other.vehicle.pos.z - v.pos.z,
+              ) < 6
+            ) {
               queued = true;
               break;
             }
@@ -1998,7 +2226,9 @@ export class RaceManager {
           // forward along the course while it steers back, so a big heading
           // error only means "wedged" when the route progress has stalled.
           const progDelta = r.prog - (r.progWindow ?? r.prog);
-          const wedged = v.speedMs < 3.5 || (Math.abs(diffA) > 1.0 && v.speedMs < 11 && progDelta < 2);
+          const wedged =
+            v.speedMs < 3.5 ||
+            (Math.abs(diffA) > 1.0 && v.speedMs < 11 && progDelta < 2);
           if (!queued && wedged && r.moveAcc < (v.speedMs < 3.5 ? 3 : 7)) {
             r.stuck += 1.1;
             r.laneBias = -r.laneBias;
@@ -2045,9 +2275,19 @@ export class RaceManager {
 
   _progress(lap, idx, pos) {
     const gates = this.race?.gates;
-    if (!gates || !Number.isInteger(lap) || lap < 1 || lap > this.race.laps
-      || !Number.isInteger(idx) || idx < 0 || idx >= gates.length
-      || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return -Infinity;
+    if (
+      !gates ||
+      !Number.isInteger(lap) ||
+      lap < 1 ||
+      lap > this.race.laps ||
+      !Number.isInteger(idx) ||
+      idx < 0 ||
+      idx >= gates.length ||
+      !pos ||
+      !Number.isFinite(pos.x) ||
+      !Number.isFinite(pos.z)
+    )
+      return -Infinity;
     const gate = gates[idx];
     const prev = idx === 0 ? this.race.start : gates[idx - 1];
     const seg = Math.max(1, Math.hypot(gate.x - prev.x, gate.z - prev.z));
@@ -2066,9 +2306,10 @@ export class RaceManager {
     // the final lap, so it cannot be used to rank the player. Score a completed
     // player the same way completed rivals are scored; otherwise a winner reads
     // as last place and the career unlock branch never runs.
-    this.playerScore = this.phase === 'finished'
-      ? 1e6 - this.time
-      : this._progress(this.lap, this.nextIdx, this.player.pos);
+    this.playerScore =
+      this.phase === "finished"
+        ? 1e6 - this.time
+        : this._progress(this.lap, this.nextIdx, this.player.pos);
     let pos = 1;
     for (const r of this.rivals) {
       if (r.finished) {
@@ -2091,18 +2332,31 @@ export class RaceManager {
   _rememberContactPose(v) {
     let p = v._sepPose;
     if (!p) p = v._sepPose = { x: 0, z: 0, y: 0, yaw: 0 };
-    p.x = v.pos.x; p.z = v.pos.z; p.y = v.y ?? v.pos.y ?? 0; p.yaw = v.yaw;
+    p.x = v.pos.x;
+    p.z = v.pos.z;
+    p.y = v.y ?? v.pos.y ?? 0;
+    p.yaw = v.yaw;
   }
 
   _contactVelocity(v) {
-    const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+    const s = Math.sin(v.yaw),
+      c = Math.cos(v.yaw);
     return v.knock
-      ? { x: s * v.speed + v.knock.vx, z: c * v.speed + v.knock.vz, spin: v.knockSpin || 0 }
-      : { x: s * v.vLong + c * v.vLat, z: c * v.vLong - s * v.vLat, spin: v.yawRate || 0 };
+      ? {
+          x: s * v.speed + v.knock.vx,
+          z: c * v.speed + v.knock.vz,
+          spin: v.knockSpin || 0,
+        }
+      : {
+          x: s * v.vLong + c * v.vLat,
+          z: c * v.vLong - s * v.vLat,
+          spin: v.yawRate || 0,
+        };
   }
 
   _contactPlanarSpeed2(v) {
-    const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+    const s = Math.sin(v.yaw),
+      c = Math.cos(v.yaw);
     const vx = v.knock ? s * v.speed + v.knock.vx : s * v.vLong + c * v.vLat;
     const vz = v.knock ? c * v.speed + v.knock.vz : c * v.vLong - s * v.vLat;
     return vx * vx + vz * vz;
@@ -2110,49 +2364,109 @@ export class RaceManager {
 
   _hitBetween(a, b, ax, az, ay, ayaw, bx, bz, by, byaw) {
     // Cars on an overpass (or jumping above a rival) are not 2D contacts.
-    const ah = a.def?.shape?.height || 1.5, bh = b.def?.shape?.height || 1.5;
+    const ah = a.def?.shape?.height || 1.5,
+      bh = b.def?.shape?.height || 1.5;
     if (ay + ah < by + 0.15 || by + bh < ay + 0.15) return null;
-    return obbNormal(ax, az, ayaw, a.halfLength, a.halfWidth, bx, bz, byaw, b.halfLength, b.halfWidth);
+    return obbNormal(
+      ax,
+      az,
+      ayaw,
+      a.halfLength,
+      a.halfWidth,
+      bx,
+      bz,
+      byaw,
+      b.halfLength,
+      b.halfWidth,
+    );
   }
 
   _contactHit(a, b, ap = this._contactPose(a), bp = this._contactPose(b)) {
-    return this._hitBetween(a, b, ap.x, ap.z, ap.y, ap.yaw, bp.x, bp.z, bp.y, bp.yaw);
+    return this._hitBetween(
+      a,
+      b,
+      ap.x,
+      ap.z,
+      ap.y,
+      ap.yaw,
+      bp.x,
+      bp.z,
+      bp.y,
+      bp.yaw,
+    );
   }
 
   _sweptContact(a, b, dt) {
-    const aex = a.pos.x, aez = a.pos.z, aey = a.y ?? a.pos.y ?? 0, aeyaw = a.yaw;
-    const bex = b.pos.x, bez = b.pos.z, bey = b.y ?? b.pos.y ?? 0, beyaw = b.yaw;
-    let apx = aex, apz = aez, apy = aey, apYaw = aeyaw;
-    let bpx = bex, bpz = bez, bpy = bey, bpYaw = beyaw;
+    const aex = a.pos.x,
+      aez = a.pos.z,
+      aey = a.y ?? a.pos.y ?? 0,
+      aeyaw = a.yaw;
+    const bex = b.pos.x,
+      bez = b.pos.z,
+      bey = b.y ?? b.pos.y ?? 0,
+      beyaw = b.yaw;
+    let apx = aex,
+      apz = aez,
+      apy = aey,
+      apYaw = aeyaw;
+    let bpx = bex,
+      bpz = bez,
+      bpy = bey,
+      bpYaw = beyaw;
     const maxDt = Math.max(dt, 0.16);
     const ap = a._sepPose;
     if (ap) {
-      const ox = aex - ap.x, oz = aez - ap.z;
+      const ox = aex - ap.x,
+        oz = aez - ap.z;
       const allow = 6 + Math.sqrt(this._contactPlanarSpeed2(a)) * maxDt * 2;
-      if (ox * ox + oz * oz <= allow * allow) { apx = ap.x; apz = ap.z; apy = ap.y; apYaw = ap.yaw; }
+      if (ox * ox + oz * oz <= allow * allow) {
+        apx = ap.x;
+        apz = ap.z;
+        apy = ap.y;
+        apYaw = ap.yaw;
+      }
     }
     const bp = b._sepPose;
     if (bp) {
-      const ox = bex - bp.x, oz = bez - bp.z;
+      const ox = bex - bp.x,
+        oz = bez - bp.z;
       const allow = 6 + Math.sqrt(this._contactPlanarSpeed2(b)) * maxDt * 2;
-      if (ox * ox + oz * oz <= allow * allow) { bpx = bp.x; bpz = bp.z; bpy = bp.y; bpYaw = bp.yaw; }
+      if (ox * ox + oz * oz <= allow * allow) {
+        bpx = bp.x;
+        bpz = bp.z;
+        bpy = bp.y;
+        bpYaw = bp.yaw;
+      }
     }
-    const radius = Math.hypot(a.halfLength, a.halfWidth) + Math.hypot(b.halfLength, b.halfWidth);
-    const vx = bex - bpx - aex + apx, vz = bez - bpz - aez + apz;
+    const radius =
+      Math.hypot(a.halfLength, a.halfWidth) +
+      Math.hypot(b.halfLength, b.halfWidth);
+    const vx = bex - bpx - aex + apx,
+      vz = bez - bpz - aez + apz;
     // Bounded conservative sampling, followed by TOI refinement, preserves
     // the entry face even when the end-of-step SAT axis has flipped sideways.
-    const turnA = wrapAngle(aeyaw - apYaw), turnB = wrapAngle(beyaw - bpYaw);
-    const travel = Math.sqrt(vx * vx + vz * vz) + Math.abs(turnA) * a.halfLength + Math.abs(turnB) * b.halfLength;
-    const adx = aex - apx, adz = aez - apz, ady = aey - apy;
-    const bdx = bex - bpx, bdz = bez - bpz, bdy = bey - bpy;
+    const turnA = wrapAngle(aeyaw - apYaw),
+      turnB = wrapAngle(beyaw - bpYaw);
+    const travel =
+      Math.sqrt(vx * vx + vz * vz) +
+      Math.abs(turnA) * a.halfLength +
+      Math.abs(turnB) * b.halfLength;
+    const adx = aex - apx,
+      adz = aez - apz,
+      ady = aey - apy;
+    const bdx = bex - bpx,
+      bdz = bez - bpz,
+      bdy = bey - bpy;
     // A pair can only touch while its centres are inside the sum of their
     // circumradii, and that separation is a quadratic in t. Sweeping the whole
     // step rather than the window the quadratic allows is what made a stale
     // traffic pose cost a 64-sample scan to prove nothing: for most of a frame
     // the bodies are nowhere near each other, and every one of those samples
     // answered null at the price of a full separating-axis test.
-    const relx = apx - bpx, relz = apz - bpz;
-    const rvx = adx - bdx, rvz = adz - bdz;
+    const relx = apx - bpx,
+      relz = apz - bpz;
+    const rvx = adx - bdx,
+      rvz = adz - bdz;
     const qa = rvx * rvx + rvz * rvz;
     let t0 = 0;
     let t1 = 1;
@@ -2160,20 +2474,31 @@ export class RaceManager {
       if (relx * relx + relz * relz > radius * radius) return null;
     } else {
       const qb = 2 * (relx * rvx + relz * rvz);
-      const disc = qb * qb - 4 * qa * (relx * relx + relz * relz - radius * radius);
+      const disc =
+        qb * qb - 4 * qa * (relx * relx + relz * relz - radius * radius);
       if (disc <= 0) return null;
       const sq = Math.sqrt(disc);
       t0 = Math.max(0, (-qb - sq) / (2 * qa));
       t1 = Math.min(1, (-qb + sq) / (2 * qa));
       if (t1 <= t0) return null;
     }
-    const hit = (t) => this._hitBetween(a, b,
-      apx + adx * t, apz + adz * t, apy + ady * t, apYaw + turnA * t,
-      bpx + bdx * t, bpz + bdz * t, bpy + bdy * t, bpYaw + turnB * t);
+    const hit = (t) =>
+      this._hitBetween(
+        a,
+        b,
+        apx + adx * t,
+        apz + adz * t,
+        apy + ady * t,
+        apYaw + turnA * t,
+        bpx + bdx * t,
+        bpz + bdz * t,
+        bpy + bdy * t,
+        bpYaw + turnB * t,
+      );
     if (hit(0)) return null; // Existing penetration belongs to the position solver.
     // Same sample spacing the full-step scan used, now spent inside the window.
     const reach = Math.max(0.18, Math.min(a.halfWidth, b.halfWidth) * 0.4);
-    const steps = clamp(Math.ceil(travel * (t1 - t0) / reach), 1, 64);
+    const steps = clamp(Math.ceil((travel * (t1 - t0)) / reach), 1, 64);
     const span = (t1 - t0) / steps;
     for (let i = 1; i <= steps; i++) {
       const entry = t0 + span * i;
@@ -2182,12 +2507,24 @@ export class RaceManager {
       let hi = entry;
       for (let k = 0; k < 10; k++) {
         const mid = (lo + hi) * 0.5;
-        if (hit(mid)) hi = mid; else lo = mid;
+        if (hit(mid)) hi = mid;
+        else lo = mid;
       }
       return {
-        t: hi, hit: hit(hi),
-        ap: { x: apx + adx * hi, z: apz + adz * hi, y: apy + ady * hi, yaw: apYaw + turnA * hi },
-        bp: { x: bpx + bdx * hi, z: bpz + bdz * hi, y: bpy + bdy * hi, yaw: bpYaw + turnB * hi },
+        t: hi,
+        hit: hit(hi),
+        ap: {
+          x: apx + adx * hi,
+          z: apz + adz * hi,
+          y: apy + ady * hi,
+          yaw: apYaw + turnA * hi,
+        },
+        bp: {
+          x: bpx + bdx * hi,
+          z: bpz + bdz * hi,
+          y: bpy + bdy * hi,
+          yaw: bpYaw + turnB * hi,
+        },
       };
     }
     return null;
@@ -2195,11 +2532,16 @@ export class RaceManager {
 
   _moveContactBody(v, dx, dz) {
     const world = this.game.world;
-    if (!world?.collideCircle) { v.pos.x += dx; v.pos.z += dz; return; }
-    const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+    if (!world?.collideCircle) {
+      v.pos.x += dx;
+      v.pos.z += dz;
+      return;
+    }
+    const s = Math.sin(v.yaw),
+      c = Math.cos(v.yaw);
     const radius = v.halfWidth * 0.94;
     const extent = v.halfLength * 0.6;
-    const count = Math.max(2, Math.ceil(2 * extent / radius) + 1);
+    const count = Math.max(2, Math.ceil((2 * extent) / radius) + 1);
     const iy = (v.y ?? v.pos.y ?? 0) + 0.6;
     const tag = v._gatePass?.();
     const scratch = { x: 0, z: 0 };
@@ -2218,8 +2560,9 @@ export class RaceManager {
       if (openRoad(x, z)) return 0;
       let error = 0;
       for (let i = 0; i < count; i++) {
-        const off = -extent + 2 * extent * i / (count - 1);
-        const px = x + s * off, pz = z + c * off;
+        const off = -extent + (2 * extent * i) / (count - 1);
+        const px = x + s * off,
+          pz = z + c * off;
         scratch.x = px;
         scratch.z = pz;
         world.collideCircle(scratch, radius, null, iy, tag);
@@ -2232,14 +2575,20 @@ export class RaceManager {
     // body, the solver transfers that body's share to its free neighbour.
     const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.4));
     for (let i = 0; i < steps; i++) {
-      const sx = dx / steps, sz = dz / steps;
+      const sx = dx / steps,
+        sz = dz / steps;
       const before = wallError(v.pos.x, v.pos.z);
       let fraction = 1;
       if (wallError(v.pos.x + sx, v.pos.z + sz) > before + 1e-8) {
-        let lo = 0, hi = 1;
+        let lo = 0,
+          hi = 1;
         for (let n = 0; n < 8; n++) {
           const mid = (lo + hi) / 2;
-          if (wallError(v.pos.x + sx * mid, v.pos.z + sz * mid) <= before + 1e-8) lo = mid;
+          if (
+            wallError(v.pos.x + sx * mid, v.pos.z + sz * mid) <=
+            before + 1e-8
+          )
+            lo = mid;
           else hi = mid;
         }
         fraction = lo;
@@ -2252,34 +2601,58 @@ export class RaceManager {
 
   _resolveContact(a, b, hit, bounce) {
     const { nx, nz } = hit;
-    const ma = a.mass || 1400, mb = b.mass || 1400;
-    const ia = a.izz || a.inertia || ma * (a.halfLength ** 2 + a.halfWidth ** 2) / 3;
-    const ib = b.izz || b.inertia || mb * (b.halfLength ** 2 + b.halfWidth ** 2) / 3;
+    const ma = a.mass || 1400,
+      mb = b.mass || 1400;
+    const ia =
+      a.izz || a.inertia || (ma * (a.halfLength ** 2 + a.halfWidth ** 2)) / 3;
+    const ib =
+      b.izz || b.inertia || (mb * (b.halfLength ** 2 + b.halfWidth ** 2)) / 3;
     // Centre of the overlapping face interval gives a stable contact lever:
     // aligned rear/head-on hits have no arbitrary corner torque.
-    const tx = nz, tz = -nx;
-    const extent = (v, x, z) => v.halfLength * Math.abs(Math.sin(v.yaw) * x + Math.cos(v.yaw) * z)
-      + v.halfWidth * Math.abs(Math.cos(v.yaw) * x - Math.sin(v.yaw) * z);
-    const an = a.pos.x * nx + a.pos.z * nz, bn = b.pos.x * nx + b.pos.z * nz;
-    const at = a.pos.x * tx + a.pos.z * tz, bt = b.pos.x * tx + b.pos.z * tz;
-    const ar = extent(a, tx, tz), br = extent(b, tx, tz);
-    const tangent = (Math.max(at - ar, bt - br) + Math.min(at + ar, bt + br)) * 0.5;
+    const tx = nz,
+      tz = -nx;
+    const extent = (v, x, z) =>
+      v.halfLength * Math.abs(Math.sin(v.yaw) * x + Math.cos(v.yaw) * z) +
+      v.halfWidth * Math.abs(Math.cos(v.yaw) * x - Math.sin(v.yaw) * z);
+    const an = a.pos.x * nx + a.pos.z * nz,
+      bn = b.pos.x * nx + b.pos.z * nz;
+    const at = a.pos.x * tx + a.pos.z * tz,
+      bt = b.pos.x * tx + b.pos.z * tz;
+    const ar = extent(a, tx, tz),
+      br = extent(b, tx, tz);
+    const tangent =
+      (Math.max(at - ar, bt - br) + Math.min(at + ar, bt + br)) * 0.5;
     const normal = (an + extent(a, nx, nz) + bn - extent(b, nx, nz)) * 0.5;
-    const cx = normal * nx + tangent * tx, cz = normal * nz + tangent * tz;
-    const ax = cx - a.pos.x, az = cz - a.pos.z, bx = cx - b.pos.x, bz = cz - b.pos.z;
-    const av = this._contactVelocity(a), bv = this._contactVelocity(b);
+    const cx = normal * nx + tangent * tx,
+      cz = normal * nz + tangent * tz;
+    const ax = cx - a.pos.x,
+      az = cz - a.pos.z,
+      bx = cx - b.pos.x,
+      bz = cz - b.pos.z;
+    const av = this._contactVelocity(a),
+      bv = this._contactVelocity(b);
     const rvx = bv.x + bv.spin * bz - av.x - av.spin * az;
     const rvz = bv.z - bv.spin * bx - av.z + av.spin * ax;
     const vn = rvx * nx + rvz * nz;
     if (vn < -0.01) {
-      const ra = az * nx - ax * nz, rb = bz * nx - bx * nz;
-      const impulse = -(1 + (bounce && vn < -3 ? 0.12 : 0)) * vn / (1 / ma + 1 / mb + ra * ra / ia + rb * rb / ib);
-      const rat = az * tx - ax * tz, rbt = bz * tx - bx * tz;
-      const friction = clamp(-(rvx * tx + rvz * tz) / (1 / ma + 1 / mb + rat * rat / ia + rbt * rbt / ib),
-        -impulse * 0.12, impulse * 0.12);
-      const jx = nx * impulse + tx * friction, jz = nz * impulse + tz * friction;
+      const ra = az * nx - ax * nz,
+        rb = bz * nx - bx * nz;
+      const impulse =
+        (-(1 + (bounce && vn < -3 ? 0.12 : 0)) * vn) /
+        (1 / ma + 1 / mb + (ra * ra) / ia + (rb * rb) / ib);
+      const rat = az * tx - ax * tz,
+        rbt = bz * tx - bx * tz;
+      const friction = clamp(
+        -(rvx * tx + rvz * tz) /
+          (1 / ma + 1 / mb + (rat * rat) / ia + (rbt * rbt) / ib),
+        -impulse * 0.12,
+        impulse * 0.12,
+      );
+      const jx = nx * impulse + tx * friction,
+        jz = nz * impulse + tz * friction;
       const apply = (v, ix, iz, spin, mass) => {
-        const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+        const s = Math.sin(v.yaw),
+          c = Math.cos(v.yaw);
         if (v.knock) {
           // Traffic stores commanded forward speed plus world-space knock.
           // Put longitudinal recoil into speed, not a capped knock that leaves
@@ -2301,8 +2674,19 @@ export class RaceManager {
         const impact = clamp((-vn - 2.6) * 0.65, 0, 10);
         player.impact = Math.max(player.impact || 0, impact);
         player.applyDamage?.(Math.min(14, impact * 1.7));
-        player.controlLoss = Math.max(player.controlLoss || 0, clamp(impact / 8, 0.12, 1));
-        this.game.effects?.sparkBurst(cx, (player.y || 0) + 0.72, cz, 14, nx, nz, 1.1);
+        player.controlLoss = Math.max(
+          player.controlLoss || 0,
+          clamp(impact / 8, 0.12, 1),
+        );
+        this.game.effects?.sparkBurst(
+          cx,
+          (player.y || 0) + 0.72,
+          cz,
+          14,
+          nx,
+          nz,
+          1.1,
+        );
         this.game.audio?.crash(clamp(impact / 9, 0.15, 1.1));
       }
     }
@@ -2310,12 +2694,15 @@ export class RaceManager {
     // damage cooldown can disable the bodies. Small skin keeps a pack stable.
     const distance = hit.pen + 0.012;
     const move = (v, sign, amount) => {
-      const x = v.pos.x, z = v.pos.z;
+      const x = v.pos.x,
+        z = v.pos.z;
       this._moveContactBody(v, nx * amount * sign, nz * amount * sign);
       return ((v.pos.x - x) * nx + (v.pos.z - z) * nz) * sign;
     };
-    const wantA = distance * mb / (ma + mb), wantB = distance - wantA;
-    const gotA = move(a, -1, wantA), gotB = move(b, 1, wantB);
+    const wantA = (distance * mb) / (ma + mb),
+      wantB = distance - wantA;
+    const gotA = move(a, -1, wantA),
+      gotB = move(b, 1, wantB);
     if (gotA < wantA - 0.001) move(b, 1, wantA - gotA);
     if (gotB < wantB - 0.001) move(a, -1, wantB - gotB);
   }
@@ -2336,22 +2723,28 @@ export class RaceManager {
     const push = (a, b) => {
       const dx = b.pos.x - a.pos.x;
       const dz = b.pos.z - a.pos.z;
-      const r = 2 * (a.halfLength + b.halfLength + a.halfWidth + b.halfWidth) + 12;
+      const r =
+        2 * (a.halfLength + b.halfLength + a.halfWidth + b.halfWidth) + 12;
       if (dx * dx + dz * dz > r * r) return;
       let p = pairs[n];
       if (!p) p = pairs[n] = { a: null, b: null, sweep: null, resolved: false };
-      p.a = a; p.b = b; p.sweep = null; p.resolved = false;
+      p.a = a;
+      p.b = b;
+      p.sweep = null;
+      p.resolved = false;
       n++;
     };
     for (let i = 0; i < this.rivals.length; i++) {
       const a = this.rivals[i].vehicle;
-      for (let j = i + 1; j < this.rivals.length; j++) push(a, this.rivals[j].vehicle);
+      for (let j = i + 1; j < this.rivals.length; j++)
+        push(a, this.rivals[j].vehicle);
       push(a, this.player);
       for (const b of (traffic && traffic.cars) || []) push(a, b);
       for (const b of (traffic && traffic.parked) || []) push(a, b);
     }
     pairs.length = n;
-    for (const pair of pairs) pair.sweep = this._sweptContact(pair.a, pair.b, dt);
+    for (const pair of pairs)
+      pair.sweep = this._sweptContact(pair.a, pair.b, dt);
     pairs.sort((a, b) => (a.sweep?.t ?? 2) - (b.sweep?.t ?? 2));
     for (const pair of pairs) {
       if (!pair.sweep) continue;
@@ -2374,13 +2767,17 @@ export class RaceManager {
       let contacts = 0;
       for (const pair of pairs) {
         const { a, b } = pair;
-        if (Math.abs(a.pos.x - b.pos.x) + Math.abs(a.pos.z - b.pos.z)
-          > 2 * (a.halfLength + b.halfLength + a.halfWidth + b.halfWidth)) continue;
+        if (
+          Math.abs(a.pos.x - b.pos.x) + Math.abs(a.pos.z - b.pos.z) >
+          2 * (a.halfLength + b.halfLength + a.halfWidth + b.halfWidth)
+        )
+          continue;
         const hit = this._contactHit(a, b);
         if (!hit) continue;
         this._resolveContact(a, b, hit, !pair.resolved);
         pair.resolved = true;
-        touched.add(a); touched.add(b);
+        touched.add(a);
+        touched.add(b);
         contacts++;
       }
       if (!contacts) break;
@@ -2393,7 +2790,11 @@ export class RaceManager {
     }
     for (const v of touched) {
       if (v._syncTransform) v._syncTransform();
-      else if (v.root) { v.root.position.x = v.pos.x; v.root.position.z = v.pos.z; v.root.rotation.y = v.yaw; }
+      else if (v.root) {
+        v.root.position.x = v.pos.x;
+        v.root.position.z = v.pos.z;
+        v.root.rotation.y = v.yaw;
+      }
     }
     // Traffic moves AFTER race.update in Game; retain the pose of every body
     // that participated in this solve so its movement since then takes part in
@@ -2409,14 +2810,16 @@ export class RaceManager {
 
   // ── finish ────────────────────────────────────────────────
   _finish() {
-    this.phase = 'finished';
+    this.phase = "finished";
     this._updateStandings();
     const race = this.race;
     const pos = this.position;
     const time = this.time;
     // The purse scales through the same helper every other prize uses, so the
     // owner's live reward multiplier moves races and the city challenges together.
-    const payout = this.game.scaledReward(pos <= race.payout.length ? race.payout[pos - 1] : 0);
+    const payout = this.game.scaledReward(
+      pos <= race.payout.length ? race.payout[pos - 1] : 0,
+    );
 
     const best = this.save.best?.[race.id];
     const isRecord = !best || time < best;
@@ -2429,8 +2832,11 @@ export class RaceManager {
     if (pos === 1) {
       this.save.wins = (this.save.wins || 0) + 1;
       if (!Array.isArray(this.save.completed)) this.save.completed = [];
-      if (!this.save.completed.includes(race.id)) this.save.completed.push(race.id);
-      const next = RACES.find((r) => r.requires === race.id && !this.save.completed.includes(r.id));
+      if (!this.save.completed.includes(race.id))
+        this.save.completed.push(race.id);
+      const next = RACES.find(
+        (r) => r.requires === race.id && !this.save.completed.includes(r.id),
+      );
       if (next) unlockName = next.name;
     }
     // Persist the career mutation before notifying the portal. The notification
@@ -2439,7 +2845,8 @@ export class RaceManager {
     writeSave(this.save);
     // The portal keeps its own tally and best run for the owner's dashboard. The
     // local save above stays the single source of truth for gameplay.
-    if (this.game.portalRace) this.game.portalRace(Math.round(time * 1000), race.id, pos);
+    if (this.game.portalRace)
+      this.game.portalRace(Math.round(time * 1000), race.id, pos);
 
     if (payout > 0) {
       this.save.money += payout;
@@ -2468,15 +2875,15 @@ export class RaceManager {
       canRetry: true,
     });
     this.game.audio.finish();
-    this.game.state = 'results';
-    this.phase = 'idle';
+    this.game.state = "results";
+    this.phase = "idle";
     this.race = null;
-    this.game.objective = '';
+    this.game.objective = "";
   }
 
   // ── helpers for HUD / minimap ─────────────────────────────
   hudState() {
-    if (this.phase !== 'racing' || (this.split && !this.online)) return null;
+    if (this.phase !== "racing" || (this.split && !this.online)) return null;
     return {
       position: this.position,
       total: this.totalRacers,

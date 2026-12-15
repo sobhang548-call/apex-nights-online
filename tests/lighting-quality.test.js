@@ -1,12 +1,16 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { register } from 'node:module';
+import test from "node:test";
+import assert from "node:assert/strict";
+import { register } from "node:module";
 
-import { shadowMapConfig } from '../src/world/lighting.js';
+import { shadowMapConfig } from "../src/world/lighting.js";
 
-const threeUrl = new URL('../vendor/three.module.min.js', import.meta.url).href;
-const geometryUtilsUrl = new URL('../vendor/addons/utils/BufferGeometryUtils.js', import.meta.url).href;
-register(`data:text/javascript,${encodeURIComponent(`
+const threeUrl = new URL("../vendor/three.module.min.js", import.meta.url).href;
+const geometryUtilsUrl = new URL(
+  "../vendor/addons/utils/BufferGeometryUtils.js",
+  import.meta.url,
+).href;
+register(
+  `data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === 'three') return { url: ${JSON.stringify(threeUrl)}, shortCircuit: true };
     if (specifier === 'three/addons/utils/BufferGeometryUtils.js') {
@@ -14,38 +18,55 @@ register(`data:text/javascript,${encodeURIComponent(`
     }
     return nextResolve(specifier, context);
   }
-`)}`, import.meta.url);
-const THREE = await import('three');
-const { World } = await import('../src/world/city.js');
+`)}`,
+  import.meta.url,
+);
+const THREE = await import("three");
+const { World } = await import("../src/world/city.js");
 
-test('shadow detail moves resolution and frustum through adjacent quality tiers', () => {
-  assert.deepEqual(shadowMapConfig('medium', 'auto'), { size: 1280, span: 62 });
-  assert.deepEqual(shadowMapConfig('medium', 'low'), { size: 768, span: 46 });
-  assert.deepEqual(shadowMapConfig('medium', 'high'), { size: 2048, span: 96 });
+test("shadow detail moves resolution and frustum through adjacent quality tiers", () => {
+  assert.deepEqual(shadowMapConfig("medium", "auto"), { size: 1280, span: 62 });
+  assert.deepEqual(shadowMapConfig("medium", "low"), { size: 768, span: 46 });
+  assert.deepEqual(shadowMapConfig("medium", "high"), { size: 2048, span: 96 });
 
-  assert.deepEqual(shadowMapConfig('high', 'low'), { size: 1280, span: 62 });
-  assert.deepEqual(shadowMapConfig('high', 'auto'), { size: 2048, span: 96 });
-  assert.deepEqual(shadowMapConfig('high', 'high'), { size: 4096, span: 112 });
+  assert.deepEqual(shadowMapConfig("high", "low"), { size: 1280, span: 62 });
+  assert.deepEqual(shadowMapConfig("high", "auto"), { size: 2048, span: 96 });
+  assert.deepEqual(shadowMapConfig("high", "high"), { size: 4096, span: 112 });
 
-  assert.deepEqual(shadowMapConfig('ultra', 'low'), { size: 1280, span: 62 });
-  assert.deepEqual(shadowMapConfig('ultra', 'auto'), { size: 4096, span: 112 });
-  assert.deepEqual(shadowMapConfig('ultra', 'high'), { size: 4096, span: 112 });
+  assert.deepEqual(shadowMapConfig("ultra", "low"), { size: 1280, span: 62 });
+  assert.deepEqual(shadowMapConfig("ultra", "auto"), { size: 4096, span: 112 });
+  assert.deepEqual(shadowMapConfig("ultra", "high"), { size: 4096, span: 112 });
 });
 
-test('lean ultra keeps its cheaper auto and high maps while low reduces frustum cost', () => {
-  assert.deepEqual(shadowMapConfig('ultra', 'auto', true), { size: 1792, span: 58 });
-  assert.deepEqual(shadowMapConfig('ultra', 'high', true), { size: 2048, span: 58 });
-  assert.deepEqual(shadowMapConfig('ultra', 'low', true), { size: 1024, span: 46 });
+test("lean ultra keeps its cheaper auto and high maps while low reduces frustum cost", () => {
+  assert.deepEqual(shadowMapConfig("ultra", "auto", true), {
+    size: 1792,
+    span: 58,
+  });
+  assert.deepEqual(shadowMapConfig("ultra", "high", true), {
+    size: 2048,
+    span: 58,
+  });
+  assert.deepEqual(shadowMapConfig("ultra", "low", true), {
+    size: 1024,
+    span: 46,
+  });
 });
 
-test('adaptive relief scales shadow resolution without changing the selected frustum', () => {
-  assert.deepEqual(shadowMapConfig('medium', 'auto', false, 4), { size: 640, span: 62 });
-  assert.deepEqual(shadowMapConfig('low', 'low', false, 4), { size: 512, span: 46 });
+test("adaptive relief scales shadow resolution without changing the selected frustum", () => {
+  assert.deepEqual(shadowMapConfig("medium", "auto", false, 4), {
+    size: 640,
+    span: 62,
+  });
+  assert.deepEqual(shadowMapConfig("low", "low", false, 4), {
+    size: 512,
+    span: 46,
+  });
 });
 
 function glowFixture() {
   const world = Object.create(World.prototype);
-  world.quality = 'medium';
+  world.quality = "medium";
   world.performanceRelief = 0;
   world.glowLights = [new THREE.PointLight(0xff0000, 0, 10, 1)];
   const light = new THREE.PointLight(0x0000ff, 0, 90, 2.5);
@@ -55,7 +76,7 @@ function glowFixture() {
   return world;
 }
 
-test('pooled landmark position, color, distance, and decay ease toward the selected fixture', () => {
+test("pooled landmark position, color, distance, and decay ease toward the selected fixture", () => {
   const world = glowFixture();
   const pooled = world.glowLights[0];
   world._fillGlowPool(1, { x: 0, z: 0 }, 0.05);

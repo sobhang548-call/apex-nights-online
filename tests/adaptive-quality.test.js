@@ -1,71 +1,91 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
   AdaptivePerformance,
   effectiveRenderScale,
   effectiveTrafficCount,
   shadowInterval,
-} from '../src/adaptive-quality.js';
+} from "../src/adaptive-quality.js";
+
+function normalizeCode(text) {
+  return text.replace(/["']/g, "'").replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").replace(/,\s*([)\]])/g, "$1").replace(/,(\s*})/g, "$1");
+}
 
 function observeFor(perf, seconds, dt, options = {}) {
   let changed = false;
   const frames = Math.ceil(seconds / dt);
-  for (let i = 0; i < frames; i++) changed = perf.observe(dt, options) || changed;
+  for (let i = 0; i < frames; i++)
+    changed = perf.observe(dt, options) || changed;
   return changed;
 }
 
-test('adaptive performance keeps full quality through warmup', () => {
+test("adaptive performance keeps full quality through warmup", () => {
   const perf = new AdaptivePerformance();
   assert.equal(perf.level, 0);
-  assert.deepEqual(perf.profile, { renderScale: 1, trafficScale: 1, shadowRelief: 0, bloomScale: 1 });
+  assert.deepEqual(perf.profile, {
+    renderScale: 1,
+    trafficScale: 1,
+    shadowRelief: 0,
+    bloomScale: 1,
+  });
   observeFor(perf, 2.8, 1 / 30);
   assert.equal(perf.level, 0);
 });
 
-test('sustained slow driving receives relief without waiting through the old long warmup', () => {
+test("sustained slow driving receives relief without waiting through the old long warmup", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 3.6, 1 / 60);
   assert.equal(observeFor(perf, 2.5, 1 / 40), true);
   assert.equal(perf.level, 1);
 });
 
-test('integrated GPUs skip MSAA from the first frame while discrete GPUs keep it', async () => {
-  const { msaaSamples } = await import('../src/adaptive-quality.js');
-  assert.equal(typeof msaaSamples, 'function');
-  assert.equal(msaaSamples('medium', { lean: true, relief: 0 }), 0);
-  assert.equal(msaaSamples('medium', { lean: true, relief: 1 }), 0);
-  assert.equal(msaaSamples('low', { lean: true, relief: 0 }), 0);
-  assert.equal(msaaSamples('high', { lean: false, relief: 1 }), 4);
-  assert.equal(msaaSamples('medium', { lean: false, relief: 1 }), 2);
+test("integrated GPUs skip MSAA from the first frame while discrete GPUs keep it", async () => {
+  const { msaaSamples } = await import("../src/adaptive-quality.js");
+  assert.equal(typeof msaaSamples, "function");
+  assert.equal(msaaSamples("medium", { lean: true, relief: 0 }), 0);
+  assert.equal(msaaSamples("medium", { lean: true, relief: 1 }), 0);
+  assert.equal(msaaSamples("low", { lean: true, relief: 0 }), 0);
+  assert.equal(msaaSamples("high", { lean: false, relief: 1 }), 4);
+  assert.equal(msaaSamples("medium", { lean: false, relief: 1 }), 2);
 });
 
-test('two sustained slow windows reduce traffic, shadows and effects before resolution', () => {
+test("two sustained slow windows reduce traffic, shadows and effects before resolution", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 6.2, 1 / 60);
   assert.equal(observeFor(perf, 2.5, 1 / 40), true);
   assert.equal(perf.level, 1);
-  assert.deepEqual(perf.profile, { renderScale: 1, trafficScale: 0.82, shadowRelief: 1, bloomScale: 0.82 });
+  assert.deepEqual(perf.profile, {
+    renderScale: 1,
+    trafficScale: 0.82,
+    shadowRelief: 1,
+    bloomScale: 0.82,
+  });
 });
 
-test('severe sustained slowdown escalates after one window', () => {
+test("severe sustained slowdown escalates after one window", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 9.6, 1 / 60);
   assert.equal(observeFor(perf, 1.25, 1 / 20), true);
   assert.equal(perf.level, 1);
 });
 
-test('adaptive reductions are bounded and respect the adjustment cooldown', () => {
+test("adaptive reductions are bounded and respect the adjustment cooldown", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 9.6, 1 / 60);
   observeFor(perf, 40, 1 / 20);
   assert.equal(perf.level, 4);
-  assert.deepEqual(perf.profile, { renderScale: 0.72, trafficScale: 0.3, shadowRelief: 4, bloomScale: 0.3 });
+  assert.deepEqual(perf.profile, {
+    renderScale: 0.72,
+    trafficScale: 0.3,
+    shadowRelief: 4,
+    bloomScale: 0.3,
+  });
   assert.equal(observeFor(perf, 10, 1 / 20), false);
   assert.equal(perf.level, 4);
 });
 
-test('sustained fast frames recover one quality level at a time', () => {
+test("sustained fast frames recover one quality level at a time", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 9.6, 1 / 60);
   observeFor(perf, 40, 1 / 20);
@@ -75,7 +95,7 @@ test('sustained fast frames recover one quality level at a time', () => {
   assert.equal(perf.profile.renderScale, 0.84);
 });
 
-test('a sustained metronomic 30 FPS still receives adaptive relief', () => {
+test("a sustained metronomic 30 FPS still receives adaptive relief", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 6.2, 1 / 60);
   assert.equal(observeFor(perf, 12, 1 / 30, { onStep: true }), true);
@@ -87,21 +107,21 @@ test('a sustained metronomic 30 FPS still receives adaptive relief', () => {
   assert.equal(perf.level, level);
 });
 
-test('an isolated long hitch does not trigger quality reductions', () => {
+test("an isolated long hitch does not trigger quality reductions", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 6.2, 1 / 60);
   assert.equal(perf.observe(0.2), false);
   assert.equal(perf.level, 0);
 });
 
-test('sustained single-digit frame rates still receive emergency relief', () => {
+test("sustained single-digit frame rates still receive emergency relief", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 9.6, 1 / 60);
   observeFor(perf, 8, 0.2);
   assert.ok(perf.level > 0);
 });
 
-test('hidden scenes pause measurement and visibility reset restores full quality', () => {
+test("hidden scenes pause measurement and visibility reset restores full quality", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 9.6, 1 / 60);
   observeFor(perf, 1.3, 1 / 20);
@@ -113,7 +133,7 @@ test('hidden scenes pause measurement and visibility reset restores full quality
   assert.equal(perf.profile.renderScale, 1);
 });
 
-test('saved render scale multiplies the adaptive factor instead of being overwritten', () => {
+test("saved render scale multiplies the adaptive factor instead of being overwritten", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 9.6, 1 / 60);
   observeFor(perf, 1.3, 1 / 20);
@@ -121,18 +141,30 @@ test('saved render scale multiplies the adaptive factor instead of being overwri
   assert.equal(effectiveRenderScale(100, perf.profile), 1);
   assert.equal(effectiveRenderScale(70, perf.profile), 0.7);
   assert.equal(effectiveRenderScale(125, perf.profile), 1.25);
-  assert.equal(effectiveRenderScale(70, { ...perf.profile, renderScale: 0.72 }), 0.7);
-  assert.equal(effectiveRenderScale(70, { ...perf.profile, renderScale: 0.84 }), 0.7);
+  assert.equal(
+    effectiveRenderScale(70, { ...perf.profile, renderScale: 0.72 }),
+    0.7,
+  );
+  assert.equal(
+    effectiveRenderScale(70, { ...perf.profile, renderScale: 0.84 }),
+    0.7,
+  );
 });
 
-test('traffic count follows the same bounded adaptive profile', () => {
+test("traffic count follows the same bounded adaptive profile", () => {
   assert.equal(effectiveTrafficCount(30, { trafficScale: 0.82 }), 25);
   assert.equal(effectiveTrafficCount(18, { trafficScale: 0.3 }), 5);
   assert.equal(effectiveTrafficCount(0, { trafficScale: 0.3 }), 0);
 });
 
-test('moving daylight shadows use a stable 30 Hz cadence before adaptive relief', () => {
-  const base = { moving: true, night: 0, aloft: false, lean: true, split: false };
+test("moving daylight shadows use a stable 30 Hz cadence before adaptive relief", () => {
+  const base = {
+    moving: true,
+    night: 0,
+    aloft: false,
+    lean: true,
+    split: false,
+  };
   assert.equal(shadowInterval(base), 1 / 30);
   assert.equal(shadowInterval({ ...base, lean: false }), 1 / 30);
   assert.equal(shadowInterval({ ...base, split: true }), 1 / 30);
@@ -140,27 +172,60 @@ test('moving daylight shadows use a stable 30 Hz cadence before adaptive relief'
   assert.equal(shadowInterval({ ...base, night: 1 }), 0.25);
 });
 
-test('the renderer combines saved scale and traffic choices with the adaptive profile', async () => {
-  const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.match(main, /import \{ AdaptivePerformance, effectiveRenderScale, effectiveTrafficCount, shadowInterval \} from '\.\/adaptive-quality\.js'/);
+test("the renderer combines saved scale and traffic choices with the adaptive profile", async () => {
+  const main = normalizeCode(await readFile(
+    new URL("../src/main.js", import.meta.url),
+    "utf8",
+  ));
+  assert.match(
+    main,
+    /import \{ AdaptivePerformance, effectiveRenderScale, effectiveTrafficCount, shadowInterval \} from '\.\/adaptive-quality\.js'/,
+  );
   assert.match(main, /const adaptiveQuality = new AdaptivePerformance\(\)/);
-  assert.match(main, /effectiveRenderScale\(save\.settings\.renderScale \?\? 100, adaptiveQuality\.profile\)/);
-  assert.match(main, /const trafficTarget = \(q\) => effectiveTrafficCount\(trafficBase\(q\)/);
-  assert.match(main, /trafficDensity \?\? 100\) \/ 100\), adaptiveQuality\.profile\)/);
-  assert.match(main, /shadowInterval\(\{[^\n]*leanGpu,[^\n]*splitDriving,[^\n]*relief: adaptiveQuality\.profile\.shadowRelief/);
+  assert.match(
+    main,
+    /effectiveRenderScale\(save\.settings\.renderScale \?\? 100, adaptiveQuality\.profile\)/,
+  );
+  assert.match(
+    main,
+    /const trafficTarget = \(q\) => effectiveTrafficCount\(trafficBase\(q\)/,
+  );
+  assert.match(
+    main,
+    /trafficDensity \?\? 100\) \/ 100\), adaptiveQuality\.profile\)/,
+  );
+  assert.match(
+    main,
+    /shadowInterval\(\{[^\n]*leanGpu,[^\n]*splitDriving,[^\n]*relief: adaptiveQuality\.profile\.shadowRelief/,
+  );
 });
 
-test('visible frame measurements reapply render and traffic cost when the governor changes level', async () => {
-  const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.match(main, /const changed = adaptiveQuality\.observe\(measured, \{ active: !hidden3d \}\)/);
+test("visible frame measurements reapply render and traffic cost when the governor changes level", async () => {
+  const main = normalizeCode(await readFile(
+    new URL("../src/main.js", import.meta.url),
+    "utf8",
+  ));
+  assert.match(
+    main,
+    /const changed = adaptiveQuality\.observe\(measured, \{ active: !hidden3d \}\)/,
+  );
   assert.match(main, /const priorPixelRatio = pixelRatio\(\);/);
-  assert.match(main, /if \(pixelRatio\(\) !== priorPixelRatio\) applyQualityPost\(\);\s*else applyPostLook\(\);\s*traffic\.setCount\(trafficTarget\(effQuality\(\)\)\);/);
+  assert.match(
+    main,
+    /if \(pixelRatio\(\) !== priorPixelRatio\) applyQualityPost\(\);\s*else applyPostLook\(\);\s*traffic\.setCount\(trafficTarget\(effQuality\(\)\)\);/,
+  );
   assert.match(main, /adaptiveQuality\.reset\(\)/);
 });
 
-test('quality settings show the live adaptive factor without replacing the saved render scale', async () => {
-  const index = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  const settings = await readFile(new URL('../src/ui/settings.js', import.meta.url), 'utf8');
+test("quality settings show the live adaptive factor without replacing the saved render scale", async () => {
+  const index = await readFile(
+    new URL("../index.html", import.meta.url),
+    "utf8",
+  );
+  const settings = await readFile(
+    new URL("../src/ui/settings.js", import.meta.url),
+    "utf8",
+  );
   assert.match(index, /id="adaptiveQualityValue"/);
   assert.match(settings, /this\.refreshAdaptiveQuality\(\)/);
   assert.match(settings, /this\.game\.adaptiveQuality\?\.profile/);

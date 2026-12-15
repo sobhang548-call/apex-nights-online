@@ -1,6 +1,8 @@
-import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mulberry32, clamp } from './util.js';
+// Fixed-step prop physics: simulates lightweight street furniture near active
+// vehicles and updates its instanced meshes without owning car driving physics.
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { mulberry32, clamp } from "./util.js";
 
 const GRAVITY = 26;
 const ACTIVE_RADIUS = 300;
@@ -25,8 +27,8 @@ function coloredGeometry(parts) {
       arr[i * 3 + 1] = c.g;
       arr[i * 3 + 2] = c.b;
     }
-    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-    if (g.attributes.uv) g.deleteAttribute('uv');
+    g.setAttribute("color", new THREE.BufferAttribute(arr, 3));
+    if (g.attributes.uv) g.deleteAttribute("uv");
     return g;
   });
   const merged = mergeGeometries(geos, false);
@@ -155,8 +157,18 @@ function buildPropTypes() {
     rest: 0.08,
     friction: 0.52,
     geo: coloredGeometry([
-      (() => { const g = new THREE.BoxGeometry(0.72, 0.94, 0.035); g.rotateX(0.22); g.translate(0, 0.01, -0.12); return { geo: g, color: 0xe8e2d4 }; })(),
-      (() => { const g = new THREE.BoxGeometry(0.72, 0.94, 0.035); g.rotateX(-0.22); g.translate(0, 0.01, 0.12); return { geo: g, color: 0xe8e2d4 }; })(),
+      (() => {
+        const g = new THREE.BoxGeometry(0.72, 0.94, 0.035);
+        g.rotateX(0.22);
+        g.translate(0, 0.01, -0.12);
+        return { geo: g, color: 0xe8e2d4 };
+      })(),
+      (() => {
+        const g = new THREE.BoxGeometry(0.72, 0.94, 0.035);
+        g.rotateX(-0.22);
+        g.translate(0, 0.01, 0.12);
+        return { geo: g, color: 0xe8e2d4 };
+      })(),
       box(0.74, 0.08, 0.42, 0, 0.48, 0, 0x202326),
       box(0.5, 0.06, 0.05, 0, 0.06, -0.24, 0x202326),
     ]),
@@ -169,7 +181,11 @@ function buildPropTypes() {
     rest: 0.18,
     friction: 0.5,
     geo: coloredGeometry([
-      (() => { const g = new THREE.TorusGeometry(0.28, 0.11, 8, 16); g.rotateX(-Math.PI / 2); return { geo: g, color: 0x17181a }; })(),
+      (() => {
+        const g = new THREE.TorusGeometry(0.28, 0.11, 8, 16);
+        g.rotateX(-Math.PI / 2);
+        return { geo: g, color: 0x17181a };
+      })(),
       cyl(0.12, 0.12, 0.11, 10, 0, 0, 0, 0x3b4046),
     ]),
   };
@@ -185,7 +201,10 @@ class RigidBody {
     this.half = new THREE.Vector3(type.half[0], type.half[1], type.half[2]);
     this.pos = new THREE.Vector3(spawn.x, this.half.y, spawn.z);
     this.vel = new THREE.Vector3();
-    this.quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), spawn.yaw ?? rnd() * Math.PI * 2);
+    this.quat = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(0, 1, 0),
+      spawn.yaw ?? rnd() * Math.PI * 2,
+    );
     this.angVel = new THREE.Vector3();
     this.mass = type.mass;
     this.invMass = 1 / type.mass;
@@ -236,8 +255,8 @@ class RigidBody {
       this.vel.x = v.x;
       this.vel.z = v.z;
       if (hit.impact > 3) {
-        this.angVel.x += (this.vel.z * 0.18) * 0.3;
-        this.angVel.z -= (this.vel.x * 0.18) * 0.3;
+        this.angVel.x += this.vel.z * 0.18 * 0.3;
+        this.angVel.z -= this.vel.x * 0.18 * 0.3;
       }
     } else {
       this.pos.x = p.x;
@@ -268,7 +287,9 @@ class RigidBody {
     for (let sx = -1; sx <= 1; sx += 2) {
       for (let sy = -1; sy <= 1; sy += 2) {
         for (let sz = -1; sz <= 1; sz += 2) {
-          _r.set(sx * half.x, sy * half.y, sz * half.z).applyQuaternion(this.quat);
+          _r.set(sx * half.x, sy * half.y, sz * half.z).applyQuaternion(
+            this.quat,
+          );
           const worldY = this.pos.y + _r.y;
           if (worldY >= 0) continue;
           grounded = true;
@@ -281,7 +302,7 @@ class RigidBody {
           const rnx = _r.z;
           const rnz = -_r.x;
           const denom = this.invMass + this.invI * (rnx * rnx + rnz * rnz);
-          const j = -(1 + this.rest) * vn / denom;
+          const j = (-(1 + this.rest) * vn) / denom;
           this.vel.y += j * this.invMass;
           this.angVel.x += this.invI * rnx * j;
           this.angVel.z += this.invI * rnz * j;
@@ -293,7 +314,8 @@ class RigidBody {
             const cx = _r.y * tz;
             const cy = _r.z * tx - _r.x * tz;
             const cz = -_r.y * tx;
-            const denomT = this.invMass + this.invI * (cx * cx + cy * cy + cz * cz);
+            const denomT =
+              this.invMass + this.invI * (cx * cx + cy * cy + cz * cz);
             const jt = Math.min(this.friction * j, vt / denomT);
             this.vel.x += jt * this.invMass * tx;
             this.vel.z += jt * this.invMass * tz;
@@ -330,11 +352,16 @@ export class PhysicsWorld {
     this.meshes = {};
 
     const counts = {};
-    for (const p of world.props || []) counts[p.type] = (counts[p.type] || 0) + 1;
+    for (const p of world.props || [])
+      counts[p.type] = (counts[p.type] || 0) + 1;
     for (const key of Object.keys(counts)) {
       const mesh = new THREE.InstancedMesh(
         this.types[key].geo,
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.08 }),
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.72,
+          metalness: 0.08,
+        }),
         counts[key],
       );
       mesh.castShadow = true;
@@ -377,17 +404,32 @@ export class PhysicsWorld {
     const push = (v, halfL, halfW) => {
       if (!v || !v.pos) return;
       let o = pool[slot];
-      if (!o) pool.push(o = { ref: null, x: 0, z: 0, yaw: 0, sy: 0, cy: 0, vx: 0, vz: 0, speed: 0, halfL: 0, halfW: 0 });
+      if (!o)
+        pool.push(
+          (o = {
+            ref: null,
+            x: 0,
+            z: 0,
+            yaw: 0,
+            sy: 0,
+            cy: 0,
+            vx: 0,
+            vz: 0,
+            speed: 0,
+            halfL: 0,
+            halfW: 0,
+          }),
+        );
       slot++;
       const yaw = v.yaw ?? 0;
       const sy = Math.sin(yaw);
       const cy = Math.cos(yaw);
       let vx = 0;
       let vz = 0;
-      if (typeof v.vLong === 'number') {
+      if (typeof v.vLong === "number") {
         vx = sy * v.vLong + cy * (v.vLat || 0);
         vz = cy * v.vLong - sy * (v.vLat || 0);
-      } else if (typeof v.speed === 'number') {
+      } else if (typeof v.speed === "number") {
         vx = sy * v.speed;
         vz = cy * v.speed;
       }
@@ -413,7 +455,8 @@ export class PhysicsWorld {
       push(player, (sh?.length ?? 4.4) / 2, (sh?.width ?? 1.9) / 2);
     }
     if (traffic && traffic.cars) {
-      for (const c of traffic.cars) push(c, (c.length ?? 4.4) / 2, c.halfWidth ?? 1.05);
+      for (const c of traffic.cars)
+        push(c, (c.length ?? 4.4) / 2, c.halfWidth ?? 1.05);
     }
     if (extra) {
       for (const v of extra) {
@@ -522,9 +565,14 @@ export class PhysicsWorld {
         // speed with metres of hop and a fast tumble, so every brush looked like
         // a wreck and the prop bounced back across the lane for seconds.
         const power = Math.max(1.2, v.speed * 0.3 + closing * 0.14);
-        body.vel.x = nx * power * 0.55 + v.vx * 0.14 + (this.rnd() - 0.5) * power * 0.1;
-        body.vel.z = nz * power * 0.55 + v.vz * 0.14 + (this.rnd() - 0.5) * power * 0.1;
-        body.vel.y = Math.max(body.vel.y, Math.min(1.5, 0.18 + v.speed * 0.035));
+        body.vel.x =
+          nx * power * 0.55 + v.vx * 0.14 + (this.rnd() - 0.5) * power * 0.1;
+        body.vel.z =
+          nz * power * 0.55 + v.vz * 0.14 + (this.rnd() - 0.5) * power * 0.1;
+        body.vel.y = Math.max(
+          body.vel.y,
+          Math.min(1.5, 0.18 + v.speed * 0.035),
+        );
         body.angVel.set(
           (this.rnd() - 0.5) * (0.5 + v.speed * 0.07),
           (this.rnd() - 0.5) * 1.4,
@@ -542,22 +590,32 @@ export class PhysicsWorld {
             // a jolt through the whole body, and a box is not worth one.
             v.ref.vLong *= heavy ? 0.95 : 0.99;
             v.ref.vLat *= 0.985;
-            if (heavy && v.ref.fuel != null) v.ref.fuel = Math.max(0, v.ref.fuel - 0.6);
+            if (heavy && v.ref.fuel != null)
+              v.ref.fuel = Math.max(0, v.ref.fuel - 0.6);
             // Street furniture is meant to be brushed aside: a cone or crate
             // never costs condition, so small knocks cannot wreck the car.
             if (this.effects && v.speed > 9) {
-              this.effects.sparkBurst(body.pos.x, 0.8, body.pos.z, heavy ? 12 : 6, -nx, -nz, 1.0);
+              this.effects.sparkBurst(
+                body.pos.x,
+                0.8,
+                body.pos.z,
+                heavy ? 12 : 6,
+                -nx,
+                -nz,
+                1.0,
+              );
             }
-            if (v.ref.audio && v.speed > 13) v.ref.audio.crash(clamp(v.speed / 90, 0.12, 0.5));
-          } else if (typeof v.ref.speed === 'number') {
+            if (v.ref.audio && v.speed > 13)
+              v.ref.audio.crash(clamp(v.speed / 90, 0.12, 0.5));
+          } else if (typeof v.ref.speed === "number") {
             v.ref.speed *= heavy ? 0.84 : 0.94;
-          } else if (typeof v.ref.vLong === 'number') {
+          } else if (typeof v.ref.vLong === "number") {
             // A rival or a split guest is a full vehicle model, not a traffic
             // scalar, so it loses speed through the same channel it gains it.
             // Without this arm a car bulldozing a crate row kept full throttle,
             // which is exactly what reads as a car with no body on it.
             v.ref.vLong *= heavy ? 0.9 : 0.985;
-            if (typeof v.ref.vLat === 'number') v.ref.vLat *= 0.98;
+            if (typeof v.ref.vLat === "number") v.ref.vLat *= 0.98;
           }
         }
         break;
@@ -598,7 +656,7 @@ export class PhysicsWorld {
         a.sleepTimer = 0;
         b.sleepTimer = 0;
         if (rvn < 0) {
-          const jimp = -1.15 * rvn / totalInv;
+          const jimp = (-1.15 * rvn) / totalInv;
           a.vel.x -= nx * jimp * a.invMass;
           a.vel.z -= nz * jimp * a.invMass;
           b.vel.x += nx * jimp * b.invMass;

@@ -1,14 +1,14 @@
-import * as THREE from 'three';
-import { buildCarModel, disposeCarModel } from '../car/model.js';
+import * as THREE from "three";
+import { buildCarModel, disposeCarModel } from "../car/model.js";
 
 function stageTexture() {
-  const c = document.createElement('canvas');
+  const c = document.createElement("canvas");
   c.width = c.height = 256;
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext("2d");
   const g = ctx.createRadialGradient(128, 128, 6, 128, 128, 126);
-  g.addColorStop(0, 'rgba(96, 122, 158, 0.34)');
-  g.addColorStop(0.5, 'rgba(58, 76, 102, 0.12)');
-  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  g.addColorStop(0, "rgba(96, 122, 158, 0.34)");
+  g.addColorStop(0.5, "rgba(58, 76, 102, 0.12)");
+  g.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(c);
@@ -25,7 +25,11 @@ export class CarPreview {
     this.dragging = false;
     this.dragIdle = 0;
 
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+    });
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
@@ -40,7 +44,12 @@ export class CarPreview {
 
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(24, 24),
-      new THREE.MeshBasicMaterial({ map: stageTexture(), transparent: true, depthWrite: false, toneMapped: false }),
+      new THREE.MeshBasicMaterial({
+        map: stageTexture(),
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+      }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.002;
@@ -86,7 +95,8 @@ export class CarPreview {
 
     this._bindDrag();
     this._resizeObserver = new ResizeObserver(() => this.resize());
-    if (canvas.parentElement) this._resizeObserver.observe(canvas.parentElement);
+    if (canvas.parentElement)
+      this._resizeObserver.observe(canvas.parentElement);
   }
 
   _bindDrag() {
@@ -103,11 +113,13 @@ export class CarPreview {
       this.yaw += dx * 0.012;
       this.dragIdle = 0;
     };
-    const onUp = () => { this.dragging = false; };
-    this.canvas.addEventListener('pointerdown', onDown);
-    this.canvas.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    this.canvas.addEventListener('pointerleave', onUp);
+    const onUp = () => {
+      this.dragging = false;
+    };
+    this.canvas.addEventListener("pointerdown", onDown);
+    this.canvas.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    this.canvas.addEventListener("pointerleave", onUp);
   }
 
   _frame() {
@@ -121,7 +133,7 @@ export class CarPreview {
     // The loading screen already built and linked this exact car. Rebuilding the
     // model on open threw away a quarter of a second of geometry for nothing, so
     // a matching signature reuses the warm car instead of disposing it.
-    const key = (def && def.id) + '|' + JSON.stringify(cosmetic || {});
+    const key = (def && def.id) + "|" + JSON.stringify(cosmetic || {});
     if (this.car && this._carKey === key) {
       this.scene.environment = this.sky?.envMap || null;
       this._frame();
@@ -163,7 +175,8 @@ export class CarPreview {
   resize() {
     if (!this.canvas.parentElement) return;
     const w = this.canvas.clientWidth || this.canvas.parentElement.clientWidth;
-    const h = this.canvas.clientHeight || this.canvas.parentElement.clientHeight;
+    const h =
+      this.canvas.clientHeight || this.canvas.parentElement.clientHeight;
     if (w < 4 || h < 4) return;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;

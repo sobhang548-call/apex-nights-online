@@ -5,7 +5,16 @@ const CONTACT_HOLD = 0.18;
 function stateFor(remote) {
   if (!remote._online) {
     remote._online = {
-      base: null, baseVx: 0, baseVz: 0, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, spin: 0, contact: 0,
+      base: null,
+      baseVx: 0,
+      baseVz: 0,
+      x: 0,
+      z: 0,
+      yaw: 0,
+      vx: 0,
+      vz: 0,
+      spin: 0,
+      contact: 0,
     };
   }
   return remote._online;
@@ -29,7 +38,8 @@ function baseVelocity(pose, previous, step) {
     const dx = pose.x - previous.x;
     const dz = pose.z - previous.z;
     const distance = Math.hypot(dx, dz);
-    if (distance > 1e-4) return { x: dx / distance * speed, z: dz / distance * speed };
+    if (distance > 1e-4)
+      return { x: (dx / distance) * speed, z: (dz / distance) * speed };
   }
   return { x: Math.sin(pose.yaw) * speed, z: Math.cos(pose.yaw) * speed };
 }
@@ -60,7 +70,9 @@ export function applyRemotePose(remote, pose, dt) {
   const step = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.1)) : 0;
   const previous = state.base;
   const travelAllowance = 6 + (pose.speed / 3.6) * Math.max(step, 0.16) * 2;
-  const jumped = !previous || Math.hypot(pose.x - previous.x, pose.z - previous.z) > travelAllowance;
+  const jumped =
+    !previous ||
+    Math.hypot(pose.x - previous.x, pose.z - previous.z) > travelAllowance;
   if (jumped) {
     // A sparse buffer or reconnect may legitimately skip a long section of the
     // remote path. Do not sweep or retain correction across that discontinuity.
@@ -79,9 +91,16 @@ export function applyRemotePose(remote, pose, dt) {
       state.yaw *= Math.exp(-4 * step);
     }
   }
-  state.base = { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, speed: pose.speed };
+  state.base = {
+    x: pose.x,
+    y: pose.y,
+    z: pose.z,
+    yaw: pose.yaw,
+    speed: pose.speed,
+  };
 
-  if (vehicle.pos?.set) vehicle.pos.set(pose.x + state.x, pose.y, pose.z + state.z);
+  if (vehicle.pos?.set)
+    vehicle.pos.set(pose.x + state.x, pose.y, pose.z + state.z);
   else vehicle.pos = { x: pose.x + state.x, y: pose.y, z: pose.z + state.z };
   vehicle.y = pose.y;
   vehicle.yaw = pose.yaw + state.yaw;
@@ -109,16 +128,28 @@ export function separateOnlineVehicles(manager, dt) {
   const remotes = manager?.remotes;
   const player = manager?.game?.player;
   if (!player?.pos || !Array.isArray(remotes) || !remotes.length) return;
-  if (typeof manager._sweptContact !== 'function' || typeof manager._resolveContact !== 'function'
-    || typeof manager._moveContactBody !== 'function' || typeof manager._contactHit !== 'function'
-    || typeof manager._rememberContactPose !== 'function') return;
+  if (
+    typeof manager._sweptContact !== "function" ||
+    typeof manager._resolveContact !== "function" ||
+    typeof manager._moveContactBody !== "function" ||
+    typeof manager._contactHit !== "function" ||
+    typeof manager._rememberContactPose !== "function"
+  )
+    return;
 
   const step = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.1)) : 1 / 60;
-  manager._raceHitCooldown = Math.max(0, (manager._raceHitCooldown || 0) - step);
+  manager._raceHitCooldown = Math.max(
+    0,
+    (manager._raceHitCooldown || 0) - step,
+  );
   const bodies = [player];
   for (const remote of remotes) {
-    if (remote.vehicle?.pos && Number.isFinite(remote.vehicle.halfLength)
-      && Number.isFinite(remote.vehicle.halfWidth)) bodies.push(remote.vehicle);
+    if (
+      remote.vehicle?.pos &&
+      Number.isFinite(remote.vehicle.halfLength) &&
+      Number.isFinite(remote.vehicle.halfWidth)
+    )
+      bodies.push(remote.vehicle);
   }
   if (bodies.length < 2) return;
 
@@ -129,7 +160,8 @@ export function separateOnlineVehicles(manager, dt) {
       const b = bodies[j];
       const dx = b.pos.x - a.pos.x;
       const dz = b.pos.z - a.pos.z;
-      const reach = 2 * (a.halfLength + b.halfLength + a.halfWidth + b.halfWidth) + 12;
+      const reach =
+        2 * (a.halfLength + b.halfLength + a.halfWidth + b.halfWidth) + 12;
       if (dx * dx + dz * dz > reach * reach) continue;
       const sweep = manager._sweptContact(a, b, step);
       pairs.push({ a, b, sweep, resolved: false });
@@ -159,8 +191,11 @@ export function separateOnlineVehicles(manager, dt) {
     let contacts = 0;
     for (const pair of pairs) {
       const { a, b } = pair;
-      if (Math.abs(a.pos.x - b.pos.x) + Math.abs(a.pos.z - b.pos.z)
-        > 2 * (a.halfLength + b.halfLength + a.halfWidth + b.halfWidth)) continue;
+      if (
+        Math.abs(a.pos.x - b.pos.x) + Math.abs(a.pos.z - b.pos.z) >
+        2 * (a.halfLength + b.halfLength + a.halfWidth + b.halfWidth)
+      )
+        continue;
       const hit = manager._contactHit(a, b);
       if (!hit) continue;
       manager._resolveContact(a, b, hit, !pair.resolved);
@@ -177,7 +212,10 @@ export function separateOnlineVehicles(manager, dt) {
     if (!touched.has(vehicle)) continue;
     const state = stateFor(remote);
     if (!state.base) continue;
-    const offset = boundedOffset(vehicle.pos.x - state.base.x, vehicle.pos.z - state.base.z);
+    const offset = boundedOffset(
+      vehicle.pos.x - state.base.x,
+      vehicle.pos.z - state.base.z,
+    );
     state.x = offset.x;
     state.z = offset.z;
     state.yaw = wrapAngle(vehicle.yaw - state.base.yaw);

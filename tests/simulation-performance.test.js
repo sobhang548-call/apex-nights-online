@@ -1,33 +1,47 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { registerHooks } from 'node:module';
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
 
-const threeUrl = new URL('../vendor/three.module.min.js', import.meta.url).href;
-const geometryUtilsUrl = new URL('../vendor/addons/utils/BufferGeometryUtils.js', import.meta.url).href;
+const threeUrl = new URL("../vendor/three.module.min.js", import.meta.url).href;
+const geometryUtilsUrl = new URL(
+  "../vendor/addons/utils/BufferGeometryUtils.js",
+  import.meta.url,
+).href;
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === 'three') return { url: threeUrl, shortCircuit: true };
-    if (specifier === 'three/addons/utils/BufferGeometryUtils.js') {
+    if (specifier === "three") return { url: threeUrl, shortCircuit: true };
+    if (specifier === "three/addons/utils/BufferGeometryUtils.js") {
       return { url: geometryUtilsUrl, shortCircuit: true };
     }
     return nextResolve(specifier, context);
   },
 });
 
-const { RaceManager } = await import('../src/game/race.js');
+const { RaceManager } = await import("../src/game/race.js");
 
-const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+function normalizeCode(text) {
+  return text.replace(/["']/g, "'").replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").replace(/,\s*([)\]])/g, "$1").replace(/,(\s*})/g, "$1");
+}
+
+const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+const readCode = (path) => read(path).then(normalizeCode);
 const [main, game, race] = await Promise.all([
-  read('src/main.js'),
-  read('src/game/game.js'),
-  read('src/game/race.js'),
+  readCode("src/main.js"),
+  readCode("src/game/game.js"),
+  readCode("src/game/race.js"),
 ]);
 
-test('fixed-step catch-up preserves real time through cumulative frame timestamps', () => {
+test("fixed-step catch-up preserves real time through cumulative frame timestamps", () => {
   assert.match(main, /const SIM_MAX = 12;/);
-  assert.match(main, /simAcc = Math\.min\(simAcc \+ Math\.min\(rawDt, SIM_STEP \* SIM_MAX\), SIM_STEP \* SIM_MAX\);/);
-  assert.match(main, /while \(simAcc \+ 1e-9 >= SIM_STEP && simSteps < SIM_MAX\) \{/);
+  assert.match(
+    main,
+    /simAcc = Math\.min\(simAcc \+ Math\.min\(rawDt, SIM_STEP \* SIM_MAX\), SIM_STEP \* SIM_MAX\);/,
+  );
+  assert.match(
+    main,
+    /while \(simAcc \+ 1e-9 >= SIM_STEP && simSteps < SIM_MAX\) \{/,
+  );
   assert.match(main, /simAcc = Math\.max\(0, simAcc - SIM_STEP\);/);
 
   const step = 1 / 60;
@@ -53,73 +67,130 @@ test('fixed-step catch-up preserves real time through cumulative frame timestamp
       accumulator = consumed.simAcc;
       totalSteps += consumed.simSteps;
     }
-    assert.equal(totalSteps, frames * 60 / fps, `${fps} fps must simulate 60 seconds per minute`);
+    assert.equal(
+      totalSteps,
+      (frames * 60) / fps,
+      `${fps} fps must simulate 60 seconds per minute`,
+    );
   }
 });
 
-test('catch-up presents only on the final planned fixed step', () => {
-  assert.match(main, /const plannedSteps = Math\.min\(SIM_MAX, Math\.floor\(\(simAcc \+ 1e-9\) \/ SIM_STEP\)\);/);
+test("catch-up presents only on the final planned fixed step", () => {
+  assert.match(
+    main,
+    /const plannedSteps = Math\.min\(SIM_MAX, Math\.floor\(\(simAcc \+ 1e-9\) \/ SIM_STEP\)\);/,
+  );
   assert.match(main, /const presentationDt = plannedSteps \* SIM_STEP;/);
   assert.match(main, /const present = simSteps === plannedSteps - 1;/);
-  assert.match(main, /game\.update\(SIM_STEP, \{ presentation: present, presentationDt \}\);/);
+  assert.match(
+    main,
+    /game\.update\(SIM_STEP, \{ presentation: present, presentationDt \}\);/,
+  );
 });
 
-test('high-refresh zero-step frames preserve interaction edges for the next simulation step', () => {
+test("high-refresh zero-step frames preserve interaction edges for the next simulation step", () => {
   assert.match(main, /if \(plannedSteps > 0\) input\.endFrame\(\);/);
-  assert.doesNotMatch(main, /\n    input\.endFrame\(\);\n  \}/,
-    'a frame without simulation must not consume a race or menu press');
+  assert.doesNotMatch(
+    main,
+    /\n    input\.endFrame\(\);\n  \}/,
+    "a frame without simulation must not consume a race or menu press",
+  );
 });
 
-test('zero-step frames do not consume menu navigation edges', () => {
-  const planned = main.indexOf('const plannedSteps =');
-  const menu = main.indexOf('menuNav.update(input);');
-  assert.ok(planned >= 0 && menu > planned, 'the fixed-step plan must exist before menu navigation');
+test("zero-step frames do not consume menu navigation edges", () => {
+  const planned = main.indexOf("const plannedSteps =");
+  const menu = main.indexOf("menuNav.update(input);");
+  assert.ok(
+    planned >= 0 && menu > planned,
+    "the fixed-step plan must exist before menu navigation",
+  );
   assert.match(main, /if \(plannedSteps > 0\) menuNav\.update\(input\);/);
 });
 
-test('career and online race managers receive the presentation cadence without skipping simulation', () => {
+test("career and online race managers receive the presentation cadence without skipping simulation", () => {
   assert.match(race, /update\(dt, options = \{\}\) \{/);
   assert.match(race, /this\.onlineSession\.update\(dt, options\);/);
-  assert.match(game, /this\.raceManager\.update\(dt, \{ presentation: present, presentationDt: visualDt \}\);/);
+  assert.match(
+    game,
+    /this\.raceManager\.update\(dt, \{\s*presentation: present,\s*presentationDt: visualDt\s*\}\);/,
+  );
 });
 
-test('career cinematics and race HUD present once at the end of catch-up', () => {
-  for (const phase of ['intro', 'countdown']) {
+test("career cinematics and race HUD present once at the end of catch-up", () => {
+  for (const phase of ["intro", "countdown"]) {
     const cinematics = [];
     const manager = Object.create(RaceManager.prototype);
     Object.assign(manager, {
-      phase, phaseTimer: 0, count: 3, cameraMode: 'chase',
+      phase,
+      phaseTimer: 0,
+      count: 3,
+      cameraMode: "chase",
       game: {
         player: {},
-        camera: { updateCinematic(dt) { cinematics.push(dt); } },
-        hud: { hideIntro() {}, showCountdown() {}, showGo() {}, setLetterbox() {}, setRaceVisible() {} },
+        camera: {
+          updateCinematic(dt) {
+            cinematics.push(dt);
+          },
+        },
+        hud: {
+          hideIntro() {},
+          showCountdown() {},
+          showGo() {},
+          setLetterbox() {},
+          setRaceVisible() {},
+        },
         audio: { countdown() {} },
       },
     });
     manager.update(1 / 60, { presentation: false, presentationDt: 0.2 });
     manager.update(1 / 60, { presentation: true, presentationDt: 0.2 });
-    assert.deepEqual(cinematics, [0.2], `${phase} must not repeat during catch-up`);
+    assert.deepEqual(
+      cinematics,
+      [0.2],
+      `${phase} must not repeat during catch-up`,
+    );
   }
 
   const hud = [];
   const manager = Object.create(RaceManager.prototype);
   Object.assign(manager, {
-    phase: 'racing', time: 0, lap: 1, nextIdx: 0, position: 1, rivals: [], online: false,
-    race: { name: 'TEST RACE', laps: 1 },
-    game: { player: { pos: { x: 0, z: 0 } }, hud: { updateRace() { hud.push('race'); } } },
-    _updateRivals() {}, _separate() {}, _updatePlayerProgress() {}, _updateStandings() {},
+    phase: "racing",
+    time: 0,
+    lap: 1,
+    nextIdx: 0,
+    position: 1,
+    rivals: [],
+    online: false,
+    race: { name: "TEST RACE", laps: 1 },
+    game: {
+      player: { pos: { x: 0, z: 0 } },
+      hud: {
+        updateRace() {
+          hud.push("race");
+        },
+      },
+    },
+    _updateRivals() {},
+    _separate() {},
+    _updatePlayerProgress() {},
+    _updateStandings() {},
   });
   manager.update(1 / 60, { presentation: false, presentationDt: 0.2 });
   manager.update(1 / 60, { presentation: true, presentationDt: 0.2 });
-  assert.deepEqual(hud, ['race']);
+  assert.deepEqual(hud, ["race"]);
 });
 
-test('career racing updates the race HUD only once per simulation step', () => {
-  const start = game.indexOf('if (racing) {\n      this.raceManager.update(dt, { presentation: present, presentationDt: visualDt });');
-  const end = game.indexOf('\n    } else {', start);
-  assert.ok(start >= 0 && end > start, 'career racing update block must exist');
+test("career racing updates the race HUD only once per simulation step", () => {
+  const start = game.indexOf(
+    "if (racing) {",
+  );
+  const end = game.indexOf("} else {", start);
+  assert.ok(start >= 0 && end > start, "career racing update block must exist");
   const block = game.slice(start, end);
-  assert.doesNotMatch(block, /this\.hud\.updateRace\(/,
-    'RaceManager already updates the HUD after standings are finalized');
+  assert.doesNotMatch(
+    block,
+    /this\.hud\.updateRace\(/,
+    "RaceManager already updates the HUD after standings are finalized",
+  );
   assert.match(race, /this\.game\.hud\.updateRace\(\{/);
 });

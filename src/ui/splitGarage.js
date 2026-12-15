@@ -1,6 +1,15 @@
-import { CAR_BY_ID, PAINTS, FINISHES, RIMS, SPOILERS, NEONS, GARAGE, ownedStyle } from '../data.js';
-import { clamp, formatMoney } from '../util.js';
-import { renderStats } from './specs.js';
+import {
+  CAR_BY_ID,
+  PAINTS,
+  FINISHES,
+  RIMS,
+  SPOILERS,
+  NEONS,
+  GARAGE,
+  ownedStyle,
+} from "../data.js";
+import { clamp, formatMoney } from "../util.js";
+import { renderStats } from "./specs.js";
 
 const hexEq = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
@@ -30,37 +39,64 @@ const BOX_H = 560;
 const MINI_W = 720;
 const MINI_H = 430;
 const MINI_UNDER = 660;
-const TABS = ['STYLE', 'FLEET'];
+const TABS = ["STYLE", "FLEET"];
 
-const STRIP = { key: 'tabs' };
+const STRIP = { key: "tabs" };
 const ROW_PAINT = {
-  key: 'paint', title: 'PAINT', list: 'paints', swatch: true, cat: PAINTS,
-  idOf: (p) => p.hex, nameOf: (p) => p.name,
-  worn: (p) => p.cos.paint, eq: (id, p) => hexEq(p.cos.paint, id),
+  key: "paint",
+  title: "PAINT",
+  list: "paints",
+  swatch: true,
+  cat: PAINTS,
+  idOf: (p) => p.hex,
+  nameOf: (p) => p.name,
+  worn: (p) => p.cos.paint,
+  eq: (id, p) => hexEq(p.cos.paint, id),
 };
 const ROW_FINISH = {
-  key: 'finish', title: 'FINISH', list: 'finishes', cat: FINISHES, incl: true,
-  idOf: (f) => f.id, nameOf: (f) => f.name,
-  worn: (p) => p.cos.finish, eq: (id, p) => p.cos.finish === id,
+  key: "finish",
+  title: "FINISH",
+  list: "finishes",
+  cat: FINISHES,
+  incl: true,
+  idOf: (f) => f.id,
+  nameOf: (f) => f.name,
+  worn: (p) => p.cos.finish,
+  eq: (id, p) => p.cos.finish === id,
 };
 const ROW_RIMS = {
-  key: 'rimStyle', title: 'WHEELS', list: 'rims', cat: RIMS,
-  idOf: (r) => r.id, nameOf: (r) => r.name,
-  worn: (p) => p.cos.rimStyle, eq: (id, p) => p.cos.rimStyle === id,
+  key: "rimStyle",
+  title: "WHEELS",
+  list: "rims",
+  cat: RIMS,
+  idOf: (r) => r.id,
+  nameOf: (r) => r.name,
+  worn: (p) => p.cos.rimStyle,
+  eq: (id, p) => p.cos.rimStyle === id,
 };
 const ROW_WING = {
-  key: 'spoiler', title: 'REAR WING', list: 'spoilers', cat: SPOILERS,
-  idOf: (s) => s.id, nameOf: (s) => s.name,
-  worn: (p) => p.cos.spoiler, eq: (id, p) => p.cos.spoiler === id,
+  key: "spoiler",
+  title: "REAR WING",
+  list: "spoilers",
+  cat: SPOILERS,
+  idOf: (s) => s.id,
+  nameOf: (s) => s.name,
+  worn: (p) => p.cos.spoiler,
+  eq: (id, p) => p.cos.spoiler === id,
 };
 const ROW_NEON = {
-  key: 'neon', title: 'UNDERGLOW', list: 'neons', cat: NEONS,
-  idOf: (n) => n.id, nameOf: (n) => n.name,
-  worn: (p) => p.cos.neon, eq: (id, p) => p.cos.neon === id,
+  key: "neon",
+  title: "UNDERGLOW",
+  list: "neons",
+  cat: NEONS,
+  idOf: (n) => n.id,
+  nameOf: (n) => n.name,
+  worn: (p) => p.cos.neon,
+  eq: (id, p) => p.cos.neon === id,
 };
 const STYLE_ROWS = [ROW_PAINT, ROW_FINISH, ROW_RIMS, ROW_WING, ROW_NEON];
-const ACT_REPAIR = { key: 'repair' };
-const ACT_LEAVE = { key: 'leave' };
+const ACT_REPAIR = { key: "repair" };
+const ACT_LEAVE = { key: "leave" };
 // The cursor walks one flat list per tab: the strip, that tab's choices, then
 // the two actions in the right-hand column. Pre-built for STYLE so a frame
 // never allocates a list; the fleet list is built once per body.
@@ -83,11 +119,15 @@ export class SplitGarage {
   _bay(vehicle) {
     const w = this.game.world;
     let best = null;
-    const d0 = Math.hypot(vehicle.pos.x - GARAGE.zone.x, vehicle.pos.z - GARAGE.zone.z);
-    if (d0 < GARAGE.zone.r + 5) best = { name: 'APEX GARAGE', d: d0 };
+    const d0 = Math.hypot(
+      vehicle.pos.x - GARAGE.zone.x,
+      vehicle.pos.z - GARAGE.zone.z,
+    );
+    if (d0 < GARAGE.zone.r + 5) best = { name: "APEX GARAGE", d: d0 };
     for (const g of (w && w.garageStops) || []) {
       const d = Math.hypot(vehicle.pos.x - g.x, vehicle.pos.z - g.z);
-      if (d < g.radius + 5 && (!best || d < best.d)) best = { name: g.name || 'GARAGE BAY', d };
+      if (d < g.radius + 5 && (!best || d < best.d))
+        best = { name: g.name || "GARAGE BAY", d };
     }
     return best;
   }
@@ -97,14 +137,24 @@ export class SplitGarage {
     const multi = this.game.multi;
     const cell = multi && multi.cells[p.slot];
     if (!cell || !cell.cell) return false;
-    const el = document.createElement('div');
-    el.className = 'sg-panel';
+    const el = document.createElement("div");
+    el.className = "sg-panel";
     cell.cell.appendChild(el);
-    cell.cell.classList.add('garage');
+    cell.cell.classList.add("garage");
     const e = {
-      p, el, cell: cell.cell, slot: p.slot, tab: 0, row: 1, notice: '', life: 0, shown: null,
-      carId: p.carId, owned: this._wardrobe(p.carId),
-      rows: this._fleetItems(), items: STYLE_ITEMS,
+      p,
+      el,
+      cell: cell.cell,
+      slot: p.slot,
+      tab: 0,
+      row: 1,
+      notice: "",
+      life: 0,
+      shown: null,
+      carId: p.carId,
+      owned: this._wardrobe(p.carId),
+      rows: this._fleetItems(),
+      items: STYLE_ITEMS,
     };
     this.open.set(p.slot, e);
     p.garage = true;
@@ -126,7 +176,7 @@ export class SplitGarage {
     const e = this.open.get(i);
     if (!e) return false;
     e.el.remove();
-    e.cell.classList.remove('garage');
+    e.cell.classList.remove("garage");
     this.open.delete(i);
     const p = this.game.multi && this.game.multi.players[i];
     if (p && p.slot === i) {
@@ -150,9 +200,9 @@ export class SplitGarage {
   }
 
   _unorbit(p) {
-    p.cam.setMode('chase');
+    p.cam.setMode("chase");
     p.cam.snap(p.vehicle);
-    if (p.slot === 0) this.game.cameraMode = 'chase';
+    if (p.slot === 0) this.game.cameraMode = "chase";
   }
 
   // ── what may be offered ───────────────────────────────────
@@ -170,19 +220,23 @@ export class SplitGarage {
     for (const id of Object.keys(owned)) {
       if (CAR_BY_ID[id]) ids.push(id);
     }
-    return ids.length ? ids : ['sp320'];
+    return ids.length ? ids : ["sp320"];
   }
 
   // One cursor entry per body in the fleet, so the FLEET tab is a pick list
   // exactly like the one in single player.
   _fleetItems() {
     return this._fleet().map((id) => ({
-      key: 'car', carId: id, def: CAR_BY_ID[id],
+      key: "car",
+      carId: id,
+      def: CAR_BY_ID[id],
     }));
   }
 
   _items(e) {
-    return e.tab === 0 ? STYLE_ITEMS : [STRIP, ...e.rows, ACT_REPAIR, ACT_LEAVE];
+    return e.tab === 0
+      ? STYLE_ITEMS
+      : [STRIP, ...e.rows, ACT_REPAIR, ACT_LEAVE];
   }
 
   _list(e, row) {
@@ -190,7 +244,7 @@ export class SplitGarage {
   }
 
   _worn(p, row) {
-    return row.key === 'car' ? p.carId : p.cos[row.key];
+    return row.key === "car" ? p.carId : p.cos[row.key];
   }
 
   // ── per frame ─────────────────────────────────────────────
@@ -200,7 +254,7 @@ export class SplitGarage {
   update(dt, players) {
     const g = this.game;
     const multi = g.multi;
-    if (!multi) return '';
+    if (!multi) return "";
     // A ballot or a green flag ends the shopping: nobody customises while the
     // field is loading onto a grid.
     const rm = g.raceManager;
@@ -211,28 +265,31 @@ export class SplitGarage {
         if (multi.players[i] !== e.p) {
           this.open.delete(i);
           e.el.remove();
-          e.cell.classList.remove('garage');
+          e.cell.classList.remove("garage");
           continue;
         }
         this._controls(i, e.p);
-        if (e.notice && (e.life -= dt) <= 0) e.notice = '';
+        if (e.notice && (e.life -= dt) <= 0) e.notice = "";
       }
       for (const [i, e] of this.open) this._render(e, i);
-      return '';
+      return "";
     }
 
-    let prompt = '';
+    let prompt = "";
     for (const p of players) {
       const v = p.vehicle;
       if (Math.abs(v.speedKmh) > 22) continue;
       const bay = this._bay(v);
       if (!bay) continue;
-      const key = p.device === 'keyboard' ? 'F' : 'Y';
+      const key = p.device === "keyboard" ? "F" : "Y";
       prompt = `${p.name} · ${bay.name} · ${key}`;
       const slot = multi.padSlotFor(p.slot);
-      const press = p.slot === 0
-        ? (g.input.pressed('KeyF') || g.input.pressed('Enter') || !!(slot && slot.vote))
-        : !!(slot && slot.vote);
+      const press =
+        p.slot === 0
+          ? g.input.pressed("KeyF") ||
+            g.input.pressed("Enter") ||
+            !!(slot && slot.vote)
+          : !!(slot && slot.vote);
       if (press) this.openFor(p);
       break;
     }
@@ -245,10 +302,12 @@ export class SplitGarage {
     let up = 0;
     let down = 0;
     let act = false;
-    if (p.device === 'keyboard') {
-      up = (g.input.pressed('KeyZ') ? -1 : 0) + (g.input.pressed('KeyX') ? 1 : 0);
-      down = (g.input.pressed('KeyQ') ? -1 : 0) + (g.input.pressed('KeyE') ? 1 : 0);
-      act = g.input.pressed('KeyF') || g.input.pressed('Enter');
+    if (p.device === "keyboard") {
+      up =
+        (g.input.pressed("KeyZ") ? -1 : 0) + (g.input.pressed("KeyX") ? 1 : 0);
+      down =
+        (g.input.pressed("KeyQ") ? -1 : 0) + (g.input.pressed("KeyE") ? 1 : 0);
+      act = g.input.pressed("KeyF") || g.input.pressed("Enter");
     } else {
       const slot = g.multi.padSlotFor(i);
       if (slot) {
@@ -283,7 +342,7 @@ export class SplitGarage {
       this._repair(i);
       return;
     }
-    if (item.key === 'car') {
+    if (item.key === "car") {
       this._changeCar(i, item.carId);
       return;
     }
@@ -316,7 +375,10 @@ export class SplitGarage {
     const at = Math.max(0, list.indexOf(this._worn(p, row)));
     const val = list[(at + dir + list.length) % list.length];
     if (g.multi.setStyle(i, { [row.key]: val })) {
-      this._say(e, `${row.nameOf(row.cat.find((x) => row.idOf(x) === val)) || val} FITTED`);
+      this._say(
+        e,
+        `${row.nameOf(row.cat.find((x) => row.idOf(x) === val)) || val} FITTED`,
+      );
       g.audio.buy();
     }
   }
@@ -335,7 +397,10 @@ export class SplitGarage {
       e.carId = id;
       e.owned = this._wardrobe(id);
       e.row = 1;
-      this._say(e, `NOW DRIVING · ${CAR_BY_ID[id].brand} ${CAR_BY_ID[id].name}`);
+      this._say(
+        e,
+        `NOW DRIVING · ${CAR_BY_ID[id].brand} ${CAR_BY_ID[id].name}`,
+      );
       this._orbit(e);
     }
     g.audio.buy();
@@ -346,10 +411,10 @@ export class SplitGarage {
     const p = g.multi.players[i];
     const e = this.open.get(i);
     if (g.multi.repair(i)) {
-      this._say(e, 'REPAIRED \u00b7 FREE');
+      this._say(e, "REPAIRED \u00b7 FREE");
       g.audio.buy();
     } else {
-      this._say(e, 'ALREADY SOUND');
+      this._say(e, "ALREADY SOUND");
       g.audio.ui();
     }
   }
@@ -368,17 +433,37 @@ export class SplitGarage {
     const cw = Math.round(e.cell.clientWidth / 8);
     const ch = Math.round(e.cell.clientHeight / 8);
     const money = Math.round(g.save.money || 0);
-    if (e.shown
-      && e.shown.tab === e.tab && e.shown.row === e.row && e.shown.damage === damage
-      && e.shown.notice === e.notice && e.shown.car === p.carId
-      && e.shown.money === money && e.shown.cw === cw && e.shown.ch === ch
-      && e.shown.paint === cos.paint && e.shown.rim === cos.rimStyle
-      && e.shown.wing === cos.spoiler && e.shown.glow === cos.neon
-      && e.shown.finish === cos.finish) return;
+    if (
+      e.shown &&
+      e.shown.tab === e.tab &&
+      e.shown.row === e.row &&
+      e.shown.damage === damage &&
+      e.shown.notice === e.notice &&
+      e.shown.car === p.carId &&
+      e.shown.money === money &&
+      e.shown.cw === cw &&
+      e.shown.ch === ch &&
+      e.shown.paint === cos.paint &&
+      e.shown.rim === cos.rimStyle &&
+      e.shown.wing === cos.spoiler &&
+      e.shown.glow === cos.neon &&
+      e.shown.finish === cos.finish
+    )
+      return;
     e.shown = {
-      tab: e.tab, row: e.row, damage, notice: e.notice, car: p.carId,
-      money, cw, ch,
-      paint: cos.paint, rim: cos.rimStyle, wing: cos.spoiler, glow: cos.neon, finish: cos.finish,
+      tab: e.tab,
+      row: e.row,
+      damage,
+      notice: e.notice,
+      car: p.carId,
+      money,
+      cw,
+      ch,
+      paint: cos.paint,
+      rim: cos.rimStyle,
+      wing: cos.spoiler,
+      glow: cos.neon,
+      finish: cos.finish,
     };
     if (e.carId !== p.carId) {
       e.carId = p.carId;
@@ -388,56 +473,65 @@ export class SplitGarage {
     const def = CAR_BY_ID[p.carId] || CAR_BY_ID.sp320;
     const st = (g.save.owned && g.save.owned[p.carId]) || {};
     const mini = e.cell.clientWidth < MINI_UNDER;
-    const scale = Math.min(e.cell.clientWidth / (mini ? MINI_W : BOX_W),
-      e.cell.clientHeight / (mini ? MINI_H : BOX_H));
+    const scale = Math.min(
+      e.cell.clientWidth / (mini ? MINI_W : BOX_W),
+      e.cell.clientHeight / (mini ? MINI_H : BOX_H),
+    );
     const at = (item) => items.indexOf(item) === e.row;
 
-    const body = e.tab === 0
-      ? STYLE_ROWS.map((row) => this._secHTML(e, p, row, at(row))).join('')
-      : this._fleetHTML(e, p, items);
+    const body =
+      e.tab === 0
+        ? STYLE_ROWS.map((row) => this._secHTML(e, p, row, at(row))).join("")
+        : this._fleetHTML(e, p, items);
 
-    e.el.innerHTML = `<div class="sg-shop${mini ? ' sg-mini' : ''}"`
-      + ` style="transform:scale(${scale.toFixed(4)})">`
-      + `<div class="shop-topbar">`
-      + `<div class="shop-title"><span class="kicker">APEX GARAGE</span><h2>${def.brand} ${def.name}</h2></div>`
-      + `<div class="shop-money"><span class="cur">$</span><span>${formatMoney(money)}</span></div>`
-      + `<button class="close-btn${at(ACT_LEAVE) ? ' sg-on' : ''}">\u00d7</button>`
-      + `</div>`
-      + `<div class="shop-body">`
-      + `<div class="shop-left">`
-      + `<div class="tabbar${at(STRIP) ? ' sg-on' : ''}">`
-      + TABS.map((t, k) => `<span class="tab${k === e.tab ? ' active' : ''}">${t}</span>`).join('')
-      + `</div>`
-      + `<div class="shop-panel">${body}</div>`
-      + `</div>`
-      + `<div class="shop-preview">`
-      + `<div class="preview-oem">${def.cls} · ${def.drive}</div>`
-      + `<div class="preview-hint">LIVE · ${p.name}</div>`
-      + `</div>`
-      + `<div class="shop-right">`
-      + `<div class="spec-head">PERFORMANCE</div>`
-      + `<div class="stats"></div>`
-      + `<div class="spec-head sg-mt">TOTAL INVESTED</div>`
-      + `<div class="invested">$${formatMoney(st.invested || 0)}</div>`
-      + `<div class="spec-head sg-mt">VEHICLE CONDITION</div>`
-      + `<div class="garage-damage"><div class="damage-track">`
-      + `<div class="sg-health${damage < 35 ? ' bad' : ''}" style="width:${damage}%"></div></div>`
-      + `<span>${damage}%</span></div>`
-      + `<button class="btn btn-ghost btn-sm${at(ACT_REPAIR) ? ' sg-on' : ''}">REPAIR \u00b7 FREE</button>`
-      + `<div class="garage-actions">`
-      + `<button class="btn btn-primary btn-sm${at(ACT_LEAVE) ? ' sg-on' : ''}">DRIVE OUT</button>`
-      + `<div class="hintline">STYLE &amp; FLEET ONLY \u00b7 FIT WHAT CAREER MODE BOUGHT</div>`
-      + `</div>`
-      + `</div>`
-      + `</div>`
-      + `<div class="sg-foot">${p.device === 'keyboard'
-        ? '<kbd>Z</kbd><kbd>X</kbd> MOVE \u00b7 <kbd>Q</kbd><kbd>E</kbd> CHANGE \u00b7 <kbd>F</kbd> FIT'
-        : '<kbd>UP/DOWN</kbd> MOVE \u00b7 <kbd>L/R</kbd> CHANGE \u00b7 <kbd>X</kbd> FIT'}</div>`
-      + (e.notice ? `<div class="sg-notice">${e.notice}</div>` : '')
-      + `</div>`;
-    renderStats(e.el.querySelector('.stats'), def, st.upgrades);
-    const focus = e.el.querySelector('.sg-on');
-    if (focus) focus.scrollIntoView({ block: 'nearest' });
+    e.el.innerHTML =
+      `<div class="sg-shop${mini ? " sg-mini" : ""}"` +
+      ` style="transform:scale(${scale.toFixed(4)})">` +
+      `<div class="shop-topbar">` +
+      `<div class="shop-title"><span class="kicker">APEX GARAGE</span><h2>${def.brand} ${def.name}</h2></div>` +
+      `<div class="shop-money"><span class="cur">$</span><span>${formatMoney(money)}</span></div>` +
+      `<button class="close-btn${at(ACT_LEAVE) ? " sg-on" : ""}">\u00d7</button>` +
+      `</div>` +
+      `<div class="shop-body">` +
+      `<div class="shop-left">` +
+      `<div class="tabbar${at(STRIP) ? " sg-on" : ""}">` +
+      TABS.map(
+        (t, k) =>
+          `<span class="tab${k === e.tab ? " active" : ""}">${t}</span>`,
+      ).join("") +
+      `</div>` +
+      `<div class="shop-panel">${body}</div>` +
+      `</div>` +
+      `<div class="shop-preview">` +
+      `<div class="preview-oem">${def.cls} · ${def.drive}</div>` +
+      `<div class="preview-hint">LIVE · ${p.name}</div>` +
+      `</div>` +
+      `<div class="shop-right">` +
+      `<div class="spec-head">PERFORMANCE</div>` +
+      `<div class="stats"></div>` +
+      `<div class="spec-head sg-mt">TOTAL INVESTED</div>` +
+      `<div class="invested">$${formatMoney(st.invested || 0)}</div>` +
+      `<div class="spec-head sg-mt">VEHICLE CONDITION</div>` +
+      `<div class="garage-damage"><div class="damage-track">` +
+      `<div class="sg-health${damage < 35 ? " bad" : ""}" style="width:${damage}%"></div></div>` +
+      `<span>${damage}%</span></div>` +
+      `<button class="btn btn-ghost btn-sm${at(ACT_REPAIR) ? " sg-on" : ""}">REPAIR \u00b7 FREE</button>` +
+      `<div class="garage-actions">` +
+      `<button class="btn btn-primary btn-sm${at(ACT_LEAVE) ? " sg-on" : ""}">DRIVE OUT</button>` +
+      `<div class="hintline">STYLE &amp; FLEET ONLY \u00b7 FIT WHAT CAREER MODE BOUGHT</div>` +
+      `</div>` +
+      `</div>` +
+      `</div>` +
+      `<div class="sg-foot">${
+        p.device === "keyboard"
+          ? "<kbd>Z</kbd><kbd>X</kbd> MOVE \u00b7 <kbd>Q</kbd><kbd>E</kbd> CHANGE \u00b7 <kbd>F</kbd> FIT"
+          : "<kbd>UP/DOWN</kbd> MOVE \u00b7 <kbd>L/R</kbd> CHANGE \u00b7 <kbd>X</kbd> FIT"
+      }</div>` +
+      (e.notice ? `<div class="sg-notice">${e.notice}</div>` : "") +
+      `</div>`;
+    renderStats(e.el.querySelector(".stats"), def, st.upgrades);
+    const focus = e.el.querySelector(".sg-on");
+    if (focus) focus.scrollIntoView({ block: "nearest" });
   }
 
   // One catalogue section: the title names what is worn, the chips show the
@@ -447,43 +541,61 @@ export class SplitGarage {
   _secHTML(e, p, row, focused) {
     const owned = this._list(e, row);
     const worn = this._worn(p, row);
-    const title = row.key === 'paint'
-      ? `PAINT \u00b7 ${(PAINTS.find((x) => hexEq(x.hex, worn)) || {}).name || 'CUSTOM'}`
-      : row.title;
-    const chips = row.cat.map((x) => {
-      const id = row.idOf(x);
-      const isWorn = row.eq(id, p);
-      const have = row.incl || owned.indexOf(id) >= 0;
-      if (row.swatch) {
-        return `<button class="swatch${isWorn ? ' active' : ''}${have ? '' : ' sg-lock'}"`
-          + ` style="background:${id}" title="${x.name}">`
-          + (have ? '' : `<span class="price">$${formatMoney(x.price)}</span>`)
-          + `</button>`;
-      }
-      return `<button class="option${isWorn ? ' active' : ''}${have ? '' : ' sg-lock'}">`
-        + `${row.nameOf(x)}<span class="opt-price">`
-        + (isWorn ? 'EQUIPPED' : have ? 'OWNED' : `$${formatMoney(x.price)}`)
-        + `</span></button>`;
-    }).join('');
-    return `<div class="panel-section-title${focused ? ' sg-on' : ''}">${title}</div>`
-      + `<div class="${row.swatch ? 'swatches' : 'option-grid'}${focused ? ' sg-row' : ''}">${chips}</div>`;
+    const title =
+      row.key === "paint"
+        ? `PAINT \u00b7 ${(PAINTS.find((x) => hexEq(x.hex, worn)) || {}).name || "CUSTOM"}`
+        : row.title;
+    const chips = row.cat
+      .map((x) => {
+        const id = row.idOf(x);
+        const isWorn = row.eq(id, p);
+        const have = row.incl || owned.indexOf(id) >= 0;
+        if (row.swatch) {
+          return (
+            `<button class="swatch${isWorn ? " active" : ""}${have ? "" : " sg-lock"}"` +
+            ` style="background:${id}" title="${x.name}">` +
+            (have
+              ? ""
+              : `<span class="price">$${formatMoney(x.price)}</span>`) +
+            `</button>`
+          );
+        }
+        return (
+          `<button class="option${isWorn ? " active" : ""}${have ? "" : " sg-lock"}">` +
+          `${row.nameOf(x)}<span class="opt-price">` +
+          (isWorn ? "EQUIPPED" : have ? "OWNED" : `$${formatMoney(x.price)}`) +
+          `</span></button>`
+        );
+      })
+      .join("");
+    return (
+      `<div class="panel-section-title${focused ? " sg-on" : ""}">${title}</div>` +
+      `<div class="${row.swatch ? "swatches" : "option-grid"}${focused ? " sg-row" : ""}">${chips}</div>`
+    );
   }
 
   _fleetHTML(e, p, items) {
-    const rows = items.slice(1, -2).map((item) => {
-      const d = item.def;
-      if (!d) return '';
-      const worn = d.id === p.carId;
-      const focused = items.indexOf(item) === e.row;
-      return `<div class="fleet-row${worn ? ' active' : ''}${focused ? ' sg-on' : ''}">`
-        + `<div class="fleet-swatch" style="background:${d.color}"></div>`
-        + `<div><div class="fleet-name">${d.brand} ${d.name}</div>`
-        + `<div class="fleet-sub">${d.cls} \u00b7 ${d.drive}</div></div>`
-        + (worn ? '<span class="fleet-badge">DRIVING</span>' : '')
-        + `</div>`;
-    }).join('');
-    return `<div class="panel-section-title">YOUR FLEET \u00b7 ${e.rows.length} CAR${e.rows.length === 1 ? '' : 'S'}</div>`
-      + rows
-      + `<div class="lock-note">Buy more bodies at APEX MOTORS in single player.</div>`;
+    const rows = items
+      .slice(1, -2)
+      .map((item) => {
+        const d = item.def;
+        if (!d) return "";
+        const worn = d.id === p.carId;
+        const focused = items.indexOf(item) === e.row;
+        return (
+          `<div class="fleet-row${worn ? " active" : ""}${focused ? " sg-on" : ""}">` +
+          `<div class="fleet-swatch" style="background:${d.color}"></div>` +
+          `<div><div class="fleet-name">${d.brand} ${d.name}</div>` +
+          `<div class="fleet-sub">${d.cls} \u00b7 ${d.drive}</div></div>` +
+          (worn ? '<span class="fleet-badge">DRIVING</span>' : "") +
+          `</div>`
+        );
+      })
+      .join("");
+    return (
+      `<div class="panel-section-title">YOUR FLEET \u00b7 ${e.rows.length} CAR${e.rows.length === 1 ? "" : "S"}</div>` +
+      rows +
+      `<div class="lock-note">Buy more bodies at APEX MOTORS in single player.</div>`
+    );
   }
 }

@@ -1,32 +1,50 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import test from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 
-const threeUrl = new URL('../vendor/three.module.min.js', import.meta.url).href;
-const geometryUtilsUrl = new URL('../vendor/addons/utils/BufferGeometryUtils.js', import.meta.url).href;
+const threeUrl = new URL("../vendor/three.module.min.js", import.meta.url).href;
+const geometryUtilsUrl = new URL(
+  "../vendor/addons/utils/BufferGeometryUtils.js",
+  import.meta.url,
+).href;
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === 'three') return { url: threeUrl, shortCircuit: true };
-    if (specifier === 'three/addons/utils/BufferGeometryUtils.js') {
+    if (specifier === "three") return { url: threeUrl, shortCircuit: true };
+    if (specifier === "three/addons/utils/BufferGeometryUtils.js") {
       return { url: geometryUtilsUrl, shortCircuit: true };
     }
     return nextResolve(specifier, context);
   },
 });
 
-const { Game } = await import('../src/game/game.js');
-const { LocalMulti } = await import('../src/game/localMulti.js');
-const { SplitParkourCoordinator } = await import('../src/game/splitParkour.js');
-const { PARKOUR_BY_ID, PARKOUR_COUNTDOWN_MS, PARKOUR_INTERMISSION_MS } = await import('../src/game/parkour.js');
+const { Game } = await import("../src/game/game.js");
+const { LocalMulti } = await import("../src/game/localMulti.js");
+const { SplitParkourCoordinator } = await import("../src/game/splitParkour.js");
+const { PARKOUR_BY_ID, PARKOUR_COUNTDOWN_MS, PARKOUR_INTERMISSION_MS } =
+  await import("../src/game/parkour.js");
 
-const ZERO = { throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false, shiftUp: false, shiftDown: false };
+const ZERO = {
+  throttle: 0,
+  brake: 0,
+  steer: 0,
+  handbrake: false,
+  boost: false,
+  shiftUp: false,
+  shiftDown: false,
+};
 
 function classList() {
   const values = new Set();
   return {
-    add(name) { values.add(name); },
-    remove(name) { values.delete(name); },
-    contains(name) { return values.has(name); },
+    add(name) {
+      values.add(name);
+    },
+    remove(name) {
+      values.delete(name);
+    },
+    contains(name) {
+      return values.has(name);
+    },
     toggle(name, force) {
       if (force === undefined ? !values.has(name) : force) values.add(name);
       else values.delete(name);
@@ -56,7 +74,7 @@ class FakeVehicle {
     this.updateCalls = [];
     this.poseCalls = [];
     this.root = {};
-    this.def = { brand: 'TEST', name: `CAR ${slot + 1}` };
+    this.def = { brand: "TEST", name: `CAR ${slot + 1}` };
     this.audioState = () => ({});
     this.forward = () => ({ x: Math.sin(this.yaw), z: Math.cos(this.yaw) });
     this.left = () => ({ x: Math.cos(this.yaw), z: -Math.sin(this.yaw) });
@@ -81,22 +99,30 @@ class FakeVehicle {
     return null;
   }
 
-  applyDamage() { this.damageCalls++; }
+  applyDamage() {
+    this.damageCalls++;
+  }
   dispose() {}
 }
 
 function makeHarness(playerCount = 2) {
-  const worldCourse = { id: 'stunt', barrier: {}, barrierMesh: { visible: true } };
+  const worldCourse = {
+    id: "stunt",
+    barrier: {},
+    barrierMesh: { visible: true },
+  };
   const calls = { barriers: [], traffic: [], physics: [], career: 0 };
   const game = Object.create(Game.prototype);
   Object.assign(game, {
-    state: 'split',
+    state: "split",
     time: 0,
     voteOpen: false,
     raceManager: null,
-    save: { completed: ['dockside'] },
+    save: { completed: ["dockside"] },
     input: {
-      pressed(code) { return this.edge.has(code); },
+      pressed(code) {
+        return this.edge.has(code);
+      },
       edge: new Set(),
       padSlots: Array.from({ length: playerCount }, (_, slot) => slot)
         .filter((slot) => slot > 0)
@@ -105,7 +131,13 @@ function makeHarness(playerCount = 2) {
       releasePads() {},
     },
     sky: { night: false, update() {} },
-    audio: { countdown() {}, ui() {}, update() {}, releaseVoices() {}, deny() {} },
+    audio: {
+      countdown() {},
+      ui() {},
+      update() {},
+      releaseVoices() {},
+      deny() {},
+    },
     camera: { update() {}, snap() {}, setMode() {} },
     cameraObject: { position: { x: 0, y: 0, z: 0 } },
     world: {
@@ -114,8 +146,16 @@ function makeHarness(playerCount = 2) {
       update() {},
       setRaceMode() {},
     },
-    traffic: { update(...args) { calls.traffic.push(args); } },
-    physics: { update(...args) { calls.physics.push(args); } },
+    traffic: {
+      update(...args) {
+        calls.traffic.push(args);
+      },
+    },
+    physics: {
+      update(...args) {
+        calls.physics.push(args);
+      },
+    },
     effects: { update() {} },
     hud: { hideCountdown() {}, hide() {}, hidePrompt() {} },
     _setBarrier(course, open) {
@@ -130,13 +170,28 @@ function makeHarness(playerCount = 2) {
     _updateSplitCityPrompt() {},
     _syncPadUi() {},
     _syncClock() {},
-    parkourLock() { throw new Error('split parkour must not call career parkourLock'); },
-    _updateParkour() { calls.career++; return false; },
-    addMoney() { calls.career++; },
-    saveNow() { calls.career++; },
-    autosave() { calls.career++; },
-    syncPlayerDamage() { calls.career++; },
-    writeSave() { calls.career++; },
+    parkourLock() {
+      throw new Error("split parkour must not call career parkourLock");
+    },
+    _updateParkour() {
+      calls.career++;
+      return false;
+    },
+    addMoney() {
+      calls.career++;
+    },
+    saveNow() {
+      calls.career++;
+    },
+    autosave() {
+      calls.career++;
+    },
+    syncPlayerDamage() {
+      calls.career++;
+    },
+    writeSave() {
+      calls.career++;
+    },
   });
   const players = Array.from({ length: playerCount }, (_, slot) => ({
     slot,
@@ -145,7 +200,7 @@ function makeHarness(playerCount = 2) {
     cam: { update() {}, snap() {} },
     camera: {},
     padIndex: slot > 0 ? 6 + slot : null,
-    device: slot === 0 ? 'keyboard' : 'pad',
+    device: slot === 0 ? "keyboard" : "pad",
     garage: false,
   }));
   const multi = Object.create(LocalMulti.prototype);
@@ -159,7 +214,9 @@ function makeHarness(playerCount = 2) {
     resultsOpen: false,
     extraVehicles: () => players.slice(1).map((p) => p.vehicle),
     snapCameras() {},
-    hideSplitResults() { this.resultsOpen = false; },
+    hideSplitResults() {
+      this.resultsOpen = false;
+    },
   });
   const coordinator = new SplitParkourCoordinator(game);
   multi.splitParkour = coordinator;
@@ -169,23 +226,23 @@ function makeHarness(playerCount = 2) {
 }
 
 function beginRunning(coordinator) {
-  coordinator.start('stunt');
+  coordinator.start("stunt");
   coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
 }
 
 function advanceToGuest(coordinator, game) {
   beginRunning(coordinator);
-  game.input.edge.add('KeyR');
+  game.input.edge.add("KeyR");
   coordinator.update(0.001);
   coordinator.update(PARKOUR_INTERMISSION_MS / 1000);
   coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
   assert.equal(coordinator.activeSlot, 1);
 }
 
-test('LocalMulti locks countdown and inactive controls without consulting career parkour', () => {
+test("LocalMulti locks countdown and inactive controls without consulting career parkour", () => {
   const { multi, coordinator, game } = makeHarness();
   multi.rawControls = () => ({ ...ZERO, throttle: 1 });
-  coordinator.start('stunt');
+  coordinator.start("stunt");
 
   assert.deepEqual(multi.controlsFor(0), ZERO);
   assert.deepEqual(multi.controlsFor(1), ZERO);
@@ -195,17 +252,20 @@ test('LocalMulti locks countdown and inactive controls without consulting career
   assert.equal(game.voteOpen, false);
 });
 
-test('split parkour records reset and forfeit during countdown as DNF', () => {
-  for (const [code, reason] of [['KeyR', 'reset'], ['KeyX', 'forfeit']]) {
+test("split parkour records reset and forfeit during countdown as DNF", () => {
+  for (const [code, reason] of [
+    ["KeyR", "reset"],
+    ["KeyX", "forfeit"],
+  ]) {
     const { coordinator, game } = makeHarness();
-    coordinator.start('stunt');
-    assert.equal(coordinator.phase, 'countdown');
+    coordinator.start("stunt");
+    assert.equal(coordinator.phase, "countdown");
     game.input.edge.add(code);
 
     coordinator.update(0.001);
 
-    assert.equal(coordinator.phase, 'intermission');
-    assert.equal(coordinator.event.attempts[0].status, 'dnf');
+    assert.equal(coordinator.phase, "intermission");
+    assert.equal(coordinator.event.attempts[0].status, "dnf");
     assert.equal(coordinator.event.attempts[0].reason, reason);
     coordinator.update(PARKOUR_INTERMISSION_MS / 1000);
     coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
@@ -213,9 +273,9 @@ test('split parkour records reset and forfeit during countdown as DNF', () => {
   }
 });
 
-test('LocalMulti simulates only the running active car', () => {
+test("LocalMulti simulates only the running active car", () => {
   const { multi, coordinator, players } = makeHarness();
-  coordinator.start('stunt');
+  coordinator.start("stunt");
   multi.update(1 / 60);
   assert.equal(players[0].vehicle.updateCalls.length, 0);
   assert.equal(players[1].vehicle.updateCalls.length, 0);
@@ -226,9 +286,9 @@ test('LocalMulti simulates only the running active car', () => {
   assert.equal(players[1].vehicle.updateCalls.length, 0);
 });
 
-test('split parkour excludes frozen cars from local car-car collisions and damage', () => {
+test("split parkour excludes frozen cars from local car-car collisions and damage", () => {
   const { multi, coordinator, players } = makeHarness();
-  coordinator.start('stunt');
+  coordinator.start("stunt");
   coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
   const active = players[0].vehicle;
   const inactive = players[1].vehicle;
@@ -244,12 +304,15 @@ test('split parkour excludes frozen cars from local car-car collisions and damag
   assert.equal(inactive.damageCalls, 0);
 });
 
-test('Game split updates drive the coordinator instead of career parkour for every driver', () => {
+test("Game split updates drive the coordinator instead of career parkour for every driver", () => {
   const { game, multi, coordinator, calls } = makeHarness();
-  coordinator.start('stunt');
+  coordinator.start("stunt");
   const originalUpdate = coordinator.update.bind(coordinator);
   let coordinatorTicks = 0;
-  coordinator.update = (dt) => { coordinatorTicks++; return originalUpdate(dt); };
+  coordinator.update = (dt) => {
+    coordinatorTicks++;
+    return originalUpdate(dt);
+  };
 
   Game.prototype.update.call(game, 1 / 60, { presentation: false });
 
@@ -258,29 +321,33 @@ test('Game split updates drive the coordinator instead of career parkour for eve
   assert.equal(game.parkourBusy(), true);
 });
 
-test('parkour countdown, intermission, and results never pass a null driver to traffic', () => {
+test("parkour countdown, intermission, and results never pass a null driver to traffic", () => {
   const { game, coordinator, players, calls } = makeHarness();
-  coordinator.start('stunt');
+  coordinator.start("stunt");
 
   Game.prototype.update.call(game, 1 / 60, { presentation: false });
-  assert.equal(calls.traffic.length, 0, 'frozen countdown traffic must not dereference a null driver');
+  assert.equal(
+    calls.traffic.length,
+    0,
+    "frozen countdown traffic must not dereference a null driver",
+  );
 
   coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
   Game.prototype.update.call(game, 1 / 60, { presentation: false });
   assert.equal(calls.traffic.length, 1);
   assert.equal(calls.traffic[0][1], players[0].vehicle);
 
-  coordinator.event.phase = 'intermission';
+  coordinator.event.phase = "intermission";
   Game.prototype.update.call(game, 1 / 60, { presentation: false });
   assert.equal(calls.traffic.length, 1);
 
-  coordinator.event.phase = 'results';
+  coordinator.event.phase = "results";
   coordinator.event.activeIndex = coordinator.event.attempts.length;
   Game.prototype.update.call(game, 1 / 60, { presentation: false });
   assert.equal(calls.traffic.length, 1);
 });
 
-test('traffic and physics receive only the active parkour vehicle, including a guest turn', () => {
+test("traffic and physics receive only the active parkour vehicle, including a guest turn", () => {
   const { game, coordinator, players, calls } = makeHarness();
   advanceToGuest(coordinator, game);
 
@@ -292,9 +359,9 @@ test('traffic and physics receive only the active parkour vehicle, including a g
   assert.equal(calls.physics.at(-1)[3], null);
 });
 
-test('split parkour samples the final gate after the active vehicle moves', () => {
+test("split parkour samples the final gate after the active vehicle moves", () => {
   const { game, multi, coordinator, players } = makeHarness();
-  coordinator.start('stunt');
+  coordinator.start("stunt");
   coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
   const attempt = coordinator.event.attempts[0];
   const gate = coordinator.course.finish;
@@ -311,76 +378,101 @@ test('split parkour samples the final gate after the active vehicle moves', () =
 
   Game.prototype.update.call(game, 1 / 60, { presentation: false });
 
-  assert.equal(attempt.status, 'finished');
-  assert.equal(attempt.reason, 'finished');
+  assert.equal(attempt.status, "finished");
+  assert.equal(attempt.reason, "finished");
 });
 
-test('single-player freeroam still calls its existing career parkour path', () => {
+test("single-player freeroam still calls its existing career parkour path", () => {
   const game = Object.create(Game.prototype);
   const calls = [];
-  game._updateSpeedRecord = () => calls.push('speed');
-  game._updateParkour = () => { calls.push('parkour'); return true; };
+  game._updateSpeedRecord = () => calls.push("speed");
+  game._updateParkour = () => {
+    calls.push("parkour");
+    return true;
+  };
   Game.prototype.updateFreeroamChallenges.call(game, 1 / 60);
-  assert.deepEqual(calls, ['speed', 'parkour']);
+  assert.deepEqual(calls, ["speed", "parkour"]);
 });
 
-test('shared free roam disposes the event, restores poses, and closes barriers', () => {
+test("shared free roam disposes the event, restores poses, and closes barriers", () => {
   const { game, coordinator, multi, worldCourse } = makeHarness();
-  const before = { x: game.player.pos.x, z: game.player.pos.z, yaw: game.player.yaw };
-  coordinator.start('stunt');
+  const before = {
+    x: game.player.pos.x,
+    z: game.player.pos.z,
+    yaw: game.player.yaw,
+  };
+  coordinator.start("stunt");
   game.vote = { close() {} };
-  game.cameraMode = 'hood';
+  game.cameraMode = "hood";
 
   Game.prototype.splitFreeRoam.call(game);
 
   assert.equal(coordinator.active, false);
-  assert.equal(game.state, 'split');
-  assert.deepEqual({ x: game.player.pos.x, z: game.player.pos.z, yaw: game.player.yaw }, before);
+  assert.equal(game.state, "split");
+  assert.deepEqual(
+    { x: game.player.pos.x, z: game.player.pos.z, yaw: game.player.yaw },
+    before,
+  );
   assert.equal(worldCourse._open, false);
   assert.equal(multi.resultsOpen, false);
 });
 
-test('switching to a city race disposes split parkour before starting the race', () => {
+test("switching to a city race disposes split parkour before starting the race", () => {
   const { game, coordinator, worldCourse } = makeHarness();
   const order = [];
-  coordinator.start('stunt');
+  coordinator.start("stunt");
   game.raceManager = {
     split: false,
-    startSplit(id) { order.push(`start:${id}`); return true; },
+    startSplit(id) {
+      order.push(`start:${id}`);
+      return true;
+    },
   };
   const originalStop = coordinator.stop.bind(coordinator);
-  coordinator.stop = () => { order.push('stop'); return originalStop(); };
+  coordinator.stop = () => {
+    order.push("stop");
+    return originalStop();
+  };
 
-  assert.equal(Game.prototype.startSplitCityRace.call(game, 'dockside'), true);
-  assert.deepEqual(order, ['stop', 'start:dockside']);
+  assert.equal(Game.prototype.startSplitCityRace.call(game, "dockside"), true);
+  assert.deepEqual(order, ["stop", "start:dockside"]);
   assert.equal(worldCourse._open, false);
 });
 
-test('switching to a voted race disposes split parkour before starting the race', () => {
+test("switching to a voted race disposes split parkour before starting the race", () => {
   const { game, coordinator, worldCourse } = makeHarness();
   const order = [];
-  coordinator.start('stunt');
+  coordinator.start("stunt");
   game.raceManager = {
     _splitLaps: 2,
-    startSplit(id) { order.push(`start:${id}`); return true; },
+    startSplit(id) {
+      order.push(`start:${id}`);
+      return true;
+    },
   };
   const originalStop = coordinator.stop.bind(coordinator);
-  coordinator.stop = () => { order.push('stop'); return originalStop(); };
+  coordinator.stop = () => {
+    order.push("stop");
+    return originalStop();
+  };
 
-  Game.prototype.startVotedRace.call(game, 'dockside');
-  assert.deepEqual(order, ['stop', 'start:dockside']);
+  Game.prototype.startVotedRace.call(game, "dockside");
+  assert.deepEqual(order, ["stop", "start:dockside"]);
   assert.equal(worldCourse._open, false);
 });
 
-test('LocalMulti.stop disposes split parkour before releasing drivers and career barriers', () => {
+test("LocalMulti.stop disposes split parkour before releasing drivers and career barriers", () => {
   const { game, multi, coordinator, players } = makeHarness();
   const order = [];
-  coordinator.start('stunt');
+  coordinator.start("stunt");
   const originalStop = coordinator.stop.bind(coordinator);
-  coordinator.stop = () => { order.push('parkour'); return originalStop(); };
-  game.clearParkourRuns = () => order.push('career-barriers');
-  game.input.releasePads = () => order.push('pads');
-  game.audio.releaseVoices = () => order.push('voices');
+  coordinator.stop = () => {
+    order.push("parkour");
+    return originalStop();
+  };
+  game.clearParkourRuns = () => order.push("career-barriers");
+  game.input.releasePads = () => order.push("pads");
+  game.audio.releaseVoices = () => order.push("voices");
   game.scene = { remove() {} };
   game.splitGarage = { closeAll() {} };
   multi.prevPlayer = null;
@@ -394,25 +486,40 @@ test('LocalMulti.stop disposes split parkour before releasing drivers and career
     delete globalThis.document;
   }
 
-  assert.deepEqual(order.slice(0, 4), ['parkour', 'career-barriers', 'pads', 'voices']);
-  assert.equal(players.length, 2, 'the test fixture retains its player references');
+  assert.deepEqual(order.slice(0, 4), [
+    "parkour",
+    "career-barriers",
+    "pads",
+    "voices",
+  ]);
+  assert.equal(
+    players.length,
+    2,
+    "the test fixture retains its player references",
+  );
   assert.equal(multi.active, false);
   assert.equal(coordinator.active, false);
 });
 
-test('the game loop keeps the active parkour control prompt visible', () => {
+test("the game loop keeps the active parkour control prompt visible", () => {
   const { game, multi, coordinator } = makeHarness();
   let promptCalls = 0;
   let hideCalls = 0;
   let gateCalls = 0;
   game.parkourBusy = () => false;
   game._trafficViews = () => [];
-  game._updateSplitCityPrompt = () => { promptCalls++; };
-  game._hideSplitPrompt = () => { hideCalls++; };
-  game._gateCheckIn = () => { gateCalls++; };
+  game._updateSplitCityPrompt = () => {
+    promptCalls++;
+  };
+  game._hideSplitPrompt = () => {
+    hideCalls++;
+  };
+  game._gateCheckIn = () => {
+    gateCalls++;
+  };
   game._checkInDrivers = () => [];
   multi.update = () => {};
-  coordinator.start('stunt');
+  coordinator.start("stunt");
   coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
 
   Game.prototype.update.call(game, 1 / 60);
@@ -422,18 +529,31 @@ test('the game loop keeps the active parkour control prompt visible', () => {
   assert.equal(gateCalls, 0);
 });
 
-test('the local parkour HUD renders GO before switching to the running timer', () => {
+test("the local parkour HUD renders GO before switching to the running timer", () => {
   const { game, multi, coordinator } = makeHarness();
-  const race = { classList: classList(), innerHTML: '' };
+  const race = { classList: classList(), innerHTML: "" };
   const cell = { classList: classList() };
-  multi.cells = [{
-    speed: { textContent: '' }, meter: { style: {} }, gear: { textContent: '' },
-    car: { textContent: '' }, tag: { textContent: '' }, cell, race,
-    lastSpeed: -1, lastPct: -1, lastGear: -1, lastCar: '', lastTag: '', lastRace: '',
-    mapCtx: null, mapPx: 0,
-  }];
+  multi.cells = [
+    {
+      speed: { textContent: "" },
+      meter: { style: {} },
+      gear: { textContent: "" },
+      car: { textContent: "" },
+      tag: { textContent: "" },
+      cell,
+      race,
+      lastSpeed: -1,
+      lastPct: -1,
+      lastGear: -1,
+      lastCar: "",
+      lastTag: "",
+      lastRace: "",
+      mapCtx: null,
+      mapPx: 0,
+    },
+  ];
   multi.drawCellMap = () => {};
-  coordinator.start('stunt');
+  coordinator.start("stunt");
   coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
 
   multi.updateCell(0);
@@ -445,22 +565,32 @@ test('the local parkour HUD renders GO before switching to the running timer', (
   assert.match(race.innerHTML, / S</);
 });
 
-test('parkour results suppress race voting and city interactions until free roam', () => {
+test("parkour results suppress race voting and city interactions until free roam", () => {
   const { game, coordinator, calls } = makeHarness();
   const voteCalls = [];
-  game.vote = { isOpen: false, open: () => voteCalls.push('open'), update() {} };
-  game.input.pressed = (code) => code === 'KeyV';
-  coordinator.start('stunt');
-  coordinator.event.phase = 'results';
+  game.vote = {
+    isOpen: false,
+    open: () => voteCalls.push("open"),
+    update() {},
+  };
+  game.input.pressed = (code) => code === "KeyV";
+  coordinator.start("stunt");
+  coordinator.event.phase = "results";
   coordinator.event.activeIndex = coordinator.event.attempts.length;
-  game.state = 'splitResults';
+  game.state = "splitResults";
 
   Game.prototype._updateSplitVote.call(game, 1 / 60);
   assert.deepEqual(voteCalls, []);
 
-  game.state = 'split';
+  game.state = "split";
   let promptCalls = 0;
-  game.splitGarage = { update: () => { promptCalls++; return ''; }, open: new Set() };
+  game.splitGarage = {
+    update: () => {
+      promptCalls++;
+      return "";
+    },
+    open: new Set(),
+  };
   game._gateCheckIn = () => null;
   Game.prototype._updateSplitCityPrompt.call(game, 1 / 60);
   assert.equal(promptCalls, 0);

@@ -24,7 +24,8 @@ export const angleDiff = (a, b) => wrapAngle(b - a);
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -32,45 +33,46 @@ export function mulberry32(seed) {
 }
 
 export function formatMoney(v) {
-  return Math.round(v).toLocaleString('en-US');
+  return Math.round(v).toLocaleString("en-US");
 }
 export function formatDistance(m) {
-  if (!isFinite(m) || m < 0) return '--';
+  if (!isFinite(m) || m < 0) return "--";
   if (m >= 1000) return `${(m / 1000).toFixed(1)} KM`;
   return `${Math.max(10, Math.round(m / 10) * 10)} M`;
 }
 export function formatTime(sec) {
-  if (!isFinite(sec) || sec <= 0) return '--:--.--';
+  if (!isFinite(sec) || sec <= 0) return "--:--.--";
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60);
   const cs = Math.floor((sec * 100) % 100);
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(cs).padStart(2, "0")}`;
 }
 export function formatClock(hours) {
   const h = ((hours % 24) + 24) % 24;
   const hh = Math.floor(h);
   const mm = Math.floor((h - hh) * 60);
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
 }
 export function phaseFor(hours) {
   const h = ((hours % 24) + 24) % 24;
-  if (h < 5.2) return 'NIGHT';
-  if (h < 7.2) return 'DAWN';
-  if (h < 11) return 'MORNING';
-  if (h < 16) return 'DAY';
-  if (h < 18.6) return 'GOLDEN HOUR';
-  if (h < 20.8) return 'DUSK';
-  return 'NIGHT';
+  if (h < 5.2) return "NIGHT";
+  if (h < 7.2) return "DAWN";
+  if (h < 11) return "MORNING";
+  if (h < 16) return "DAY";
+  if (h < 18.6) return "GOLDEN HOUR";
+  if (h < 20.8) return "DUSK";
+  return "NIGHT";
 }
 export function ordinal(n) {
-  const s = ['TH', 'ST', 'ND', 'RD'];
+  const s = ["TH", "ST", "ND", "RD"];
   const v = n % 100;
   return s[(v - 20) % 10] || s[v] || s[0];
 }
 export function createCanvas(w, h) {
-  const canvas = document.createElement('canvas');
-  canvas.width = w; canvas.height = h;
-  return { canvas, ctx: canvas.getContext('2d') };
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  return { canvas, ctx: canvas.getContext("2d") };
 }
 export function roundRectPath(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);

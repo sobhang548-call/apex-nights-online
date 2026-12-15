@@ -1,11 +1,15 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { register } from 'node:module';
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { register } from "node:module";
 
-const threeUrl = new URL('../vendor/three.module.min.js', import.meta.url).href;
-const geometryUtilsUrl = new URL('../vendor/addons/utils/BufferGeometryUtils.js', import.meta.url).href;
-register(`data:text/javascript,${encodeURIComponent(`
+const threeUrl = new URL("../vendor/three.module.min.js", import.meta.url).href;
+const geometryUtilsUrl = new URL(
+  "../vendor/addons/utils/BufferGeometryUtils.js",
+  import.meta.url,
+).href;
+register(
+  `data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === 'three') return { url: ${JSON.stringify(threeUrl)}, shortCircuit: true };
     if (specifier === 'three/addons/utils/BufferGeometryUtils.js') {
@@ -13,120 +17,199 @@ register(`data:text/javascript,${encodeURIComponent(`
     }
     return nextResolve(specifier, context);
   }
-`)}`, import.meta.url);
-const THREE = await import('three');
-const { SkySystem } = await import('../src/world/sky.js');
-const { World } = await import('../src/world/city.js');
-const { createTowerDoorController } = await import('../src/world/apex-tower.js');
+`)}`,
+  import.meta.url,
+);
+const THREE = await import("three");
+const { SkySystem } = await import("../src/world/sky.js");
+const { World } = await import("../src/world/city.js");
+const { createTowerDoorController } = await import(
+  "../src/world/apex-tower.js"
+);
 
-const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+function normalizeCode(text) {
+  return text.replace(/["']/g, "'").replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").replace(/,\s*([)\]])/g, "$1").replace(/,(\s*})/g, "$1");
+}
 
-test('integrated ultra keeps a larger traffic budget than high', async () => {
-  const main = await read('src/main.js');
-  assert.match(main, /q === 'ultra'\s*\? \(leanGpu \? 38 : 52\)/);
+const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+const readCode = (path) => read(path).then(normalizeCode);
+
+test("integrated ultra keeps a larger traffic budget than high", async () => {
+  const main = await readCode("src/main.js");
+  assert.match(main, /q === 'ultra'\s*\? \(?leanGpu \? 38 : 52\)?/);
 });
 
-test('graphics controls reapply only the setting that changed', async () => {
-  const [main, settings] = await Promise.all([read('src/main.js'), read('src/ui/settings.js')]);
-  assert.match(settings, /this\.applyAdvanced\(this\.game\.save\.settings, 'renderScale'\)/);
-  assert.match(settings, /this\.applyAdvanced\(this\.game\.save\.settings, 'traffic'\)/);
-  assert.match(settings, /this\.applyAdvanced\(this\.game\.save\.settings, 'shadow'\)/);
-  assert.match(settings, /this\.applyAdvanced\(this\.game\.save\.settings, 'effects'\)/);
-  assert.match(main, /function applyAdvanced\(settings = save\.settings, section = 'all'\)/);
+test("graphics controls reapply only the setting that changed", async () => {
+  const [main, settings] = await Promise.all([
+    readCode("src/main.js"),
+    readCode("src/ui/settings.js"),
+  ]);
+  assert.match(
+    settings,
+    /this\.applyAdvanced\(this\.game\.save\.settings, 'renderScale'\)/,
+  );
+  assert.match(
+    settings,
+    /this\.applyAdvanced\(this\.game\.save\.settings, 'traffic'\)/,
+  );
+  assert.match(
+    settings,
+    /this\.applyAdvanced\(this\.game\.save\.settings, 'shadow'\)/,
+  );
+  assert.match(
+    settings,
+    /this\.applyAdvanced\(this\.game\.save\.settings, 'effects'\)/,
+  );
+  assert.match(
+    main,
+    /function applyAdvanced\(settings = save\.settings, section = 'all'\)/,
+  );
   assert.match(main, /if \(section === 'all' \|\| section === 'traffic'\)/);
   assert.match(main, /if \(section === 'all' \|\| section === 'shadow'\)/);
-  assert.match(main, /if \(section === 'all' \|\| section === 'effects'\) applyPostLook\(\);/);
-  assert.match(main, /if \(section === 'all' \|\| section === 'renderScale'\) applyRes\(\);/);
+  assert.match(
+    main,
+    /if \(section === 'all' \|\| section === 'effects'\) applyPostLook\(\);/,
+  );
+  assert.match(
+    main,
+    /if \(section === 'all' \|\| section === 'renderScale'\) applyRes\(\);/,
+  );
 });
 
-test('quality reset applies defaults through the effective-quality callback', async () => {
-  const settings = await read('src/ui/settings.js');
-  const reset = settings.match(/\$\('settingsResetQuality'\)[\s\S]*?\n    \}\);/)?.[0] || '';
+test("quality reset applies defaults through the effective-quality callback", async () => {
+  const settings = (await read("src/ui/settings.js")).replace(/["']/g, "'");
+  const reset = settings.slice(settings.indexOf("$('settingsResetQuality'"), settings.indexOf("$('settingsResetQuality'") + 900);
   assert.equal((reset.match(/this\.applyQuality\(/g) || []).length, 1);
-  assert.match(reset, /this\.applyQuality\(this\.game\.save\.settings\.quality\)/);
+  assert.match(
+    reset,
+    /this\.applyQuality\(this\.game\.save\.settings\.quality\)/,
+  );
   assert.doesNotMatch(reset, /this\.applyAdvanced\(/);
 });
 
-test('adaptive relief avoids render-target resizes until resolution actually changes', async () => {
-  const main = await read('src/main.js');
+test("adaptive relief avoids render-target resizes until resolution actually changes", async () => {
+  const main = await readCode("src/main.js");
   assert.match(main, /const priorPixelRatio = pixelRatio\(\);/);
-  assert.match(main, /if \(pixelRatio\(\) !== priorPixelRatio\) applyQualityPost\(\);\s*else applyPostLook\(\);/);
+  assert.match(
+    main,
+    /if \(pixelRatio\(\) !== priorPixelRatio\) applyQualityPost\(\);\s*else applyPostLook\(\);/,
+  );
 });
 
-test('moving street props force a fresh shadow even when the shadow focus is stationary', async () => {
-  const main = await read('src/main.js');
-  assert.match(main, /splitDriving \|\| sky\.shadowFocusMoved !== false \|\| physics\.hasMovingProps/);
+test("moving street props force a fresh shadow even when the shadow focus is stationary", async () => {
+  const main = await readCode("src/main.js");
+  assert.match(
+    main,
+    /splitDriving \|\| sky\.shadowFocusMoved !== false \|\| physics\.hasMovingProps/,
+  );
 });
 
-test('split screen restores the career car transmission instead of deriving it from isPlayer', async () => {
-  const source = await read('src/game/localMulti.js');
+test("split screen restores the career car transmission instead of deriving it from isPlayer", async () => {
+  const source = await read("src/game/localMulti.js");
   assert.match(source, /this\.prevManual = g\.player\.manual/);
   assert.match(source, /prev\.manual = this\.prevManual/);
-  assert.doesNotMatch(source, /prev\.manual = prev\.isPlayer|g\.player\.manual = g\.player\.isPlayer/);
+  assert.doesNotMatch(
+    source,
+    /prev\.manual = prev\.isPlayer|g\.player\.manual = g\.player\.isPlayer/,
+  );
 });
 
-function shadowFixture(quality = 'medium', lean = false) {
+function shadowFixture(quality = "medium", lean = false) {
   const material = { needsUpdate: false };
-  const scene = { traverse(fn) { fn({ material }); } };
+  const scene = {
+    traverse(fn) {
+      fn({ material });
+    },
+  };
   const key = new THREE.DirectionalLight();
   const sky = Object.create(SkySystem.prototype);
-  Object.assign(sky, { quality, lean, key, scene, shadowDetail: 'auto', shadowRelief: 0 });
+  Object.assign(sky, {
+    quality,
+    lean,
+    key,
+    scene,
+    shadowDetail: "auto",
+    shadowRelief: 0,
+  });
   return { sky, key, material };
 }
 
-test('shadow detail changes map resolution without rebuilding materials or reallocating unchanged state', () => {
+test("shadow detail changes map resolution without rebuilding materials or reallocating unchanged state", () => {
   const { sky, key, material } = shadowFixture();
-  sky.setShadowDetail('low');
+  sky.setShadowDetail("low");
   const low = key.shadow.mapSize.x;
-  sky.setShadowDetail('auto');
+  sky.setShadowDetail("auto");
   const auto = key.shadow.mapSize.x;
-  sky.setShadowDetail('high');
+  sky.setShadowDetail("high");
   const high = key.shadow.mapSize.x;
   assert.ok(low < auto && auto < high);
   assert.equal(material.needsUpdate, false);
 
   let disposals = 0;
-  const map = { dispose() { disposals++; } };
+  const map = {
+    dispose() {
+      disposals++;
+    },
+  };
   key.shadow.map = map;
   sky.setShadowRelief(0);
-  sky.setShadowDetail('high');
+  sky.setShadowDetail("high");
   assert.equal(disposals, 0);
   assert.equal(key.shadow.map, map);
 });
 
-test('adaptive relief lowers shadow cost and restores detail without reducing the auto default', () => {
+test("adaptive relief lowers shadow cost and restores detail without reducing the auto default", () => {
   const { sky, key } = shadowFixture();
-  sky.setQuality('medium', 'auto');
+  sky.setQuality("medium", "auto");
   assert.equal(key.shadow.mapSize.x, 1280);
-  sky.setShadowDetail('high');
+  sky.setShadowDetail("high");
   const high = key.shadow.mapSize.x;
   sky.setShadowRelief(4);
   assert.ok(key.shadow.mapSize.x < high);
   sky.setShadowRelief(0);
   assert.equal(key.shadow.mapSize.x, high);
 
-  const lean = shadowFixture('ultra', true).sky;
+  const lean = shadowFixture("ultra", true).sky;
   assert.equal(lean.lean, true);
-  assert.equal(lean.quality, 'ultra');
-  lean.setQuality('ultra', 'auto');
+  assert.equal(lean.quality, "ultra");
+  lean.setQuality("ultra", "auto");
   assert.equal(lean.key.shadow.mapSize.x, 1792);
 });
 
-test('saved shadow detail is applied at boot and before quality or adaptive resolution work', async () => {
-  const main = await read('src/main.js');
-  assert.match(main, /const sky = new SkySystem\([^\n]+\);\s*sky\.setShadowDetail\(save\.settings\.shadowQuality \|\| 'auto'\);/);
-  assert.match(main, /sky\.setQuality\(q, save\.settings\.shadowQuality \|\| 'auto'\);/);
-  assert.match(main, /if \(section === 'all' \|\| section === 'shadow'\) \{\s*sky\.setShadowDetail\(save\.settings\.shadowQuality \|\| 'auto'\);/);
-  assert.match(main, /if \(changed\) \{\s*sky\.setShadowRelief\(adaptiveQuality\.profile\.shadowRelief\);\s*world\.performanceRelief = adaptiveQuality\.profile\.shadowRelief;\s*if \(pixelRatio\(\) !== priorPixelRatio\)/);
-  assert.match(main, /adaptiveQuality\.reset\(\);\s*sky\.setShadowRelief\(0\);\s*world\.performanceRelief = 0;/);
+test("saved shadow detail is applied at boot and before quality or adaptive resolution work", async () => {
+  const main = await readCode("src/main.js");
+  assert.match(
+    main,
+    /const sky = new SkySystem\([^\n]+\);\s*sky\.setShadowDetail\(save\.settings\.shadowQuality \|\| 'auto'\);/,
+  );
+  assert.match(
+    main,
+    /sky\.setQuality\(q, save\.settings\.shadowQuality \|\| 'auto'\);/,
+  );
+  assert.match(
+    main,
+    /if \(section === 'all' \|\| section === 'shadow'\) \{\s*sky\.setShadowDetail\(save\.settings\.shadowQuality \|\| 'auto'\);/,
+  );
+  assert.match(
+    main,
+    /if \(changed\) \{\s*sky\.setShadowRelief\(adaptiveQuality\.profile\.shadowRelief\);\s*world\.performanceRelief = adaptiveQuality\.profile\.shadowRelief;\s*if \(pixelRatio\(\) !== priorPixelRatio\)/,
+  );
+  assert.match(
+    main,
+    /adaptiveQuality\.reset\(\);\s*sky\.setShadowRelief\(0\);\s*world\.performanceRelief = 0;/,
+  );
 });
 
-test('settled Apex Tower doors do not rewrite transforms or upload instance buffers', () => {
+test("settled Apex Tower doors do not rewrite transforms or upload instance buffers", () => {
   const controller = createTowerDoorController();
   const instances = () => ({
     writes: 0,
-    setMatrixAt() { this.writes++; },
-    setColorAt() { this.writes++; },
+    setMatrixAt() {
+      this.writes++;
+    },
+    setColorAt() {
+      this.writes++;
+    },
     instanceMatrix: { needsUpdate: false },
     instanceColor: { needsUpdate: false },
   });
@@ -177,7 +260,7 @@ test('settled Apex Tower doors do not rewrite transforms or upload instance buff
   assert.equal(world.apexTowerDoors[0].panel.position.y, 5.6);
 });
 
-test('simulation-only world updates keep airfield gate colliders on the fixed clock', () => {
+test("simulation-only world updates keep airfield gate colliders on the fixed clock", () => {
   const world = Object.create(World.prototype);
   world.apexTower = createTowerDoorController();
   world._towerDoorsReady = true;
@@ -186,18 +269,20 @@ test('simulation-only world updates keep airfield gate colliders on the fixed cl
   world.addCollider = (collider) => added.push(collider);
   world.removeCollider = (collider) => removed.push(collider);
   const collider = {};
-  world.airfieldGates = [{
-    holdOpen: 0,
-    open: false,
-    openAmt: 1,
-    blocking: false,
-    busOnly: false,
-    leafClosed: 0,
-    leafTravel: 8,
-    leafA: { position: { z: 0 } },
-    leafB: { position: { z: 0 } },
-    collider,
-  }];
+  world.airfieldGates = [
+    {
+      holdOpen: 0,
+      open: false,
+      openAmt: 1,
+      blocking: false,
+      busOnly: false,
+      leafClosed: 0,
+      leafTravel: 8,
+      leafA: { position: { z: 0 } },
+      leafB: { position: { z: 0 } },
+      collider,
+    },
+  ];
 
   world.updateSimulation(0.75);
 
@@ -216,17 +301,21 @@ function fixtureAt(x, base) {
 
 function glowFixture() {
   const world = Object.create(World.prototype);
-  world.quality = 'medium';
+  world.quality = "medium";
   world.performanceRelief = 0;
   world.glowLights = [
     new THREE.PointLight(0xffd9a0, 0, 80, 1.7),
     new THREE.PointLight(0xffd9a0, 0, 80, 1.7),
   ];
-  world.landmarkLights = [fixtureAt(0, 20), fixtureAt(10, 30), fixtureAt(1000, 40)];
+  world.landmarkLights = [
+    fixtureAt(0, 20),
+    fixtureAt(10, 30),
+    fixtureAt(1000, 40),
+  ];
   return world;
 }
 
-test('landmark glow reselection is throttled while pooled light identities stay fixed', () => {
+test("landmark glow reselection is throttled while pooled light identities stay fixed", () => {
   const world = glowFixture();
   const focus = { x: 0, z: 0 };
   const pool = world.glowLights;
@@ -247,7 +336,7 @@ test('landmark glow reselection is throttled while pooled light identities stay 
   assert.equal(world._glowNear, near);
 });
 
-test('pooled landmark intensity eases toward its selected target', () => {
+test("pooled landmark intensity eases toward its selected target", () => {
   const world = glowFixture();
   const focus = { x: 0, z: 0 };
   world._fillGlowPool(1, focus, 0.05);
@@ -258,10 +347,10 @@ test('pooled landmark intensity eases toward its selected target', () => {
   assert.ok(second > first && second < 20);
 });
 
-test('low quality and adaptive relief slow landmark scans before render scale changes', () => {
+test("low quality and adaptive relief slow landmark scans before render scale changes", () => {
   for (const fixture of [
-    { quality: 'low', relief: 0, extra: 0.1 },
-    { quality: 'medium', relief: 4, extra: 0.21 },
+    { quality: "low", relief: 0, extra: 0.1 },
+    { quality: "medium", relief: 4, extra: 0.21 },
   ]) {
     const world = glowFixture();
     world.quality = fixture.quality;
@@ -274,17 +363,18 @@ test('low quality and adaptive relief slow landmark scans before render scale ch
     world._fillGlowPool(1, focus, 0.11);
     assert.equal(world.glowLights[0].position.x, 0);
     world._fillGlowPool(1, focus, fixture.extra);
-    assert.ok(world.glowLights[0].position.x > 0 && world.glowLights[0].position.x < 5);
+    assert.ok(
+      world.glowLights[0].position.x > 0 && world.glowLights[0].position.x < 5,
+    );
     for (let i = 0; i < 20; i++) world._fillGlowPool(1, focus, 0.05);
     assert.ok(Math.abs(world.glowLights[0].position.x - 5) < 0.001);
   }
 });
 
-test('world presentation uses accumulated frame time without accelerating collider simulation', async () => {
-  const city = await read('src/world/city.js');
+test("world presentation uses accumulated frame time without accelerating collider simulation", async () => {
+  const city = await read("src/world/city.js");
   assert.match(city, /update\(dt, focus, sky, visualDt = dt\) \{/);
   assert.match(city, /this\.updateSimulation\(dt\);/);
   assert.match(city, /this\._time \+= visualDt;/);
   assert.match(city, /this\._fillGlowPool\(night, focus, visualDt\)/);
 });
-

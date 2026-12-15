@@ -1,10 +1,19 @@
 function validPose(pose) {
-  return pose && Number.isFinite(pose.x) && Number.isFinite(pose.z) && Number.isFinite(pose.yaw);
+  return (
+    pose &&
+    Number.isFinite(pose.x) &&
+    Number.isFinite(pose.z) &&
+    Number.isFinite(pose.yaw)
+  );
 }
 
 export function beginTowerEntry(game, returnPose) {
   if (!game || !validPose(returnPose)) return false;
-  game._towerReturnPose = { x: returnPose.x, z: returnPose.z, yaw: returnPose.yaw };
+  game._towerReturnPose = {
+    x: returnPose.x,
+    z: returnPose.z,
+    yaw: returnPose.yaw,
+  };
   if (game.save) game.save.position = { ...game._towerReturnPose };
   game._towerEntryRearm = false;
   return true;
@@ -36,7 +45,11 @@ export function saveCareerPosition(game) {
   if (!game?.player) return false;
   const positionIsCurrent = careerPositionIsCurrent(game);
   if (positionIsCurrent) {
-    game.save.position = { x: game.player.pos.x, z: game.player.pos.z, yaw: game.player.yaw };
+    game.save.position = {
+      x: game.player.pos.x,
+      z: game.player.pos.z,
+      yaw: game.player.yaw,
+    };
   }
   game.syncPlayerFuel();
   game.syncPlayerDamage();

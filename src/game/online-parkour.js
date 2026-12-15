@@ -1,18 +1,32 @@
-import { CAR_BY_ID, purchasedCosmetics } from '../data.js';
-import { applyRemotePose } from './online-collision.js';
-import { getParkourCourse, parkourActiveAttempt } from './parkour.js';
+import { CAR_BY_ID, purchasedCosmetics } from "../data.js";
+import { applyRemotePose } from "./online-collision.js";
+import { getParkourCourse, parkourActiveAttempt } from "./parkour.js";
 
-const emptyInput = () => ({ throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false });
+const emptyInput = () => ({
+  throttle: 0,
+  brake: 0,
+  steer: 0,
+  handbrake: false,
+  boost: false,
+});
 const round = (value) => Math.round(value * 100) / 100;
-const finite = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
+const finite = (value, min, max) =>
+  Number.isFinite(value) && value >= min && value <= max;
 const STATE_STALE_MS = 2000;
 
 function validMotion(value, turnStartedAt, now) {
-  return value && Number.isSafeInteger(value.at) && value.at >= turnStartedAt && value.at <= now
-    && now - value.at <= STATE_STALE_MS
-    && finite(value.x, -2000, 2000) && finite(value.y, -100, 500)
-    && finite(value.z, -2000, 2000) && finite(value.yaw, -1e6, 1e6)
-    && finite(value.speed, 0, 200) ? value : null;
+  return value &&
+    Number.isSafeInteger(value.at) &&
+    value.at >= turnStartedAt &&
+    value.at <= now &&
+    now - value.at <= STATE_STALE_MS &&
+    finite(value.x, -2000, 2000) &&
+    finite(value.y, -100, 500) &&
+    finite(value.z, -2000, 2000) &&
+    finite(value.yaw, -1e6, 1e6) &&
+    finite(value.speed, 0, 200)
+    ? value
+    : null;
 }
 
 export class OnlineParkour {
@@ -30,18 +44,25 @@ export class OnlineParkour {
     this._sendElapsed = 1;
     this._pendingCheckpoint = null;
     this._checkpointRetryAt = 0;
-    this._turnSignature = '';
+    this._turnSignature = "";
     this._count = 0;
     this._goTimer = 0;
     this._goShown = false;
     this._resultsShown = false;
   }
 
-  get active() { return this._active; }
-  get activeAttempt() { return this.event ? parkourActiveAttempt(this.event) : null; }
+  get active() {
+    return this._active;
+  }
+  get activeAttempt() {
+    return this.event ? parkourActiveAttempt(this.event) : null;
+  }
   get localDriving() {
-    return this._active && this.event?.phase === 'running'
-      && this.activeAttempt?.playerId === this.localId;
+    return (
+      this._active &&
+      this.event?.phase === "running" &&
+      this.activeAttempt?.playerId === this.localId
+    );
   }
 
   start(value, transport, room, options = {}) {
@@ -63,21 +84,23 @@ export class OnlineParkour {
     this._pendingCheckpoint = null;
     this._checkpointRetryAt = 0;
     this._sendElapsed = 1;
-    this._turnSignature = '';
+    this._turnSignature = "";
     this._count = 0;
     this._goTimer = 0;
     this._goShown = false;
-    this._barrierCourse = this.game.world?.parkourCourses?.find((item) => item.id === course.id) || null;
+    this._barrierCourse =
+      this.game.world?.parkourCourses?.find((item) => item.id === course.id) ||
+      null;
     this._setBarrier(true);
     this.manager.onlineRoam?.suspend();
     this.manager.online = true;
     this.manager.onlineSession = this;
-    this.manager.phase = 'idle';
+    this.manager.phase = "idle";
     this.manager.race = null;
     this.manager.rivals = [];
     this._syncGhosts();
     this._syncTurn(true);
-    this.game.state = 'play';
+    this.game.state = "play";
     this.game.hud.show?.();
     this.game.hud.hidePrompt?.();
     this.game.hud.hideResults?.();
@@ -86,9 +109,9 @@ export class OnlineParkour {
     this.game.hud.setLetterbox?.(false);
     this.game.nav?.clear?.();
     this.game.nav?.setBeaconVisible?.(false);
-    this.game.cameraMode = 'chase';
-    this.game.camera.setMode?.('chase');
-    if (this.event.phase === 'results') this._showResults();
+    this.game.cameraMode = "chase";
+    this.game.camera.setMode?.("chase");
+    if (this.event.phase === "results") this._showResults();
     return true;
   }
 
@@ -107,12 +130,13 @@ export class OnlineParkour {
     this._sendElapsed = 1;
     this._syncGhosts();
     this._syncTurn(true);
-    if (value.phase === 'results') this._showResults();
+    if (value.phase === "results") this._showResults();
     return true;
   }
 
   apply(value, ranking = null) {
-    if (!this._active || !value || !getParkourCourse(value.courseId)) return false;
+    if (!this._active || !value || !getParkourCourse(value.courseId))
+      return false;
     const attempt = value.attempts.find((row) => row.playerId === this.localId);
     if (!attempt) return false;
     this.event = value;
@@ -122,7 +146,7 @@ export class OnlineParkour {
     this._pendingCheckpoint = null;
     this._checkpointRetryAt = 0;
     this._syncTurn(false);
-    if (value.phase === 'results') this._showResults();
+    if (value.phase === "results") this._showResults();
     return true;
   }
 
@@ -137,14 +161,22 @@ export class OnlineParkour {
     if (!this.localDriving) return emptyInput();
     const input = this.game.input;
     return {
-      throttle: input.throttle, brake: input.brake, steer: input.steer,
-      handbrake: input.handbrake, boost: input.boost,
+      throttle: input.throttle,
+      brake: input.brake,
+      steer: input.steer,
+      handbrake: input.handbrake,
+      boost: input.boost,
     };
   }
 
   forfeit() {
-    if (!this._active || !this.localAttempt || !['countdown', 'running'].includes(this.event.phase)
-      || this.activeAttempt?.playerId !== this.localId) return false;
+    if (
+      !this._active ||
+      !this.localAttempt ||
+      !["countdown", "running"].includes(this.event.phase) ||
+      this.activeAttempt?.playerId !== this.localId
+    )
+      return false;
     return this.transport.parkourForfeit() === true;
   }
 
@@ -153,14 +185,17 @@ export class OnlineParkour {
     const now = this.transport.serverNow();
     this._syncTurn(false);
     this._syncDamageLock();
-    if (this.event.phase === 'countdown') {
-      const count = Math.max(1, Math.ceil((this.event.countdownEndsAt - now) / 1000));
+    if (this.event.phase === "countdown") {
+      const count = Math.max(
+        1,
+        Math.ceil((this.event.countdownEndsAt - now) / 1000),
+      );
       if (count !== this._count) {
         this._count = count;
         this.game.hud.showCountdown?.(count);
         this.game.audio?.countdown?.(false);
       }
-    } else if (this.event.phase === 'running') {
+    } else if (this.event.phase === "running") {
       if (this._count || !this._goShown) {
         this.game.hud.showGo?.();
         this.game.audio?.countdown?.(true);
@@ -190,15 +225,29 @@ export class OnlineParkour {
   }
 
   rankedResults() {
-    if (!this.event || this.event.phase !== 'results' || !this.room || !Array.isArray(this._ranking)) return [];
-    const attempts = new Map(this.event.attempts.map((attempt) => [attempt.playerId, attempt]));
-    if (this._ranking.length !== attempts.size || new Set(this._ranking).size !== attempts.size
-      || !this._ranking.every((id) => attempts.has(id))) return [];
-    const players = new Map(this.room.players.map((player) => [player.id, player]));
+    if (
+      !this.event ||
+      this.event.phase !== "results" ||
+      !this.room ||
+      !Array.isArray(this._ranking)
+    )
+      return [];
+    const attempts = new Map(
+      this.event.attempts.map((attempt) => [attempt.playerId, attempt]),
+    );
+    if (
+      this._ranking.length !== attempts.size ||
+      new Set(this._ranking).size !== attempts.size ||
+      !this._ranking.every((id) => attempts.has(id))
+    )
+      return [];
+    const players = new Map(
+      this.room.players.map((player) => [player.id, player]),
+    );
     return this._ranking.map((id, index) => {
       const attempt = attempts.get(id);
       const player = players.get(id) || {};
-      const dnf = attempt.status === 'dnf';
+      const dnf = attempt.status === "dnf";
       return {
         id: attempt.playerId,
         number: attempt.number,
@@ -221,16 +270,24 @@ export class OnlineParkour {
       if (player.id === this.localId || present.has(player.id)) continue;
       const def = CAR_BY_ID[player.carId] || CAR_BY_ID.sp320;
       const owned = this.game.save?.owned?.[player.carId] || {};
-      const staging = this.course.staging[player.number - 1] || this.course.staging[0];
+      const staging =
+        this.course.staging[player.number - 1] || this.course.staging[0];
       const vehicle = new this.game.VehicleClass(
-        this.game.scene, def, owned.upgrades || {}, purchasedCosmetics(this.game.save, player.carId),
+        this.game.scene,
+        def,
+        owned.upgrades || {},
+        purchasedCosmetics(this.game.save, player.carId),
         { simple: true, x: staging.x, z: staging.z, yaw: staging.yaw || 0 },
       );
       vehicle.y = staging.y;
       vehicle._groundY = staging.y;
       vehicle.damageLocked = true;
       vehicle._syncTransform?.();
-      this.manager.remotes.push({ id: player.id, username: player.username, vehicle });
+      this.manager.remotes.push({
+        id: player.id,
+        username: player.username,
+        vehicle,
+      });
       present.add(player.id);
     }
     const allowed = new Set(this.room.players.map((player) => player.id));
@@ -253,17 +310,32 @@ export class OnlineParkour {
     const active = this.activeAttempt;
     for (const remote of this.manager.remotes) {
       const player = this.room.players.find((row) => row.id === remote.id);
-      const pose = active?.playerId === remote.id && ['countdown', 'running'].includes(this.event.phase)
-        ? this.course.start : this.course.staging[(player?.number || 1) - 1];
+      const pose =
+        active?.playerId === remote.id &&
+        ["countdown", "running"].includes(this.event.phase)
+          ? this.course.start
+          : this.course.staging[(player?.number || 1) - 1];
       this._place(remote.vehicle, pose);
     }
-    if (active?.playerId === this.localId && ['countdown', 'running'].includes(this.event.phase)) {
+    if (
+      active?.playerId === this.localId &&
+      ["countdown", "running"].includes(this.event.phase)
+    ) {
       const now = this.transport.serverNow();
-      const sampled = this.event.phase === 'running'
-        ? validMotion(this.transport.sample(this.localId, now, true), this.event.turnStartedAt, now) : null;
+      const sampled =
+        this.event.phase === "running"
+          ? validMotion(
+              this.transport.sample(this.localId, now, true),
+              this.event.turnStartedAt,
+              now,
+            )
+          : null;
       this._place(this.game.player, sampled || this.course.start);
     } else {
-      this._place(this.game.player, this.course.staging[this.localAttempt.number - 1]);
+      this._place(
+        this.game.player,
+        this.course.staging[this.localAttempt.number - 1],
+      );
     }
     this.game.camera.snap?.(this.game.player);
     this._syncDamageLock();
@@ -272,22 +344,31 @@ export class OnlineParkour {
   _updateRemotes(now, dt) {
     const active = this.activeAttempt;
     for (const remote of this.manager.remotes) {
-      if (this.event.phase !== 'running' || active?.playerId !== remote.id) continue;
-      const pose = validMotion(this.transport.sample(remote.id, now, true), this.event.turnStartedAt, now);
+      if (this.event.phase !== "running" || active?.playerId !== remote.id)
+        continue;
+      const pose = validMotion(
+        this.transport.sample(remote.id, now, true),
+        this.event.turnStartedAt,
+        now,
+      );
       if (pose) applyRemotePose(remote, pose, dt);
     }
   }
 
   _syncDamageLock() {
     this.game.player.damageLocked = !this.localDriving;
-    for (const remote of this.manager.remotes) remote.vehicle.damageLocked = true;
+    for (const remote of this.manager.remotes)
+      remote.vehicle.damageLocked = true;
   }
 
   _sendState() {
     const player = this.game.player;
     this.transport.sendState({
-      x: round(player.pos.x), y: round(player.y ?? player.pos.y ?? 0), z: round(player.pos.z),
-      yaw: round(player.yaw), speed: round(Math.hypot(player.vLong, player.vLat || 0) * 3.6),
+      x: round(player.pos.x),
+      y: round(player.y ?? player.pos.y ?? 0),
+      z: round(player.pos.z),
+      yaw: round(player.yaw),
+      speed: round(Math.hypot(player.vLong, player.vLat || 0) * 3.6),
     });
   }
 
@@ -296,12 +377,16 @@ export class OnlineParkour {
     const gate = this.course.gates[index];
     if (!gate) return;
     const player = this.game.player;
-    const distanceSquared = (player.pos.x - gate.x) ** 2 + (player.y - gate.y) ** 2 + (player.pos.z - gate.z) ** 2;
+    const distanceSquared =
+      (player.pos.x - gate.x) ** 2 +
+      (player.y - gate.y) ** 2 +
+      (player.pos.z - gate.z) ** 2;
     if (distanceSquared > (this.course.gateRadius * 0.8) ** 2) {
       this._pendingCheckpoint = null;
       return;
     }
-    if (this._pendingCheckpoint === index && now < this._checkpointRetryAt) return;
+    if (this._pendingCheckpoint === index && now < this._checkpointRetryAt)
+      return;
     this._pendingCheckpoint = index;
     this._checkpointRetryAt = now + 500;
     this.transport.parkourCheckpoint(index);
@@ -311,12 +396,12 @@ export class OnlineParkour {
     const attempt = this.localAttempt;
     const active = this.activeAttempt?.playerId === this.localId;
     let text;
-    if (this.event.phase === 'results') {
+    if (this.event.phase === "results") {
       text = `${this.course.name} · FINAL RANKINGS`;
-    } else if (this.event.phase === 'running' && active) {
+    } else if (this.event.phase === "running" && active) {
       const elapsed = Math.max(0, now - this.event.turnStartedAt) / 1000;
       text = `${this.course.name} · P${attempt.number} · GATE ${attempt.checkpoint + 1}/${this.course.gates.length} · ${elapsed.toFixed(1)}S`;
-    } else if (['countdown', 'running'].includes(this.event.phase)) {
+    } else if (["countdown", "running"].includes(this.event.phase)) {
       text = `${this.course.name} · P${this.activeAttempt.number} DRIVING · P${attempt.number} STAGED`;
     } else {
       text = `${this.course.name} · NEXT DRIVER SOON`;
@@ -363,7 +448,7 @@ export class OnlineParkour {
     if (this.manager.onlineSession === this) this.manager.onlineSession = null;
     if (this.game.onlineParkour === this) this.game.onlineParkour = null;
     this.manager.online = false;
-    this.manager.phase = 'idle';
+    this.manager.phase = "idle";
     this.manager.race = null;
     this.game.hud.hideCountdown?.();
     this.game.hud.setRaceVisible?.(false);

@@ -21,17 +21,21 @@ export const APEX_TOWER = Object.freeze({
   blockingThreshold: 0.55,
 });
 
-export const APEX_TOWER_DOORS = Object.freeze([
-  { number: 1, x: 136 },
-  { number: 2, x: 152 },
-  { number: 3, x: 168 },
-  { number: 4, x: 184 },
-].map((door) => Object.freeze({
-  ...door,
-  z: APEX_TOWER.doorZ,
-  width: APEX_TOWER.doorWidth,
-  height: APEX_TOWER.doorHeight,
-})));
+export const APEX_TOWER_DOORS = Object.freeze(
+  [
+    { number: 1, x: 136 },
+    { number: 2, x: 152 },
+    { number: 3, x: 168 },
+    { number: 4, x: 184 },
+  ].map((door) =>
+    Object.freeze({
+      ...door,
+      z: APEX_TOWER.doorZ,
+      width: APEX_TOWER.doorWidth,
+      height: APEX_TOWER.doorHeight,
+    }),
+  ),
+);
 
 export const APEX_TOWER_DOOR_FRAME = Object.freeze({
   postWidth: 0.38,
@@ -49,22 +53,30 @@ export const TOWER_ENTRY = Object.freeze({
   maxZ: APEX_TOWER.spawnZ,
 });
 
-const tag = 'tower';
+const tag = "tower";
 const wall = (minX, maxX, minZ, maxZ, y0 = 0, y1 = APEX_TOWER.height) => ({
-  minX, maxX, minZ, maxZ, y0, y1, tag,
+  minX,
+  maxX,
+  minZ,
+  maxZ,
+  y0,
+  y1,
+  tag,
 });
 
-export const APEX_TOWER_FURNITURE = Object.freeze([
-  { kind: 'console', minX: 132, maxX: 140, minZ: 13, maxZ: 17, y1: 2.4 },
-  { kind: 'desk', minX: 152, maxX: 168, minZ: 2, maxZ: 6, y1: 1.6 },
-  { kind: 'bench', minX: 143, maxX: 149, minZ: 10, maxZ: 12, y1: 1.1 },
-  { kind: 'bench', minX: 171, maxX: 177, minZ: 10, maxZ: 12, y1: 1.1 },
-  { kind: 'bench', minX: 143, maxX: 149, minZ: -6, maxZ: -4, y1: 1.1 },
-  { kind: 'bench', minX: 171, maxX: 177, minZ: -6, maxZ: -4, y1: 1.1 },
-  { kind: 'planter', minX: 130, maxX: 134, minZ: -28, maxZ: -24, y1: 3.2 },
-  { kind: 'planter', minX: 186, maxX: 190, minZ: -28, maxZ: -24, y1: 3.2 },
-  { kind: 'planter', minX: 186, maxX: 190, minZ: 24, maxZ: 28, y1: 3.2 },
-].map(Object.freeze));
+export const APEX_TOWER_FURNITURE = Object.freeze(
+  [
+    { kind: "console", minX: 132, maxX: 140, minZ: 13, maxZ: 17, y1: 2.4 },
+    { kind: "desk", minX: 152, maxX: 168, minZ: 2, maxZ: 6, y1: 1.6 },
+    { kind: "bench", minX: 143, maxX: 149, minZ: 10, maxZ: 12, y1: 1.1 },
+    { kind: "bench", minX: 171, maxX: 177, minZ: 10, maxZ: 12, y1: 1.1 },
+    { kind: "bench", minX: 143, maxX: 149, minZ: -6, maxZ: -4, y1: 1.1 },
+    { kind: "bench", minX: 171, maxX: 177, minZ: -6, maxZ: -4, y1: 1.1 },
+    { kind: "planter", minX: 130, maxX: 134, minZ: -28, maxZ: -24, y1: 3.2 },
+    { kind: "planter", minX: 186, maxX: 190, minZ: -28, maxZ: -24, y1: 3.2 },
+    { kind: "planter", minX: 186, maxX: 190, minZ: 24, maxZ: 28, y1: 3.2 },
+  ].map(Object.freeze),
+);
 
 export function createTowerInteriorColliders() {
   return APEX_TOWER_FURNITURE.map((item) => ({
@@ -74,7 +86,7 @@ export function createTowerInteriorColliders() {
     maxZ: item.maxZ,
     y0: 0,
     y1: item.y1,
-    tag: 'tower-interior',
+    tag: "tower-interior",
   }));
 }
 
@@ -100,21 +112,29 @@ export function createTowerWallColliders() {
   // Headers keep the upper facade solid while leaving every ground-level
   // doorway traversable.
   for (const door of APEX_TOWER_DOORS) {
-    walls.push(wall(
-      door.x - door.width / 2,
-      door.x + door.width / 2,
-      door.z - t,
-      door.z,
-      door.height,
-      APEX_TOWER.height,
-    ));
+    walls.push(
+      wall(
+        door.x - door.width / 2,
+        door.x + door.width / 2,
+        door.z - t,
+        door.z,
+        door.height,
+        APEX_TOWER.height,
+      ),
+    );
   }
   return walls;
 }
 
 function numberedDoor(number) {
-  if (!Number.isInteger(number) || number < 1 || number > APEX_TOWER_DOORS.length) {
-    throw new RangeError('Apex Tower door number must be an integer from 1 to 4');
+  if (
+    !Number.isInteger(number) ||
+    number < 1 ||
+    number > APEX_TOWER_DOORS.length
+  ) {
+    throw new RangeError(
+      "Apex Tower door number must be an integer from 1 to 4",
+    );
   }
   return APEX_TOWER_DOORS[number - 1];
 }
@@ -129,7 +149,7 @@ export function createTowerDoorCollider(number) {
     maxZ: door.z + halfDepth,
     y0: 0,
     y1: door.height,
-    tag: 'tower-door',
+    tag: "tower-door",
     door: number,
   };
 }
@@ -143,7 +163,9 @@ export function createTowerDoorController() {
   }));
   return {
     doors,
-    get entryOpen() { return doors[0].open; },
+    get entryOpen() {
+      return doors[0].open;
+    },
     setEntryOpen(open, immediate = false) {
       doors[0].open = !!open;
       if (immediate && doors[0].open) {
@@ -158,9 +180,10 @@ export function createTowerDoorController() {
         const door = doors[i];
         const target = door.open ? 1 : 0;
         if (door.openAmt !== target) {
-          const next = target > door.openAmt
-            ? Math.min(target, door.openAmt + step)
-            : Math.max(target, door.openAmt - step);
+          const next =
+            target > door.openAmt
+              ? Math.min(target, door.openAmt + step)
+              : Math.max(target, door.openAmt - step);
           if (next !== door.openAmt) {
             door.openAmt = next;
             changed = true;
@@ -195,8 +218,12 @@ export function shouldReopenTowerEntry(opened, lobby) {
 }
 
 export function isTowerEntry(x, z) {
-  return x >= TOWER_ENTRY.minX && x <= TOWER_ENTRY.maxX
-    && z >= TOWER_ENTRY.minZ && z <= TOWER_ENTRY.maxZ;
+  return (
+    x >= TOWER_ENTRY.minX &&
+    x <= TOWER_ENTRY.maxX &&
+    z >= TOWER_ENTRY.minZ &&
+    z <= TOWER_ENTRY.maxZ
+  );
 }
 
 export function shouldRearmTowerEntry(latched, x, z) {
@@ -211,8 +238,12 @@ export function crossedTowerEntry(x0, z0, x1, z1) {
   // Northbound wall crossing only, within the bounded approach. The endpoint may
   // be well inside the lobby at speed; segment length, not a z cutoff, rejects
   // teleport-like movement.
-  if (Math.hypot(x1 - x0, z1 - z0) > MAX_ENTRY_SEGMENT_LENGTH
-    || z0 <= APEX_TOWER.doorZ || z0 > TOWER_ENTRY.maxZ || z1 > APEX_TOWER.doorZ) {
+  if (
+    Math.hypot(x1 - x0, z1 - z0) > MAX_ENTRY_SEGMENT_LENGTH ||
+    z0 <= APEX_TOWER.doorZ ||
+    z0 > TOWER_ENTRY.maxZ ||
+    z1 > APEX_TOWER.doorZ
+  ) {
     return false;
   }
   const t = (APEX_TOWER.doorZ - z0) / (z1 - z0);

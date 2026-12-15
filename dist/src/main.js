@@ -1,93 +1,128 @@
-import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+// Browser bootstrap: authenticates the session, restores progress, builds the
+// renderer/world/game systems, then connects DOM controls to the game loop.
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
-import { CAR_BY_ID } from './data.js';
-import { loadSave, newSave, preparePlayerSave, setSavePlayer, writeSave, onSaveWritten } from './storage.js';
-import { ProgressSync } from './cloud-save.js';
-import { request } from './portal-api.js';
-import { reportClientError } from './client-error.js';
-import { Input } from './input.js';
-import { GameAudio } from './audio.js';
-import { SkySystem } from './world/sky.js';
-import { WeatherSystem } from './world/weather.js';
-import { World } from './world/city.js';
-import { Effects } from './car/effects.js';
-import { Vehicle } from './car/vehicle.js';
-import { PhysicsWorld } from './physics.js';
-import { ChaseCamera } from './game/camera.js';
-import { Hud, MiniMap, BigMap } from './ui/hud.js';
-import { MenuNav } from './ui/menuNav.js';
-import { SettingsUI } from './ui/settings.js';
-import { padTip, padUi } from './ui/padLabels.js';
-import { Game } from './game/game.js';
-import { Nav } from './game/nav.js';
-import { LocalMulti } from './game/localMulti.js';
-import { Traffic } from './game/traffic.js';
-import { GarageUI } from './ui/garage.js';
-import { DealerUI } from './ui/dealer.js';
-import { SplitLobby } from './ui/splitLobby.js';
-import { SplitGarage } from './ui/splitGarage.js';
-import { SplitVote } from './ui/splitVote.js';
-import { OnlineLobby } from './online-lobby.js';
-import { crossedTowerEntry, getTowerEntryPose, shouldRearmTowerEntry, shouldReopenTowerEntry } from './world/apex-tower.js';
-import { gate, onSessionEnd, onTuningChange, portalTuning, reportParkour, reportRace } from './auth-open.js?v=mainauth2';
-import { AdaptivePerformance, effectiveRenderScale, effectiveTrafficCount, shadowInterval } from './adaptive-quality.js';
-import { msaaSamples } from './adaptive-quality.js';
-import { LeaderboardDialog } from './leaderboard-ui.js';
+import { CAR_BY_ID } from "./data.js";
+import {
+  loadSave,
+  newSave,
+  preparePlayerSave,
+  setSavePlayer,
+  writeSave,
+  onSaveWritten,
+} from "./storage.js";
+import { ProgressSync } from "./cloud-save.js";
+import { request } from "./portal-api.js";
+import { reportClientError } from "./client-error.js";
+import { Input } from "./input.js";
+import { GameAudio } from "./audio.js";
+import { SkySystem } from "./world/sky.js";
+import { WeatherSystem } from "./world/weather.js";
+import { World } from "./world/city.js";
+import { Effects } from "./car/effects.js";
+import { Vehicle } from "./car/vehicle.js";
+import { PhysicsWorld } from "./physics.js";
+import { ChaseCamera } from "./game/camera.js";
+import { Hud, MiniMap, BigMap } from "./ui/hud.js";
+import { MenuNav } from "./ui/menuNav.js";
+import { SettingsUI } from "./ui/settings.js";
+import { padTip, padUi } from "./ui/padLabels.js";
+import { Game } from "./game/game.js";
+import { Nav } from "./game/nav.js";
+import { LocalMulti } from "./game/localMulti.js";
+import { Traffic } from "./game/traffic.js";
+import { GarageUI } from "./ui/garage.js";
+import { DealerUI } from "./ui/dealer.js";
+import { SplitLobby } from "./ui/splitLobby.js";
+import { SplitGarage } from "./ui/splitGarage.js";
+import { SplitVote } from "./ui/splitVote.js";
+import { OnlineLobby } from "./online-lobby.js";
+import {
+  crossedTowerEntry,
+  getTowerEntryPose,
+  shouldRearmTowerEntry,
+  shouldReopenTowerEntry,
+} from "./world/apex-tower.js";
+import {
+  gate,
+  onSessionEnd,
+  onTuningChange,
+  portalTuning,
+  reportParkour,
+  reportRace,
+} from "./auth-open.js?v=mainauth2";
+import {
+  AdaptivePerformance,
+  effectiveRenderScale,
+  effectiveTrafficCount,
+  shadowInterval,
+} from "./adaptive-quality.js";
+import { msaaSamples } from "./adaptive-quality.js";
+import { LeaderboardDialog } from "./leaderboard-ui.js";
 
 const $ = (id) => document.getElementById(id);
-const nextFrame = () => new Promise((resolve) => {
-  let done = false;
-  const fin = () => { if (!done) { done = true; resolve(); } };
-  requestAnimationFrame(() => setTimeout(fin, 0));
-  setTimeout(fin, 80);
-});
+const nextFrame = () =>
+  new Promise((resolve) => {
+    let done = false;
+    const fin = () => {
+      if (!done) {
+        done = true;
+        resolve();
+      }
+    };
+    requestAnimationFrame(() => setTimeout(fin, 0));
+    setTimeout(fin, 80);
+  });
 
 const loading = {
-  bar: $('loadingBar'),
-  text: $('loadingText'),
-  tip: $('loadingTip'),
-  screen: $('loading'),
+  bar: $("loadingBar"),
+  text: $("loadingText"),
+  tip: $("loadingTip"),
+  screen: $("loading"),
 };
 
 const LOAD_TIPS = [
-  'Tip: Q and E shift the manual gearbox down and up.',
-  'Tip: shift before the limiter cuts power — watch the rev counter.',
-  'Tip: tap SPACE to break traction, then feed in throttle to hold the slide.',
-  'Tip: drifts and wheelspin recharge NOS faster than cruising.',
-  'Tip: brake into a corner to rotate the car, then countersteer out.',
-  'Tip: finish 1st to unlock new events across the city.',
-  'Tip: the garage installs upgrades and paint instantly.',
-  'Tip: press C to switch between chase and bonnet views.',
-  'Tip: open the map with M and click to set a navigation route.',
-  'Tip: speed traps and drift zones pay cash in free roam.',
-  'Tip: the city is dangerous at night — use your headlights.',
+  "Tip: Q and E shift the manual gearbox down and up.",
+  "Tip: shift before the limiter cuts power — watch the rev counter.",
+  "Tip: tap SPACE to break traction, then feed in throttle to hold the slide.",
+  "Tip: drifts and wheelspin recharge NOS faster than cruising.",
+  "Tip: brake into a corner to rotate the car, then countersteer out.",
+  "Tip: finish 1st to unlock new events across the city.",
+  "Tip: the garage installs upgrades and paint instantly.",
+  "Tip: press C to switch between chase and bonnet views.",
+  "Tip: open the map with M and click to set a navigation route.",
+  "Tip: speed traps and drift zones pay cash in free roam.",
+  "Tip: the city is dangerous at night — use your headlights.",
 ];
 
 // Same tips, worded for a controller. Loading text cannot carry icon markup, so
 // it names the pad buttons instead of drawing them.
 const PAD_TIPS = [
-  'Tip: {lb} and {rb} shift the manual gearbox down and up.',
-  'Tip: shift before the limiter cuts power — watch the rev counter.',
-  'Tip: tap {a} to break traction, then feed in throttle to hold the slide.',
-  'Tip: drifts and wheelspin recharge NOS faster than cruising.',
-  'Tip: brake into a corner to rotate the car, then countersteer out.',
-  'Tip: finish 1st to unlock new events across the city.',
-  'Tip: the garage installs upgrades and paint instantly.',
-  'Tip: press {b} to switch between chase and bonnet views.',
-  'Tip: open the map with D-pad up and click to set a navigation route.',
-  'Tip: speed traps and drift zones pay cash in free roam.',
-  'Tip: the city is dangerous at night — use your headlights.',
+  "Tip: {lb} and {rb} shift the manual gearbox down and up.",
+  "Tip: shift before the limiter cuts power — watch the rev counter.",
+  "Tip: tap {a} to break traction, then feed in throttle to hold the slide.",
+  "Tip: drifts and wheelspin recharge NOS faster than cruising.",
+  "Tip: brake into a corner to rotate the car, then countersteer out.",
+  "Tip: finish 1st to unlock new events across the city.",
+  "Tip: the garage installs upgrades and paint instantly.",
+  "Tip: press {b} to switch between chase and bonnet views.",
+  "Tip: open the map with D-pad up and click to set a navigation route.",
+  "Tip: speed traps and drift zones pay cash in free roam.",
+  "Tip: the city is dangerous at night — use your headlights.",
 ];
 
 let tipIndex = 0;
 const tipTimer = setInterval(() => {
   tipIndex = (tipIndex + 1) % LOAD_TIPS.length;
-  if (loading.tip) loading.tip.textContent = padUi() ? padTip(PAD_TIPS[tipIndex]) : LOAD_TIPS[tipIndex];
+  if (loading.tip)
+    loading.tip.textContent = padUi()
+      ? padTip(PAD_TIPS[tipIndex])
+      : LOAD_TIPS[tipIndex];
 }, 2600);
 
 function setLoading(pct, text) {
@@ -103,11 +138,11 @@ async function boot() {
   const leaderboardUI = new LeaderboardDialog({ request, document });
   const driver = await gate();
 
-  const canvas = $('scene');
+  const canvas = $("scene");
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: false,
-    powerPreference: 'high-performance',
+    powerPreference: "high-performance",
     stencil: false,
   });
   renderer.shadowMap.enabled = true;
@@ -126,7 +161,9 @@ async function boot() {
   const warnStorageFailure = () => {
     if (storageWarningShown) return;
     storageWarningShown = true;
-    window.alert('Your career could not be stored in this browser. Cloud saving will keep trying, but this session may be lost if you leave before it syncs.');
+    window.alert(
+      "Your career could not be stored in this browser. Cloud saving will keep trying, but this session may be lost if you leave before it syncs.",
+    );
   };
   const progress = new ProgressSync({
     request,
@@ -145,7 +182,7 @@ async function boot() {
     if (!stored) warnStorageFailure();
     if (touch) progress.changed();
   });
-  setLoading(24, 'RESTORING CAREER');
+  setLoading(24, "RESTORING CAREER");
   await progress.initialize();
   save = save || newSave();
   if (progress.persistenceFailed) warnStorageFailure();
@@ -154,17 +191,21 @@ async function boot() {
   // ready — that is the "everything is slow the morning after" case, and low is
   // the only playable preset then.
   const gl = renderer.getContext();
-  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-  const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
-  const softwareGL = /swiftshader|llvmpipe|software (rasterizer|adapter)|microsoft basic/i.test(gpu);
+  const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+  const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "";
+  const softwareGL =
+    /swiftshader|llvmpipe|software (rasterizer|adapter)|microsoft basic/i.test(
+      gpu,
+    );
   // Integrated graphics share system memory and have very little fill bandwidth
   // per clock, so on a laptop Radeon/Intel the frame budget is dominated by how
   // many pixels the passes touch and how many bodies the sim steers — not by the
   // shader math. These machines get a leaner scene at the same native resolution
   // so smoothness improves without the picture going soft.
-  const integrated = !softwareGL
-    && !/radeon rx|radeon pro|geforce|nvidia|apple m\d|arc a\d/i.test(gpu)
-    && /amd radeon|intel.*(hd|uhd|iris)|uhd graphics|hd graphics/i.test(gpu);
+  const integrated =
+    !softwareGL &&
+    !/radeon rx|radeon pro|geforce|nvidia|apple m\d|arc a\d/i.test(gpu) &&
+    /amd radeon|intel.*(hd|uhd|iris)|uhd graphics|hd graphics/i.test(gpu);
   // The line the 4K preset draws itself along. A GPU with its own memory can be
   // asked for more pixels, more bodies and more shadow depth; an integrated one
   // shares system memory and lives on fill bandwidth, so for it the preset may
@@ -179,10 +220,11 @@ async function boot() {
   if (!returning) {
     // Balanced is the neutral boot default; software rendering starts in
     // Performance mode because pixels are its dominant cost.
-    save.settings.quality = softwareGL ? 'low' : 'medium';
+    save.settings.quality = softwareGL ? "low" : "medium";
   } else if (save.settings.hwQuality) {
     // One-time repair of saves an older build poisoned with quality 'low'.
-    if (save.settings.quality === 'low') save.settings.quality = save.settings.hwQuality;
+    if (save.settings.quality === "low")
+      save.settings.quality = save.settings.hwQuality;
     delete save.settings.hwQuality;
   }
   // Mark older saves as having passed through the three-mode selector without
@@ -190,7 +232,8 @@ async function boot() {
   if (!save.settings.q4k) {
     save.settings.q4k = true;
   }
-  const effQuality = () => (parkedLow ? 'low' : (save.settings.quality || 'medium'));
+  const effQuality = () =>
+    parkedLow ? "low" : save.settings.quality || "medium";
   const quality = effQuality();
   // Scene population that scales with the preset. Steered-and-drawn bodies are
   // the cheapest smoothness win on an integrated GPU — every traffic car is a
@@ -200,21 +243,43 @@ async function boot() {
   // Traffic is simulated, collision-tested and drawn on the same fixed clock as
   // the player. Keep the city alive, but reserve headroom for the driver instead
   // of spending the entire frame budget on distant cars.
-  const trafficBase = (q) => (q === 'ultra'
-    ? (leanGpu ? 38 : 52)
-    : q === 'high'
-      ? (leanGpu ? 34 : 46)
-      : q === 'low'
-        ? (leanGpu ? 14 : 22)
-        : (leanGpu ? 24 : 34));
+  const trafficBase = (q) =>
+    q === "ultra"
+      ? leanGpu
+        ? 38
+        : 52
+      : q === "high"
+        ? leanGpu
+          ? 34
+          : 46
+        : q === "low"
+          ? leanGpu
+            ? 14
+            : 22
+          : leanGpu
+            ? 24
+            : 34;
   // The owner's traffic control scales this preset's own number rather than
   // replacing it, so an integrated GPU still starts from its lean target and only
   // ever gets thinner or thicker around it.
-  const trafficTarget = (q) => effectiveTrafficCount(trafficBase(q)
-    * (portalTuning.trafficScale ?? 1) * ((save.settings.trafficDensity ?? 100) / 100), adaptiveQuality.profile);
-  const renderScaleFactor = () => effectiveRenderScale(save.settings.renderScale ?? 100, adaptiveQuality.profile);
-  const effectsFactor = () => save.settings.effectsQuality === 'low' ? 0.78
-    : save.settings.effectsQuality === 'high' ? 1.12 : 1;
+  const trafficTarget = (q) =>
+    effectiveTrafficCount(
+      trafficBase(q) *
+        (portalTuning.trafficScale ?? 1) *
+        ((save.settings.trafficDensity ?? 100) / 100),
+      adaptiveQuality.profile,
+    );
+  const renderScaleFactor = () =>
+    effectiveRenderScale(
+      save.settings.renderScale ?? 100,
+      adaptiveQuality.profile,
+    );
+  const effectsFactor = () =>
+    save.settings.effectsQuality === "low"
+      ? 0.78
+      : save.settings.effectsQuality === "high"
+        ? 1.12
+        : 1;
   // Soft PCF is sixteen taps per fragment instead of four, and on this class of
   // GPU that filter is the single largest line in the frame: measured back to
   // back at 1080p, 55.6 ms per render with the soft disk against 34.0 ms with
@@ -224,7 +289,8 @@ async function boot() {
   // edge is not actually softer for it either: with the shadow map holding only
   // thirty-one texels per metre, the sixteen taps are interpolating a step that
   // is already that wide, and plain PCF leaves the contact shadow crisper.
-  renderer.shadowMap.type = leanGpu || quality === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type =
+    leanGpu || quality === "low" ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   // The canvas remains full-screen and grows with the browser window, but the
   // internal post-processing buffer is capped at a practical large-display
   // budget. The old 4K ceiling allowed 8.3 million pixels through bloom,
@@ -245,45 +311,69 @@ async function boot() {
     // panel and buys its 4K look from the texture and filtering work below
     // instead. The adaptive governor may then reduce this runtime buffer when
     // sustained frame times show that the selected preset is too expensive.
-    if (q === 'ultra') return (leanGpu ? Math.max(1, dpr) : Math.min(2, Math.max(1.5, dpr))) * renderScaleFactor();
-    if (q === 'high') return Math.min(2, Math.max(1, dpr)) * renderScaleFactor();
+    if (q === "ultra")
+      return (
+        (leanGpu ? Math.max(1, dpr) : Math.min(2, Math.max(1.5, dpr))) *
+        renderScaleFactor()
+      );
+    if (q === "high")
+      return Math.min(2, Math.max(1, dpr)) * renderScaleFactor();
     // The low preset used to render at CSS resolution and let the browser
     // stretch it, which on any scaled panel (Windows 125%, retina) is a
     // deliberately blurry picture. A real GPU buys its frames from traffic,
     // shadows and bloom instead, so the buffer stays native. Only the software
     // fallback, where pixels are the whole cost, still keeps the downscale.
-    if (q === 'low') return (parkedLow ? Math.min(1, dpr) : Math.min(1.5, Math.max(1, dpr))) * renderScaleFactor();
+    if (q === "low")
+      return (
+        (parkedLow ? Math.min(1, dpr) : Math.min(1.5, Math.max(1, dpr))) *
+        renderScaleFactor()
+      );
     return Math.min(1.5, Math.max(1, dpr)) * renderScaleFactor();
   };
   const pixelRatio = () => {
     const raw = baseRatio();
     const px = window.innerWidth * window.innerHeight * raw * raw;
-    return px > MAX_PIXELS ? Math.sqrt(MAX_PIXELS / (window.innerWidth * window.innerHeight)) : raw;
+    return px > MAX_PIXELS
+      ? Math.sqrt(MAX_PIXELS / (window.innerWidth * window.innerHeight))
+      : raw;
   };
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 4000);
+  const camera = new THREE.PerspectiveCamera(
+    62,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    4000,
+  );
   camera.position.set(0, 6, -12);
 
-  setLoading(8, 'Calibrating sky and atmosphere…');
+  setLoading(8, "Calibrating sky and atmosphere…");
   await nextFrame();
   const sky = new SkySystem(scene, renderer, quality, leanGpu);
-  sky.setShadowDetail(save.settings.shadowQuality || 'auto');
+  sky.setShadowDetail(save.settings.shadowQuality || "auto");
   sky.setHour(save.timeOfDay ?? 18.35);
 
-  setLoading(26, 'Paving 40 kilometres of road…');
+  setLoading(26, "Paving 40 kilometres of road…");
   await nextFrame();
-  const chunkOverride = Number(new URLSearchParams(window.location.search).get('chunk'));
-  const world = new World(scene, renderer, sky, quality, leanGpu,
-    Number.isFinite(chunkOverride) && chunkOverride > 0 ? chunkOverride : null);
+  const chunkOverride = Number(
+    new URLSearchParams(window.location.search).get("chunk"),
+  );
+  const world = new World(
+    scene,
+    renderer,
+    sky,
+    quality,
+    leanGpu,
+    Number.isFinite(chunkOverride) && chunkOverride > 0 ? chunkOverride : null,
+  );
   const weather = new WeatherSystem(scene);
   // The starting sky the owner asked for. The weather scheduler keeps running from
   // there, so this is a starting condition and not a lock on the whole session.
   if (portalTuning.weather) weather.set(portalTuning.weather, true);
 
-  setLoading(64, 'Warming up the tyre model…');
+  setLoading(64, "Warming up the tyre model…");
   await nextFrame();
   const effects = new Effects(scene, quality, leanGpu);
   const physics = new PhysicsWorld(scene, world, effects);
@@ -314,7 +404,10 @@ async function boot() {
   const menuNav = new MenuNav();
   const nav = new Nav(scene);
   const traffic = new Traffic(scene, nav.graph, {
-    world, effects, count: trafficTarget(quality), avoid: player.pos,
+    world,
+    effects,
+    count: trafficTarget(quality),
+    avoid: player.pos,
   });
   traffic.setNight(sky.night);
 
@@ -324,14 +417,17 @@ async function boot() {
   // the scheduler's own change does rather than snapping, and traffic thins or
   // fills out as cars despawn, so neither interrupts the drive.
   onTuningChange((tuning) => {
-    if (traffic && traffic.setCount) traffic.setCount(trafficTarget(effQuality()));
-    if (tuning.weather && weather.type !== tuning.weather) weather.set(tuning.weather, false);
+    if (traffic && traffic.setCount)
+      traffic.setCount(trafficTarget(effQuality()));
+    if (tuning.weather && weather.type !== tuning.weather)
+      weather.set(tuning.weather, false);
   });
 
-  const sceneMsaaSamples = () => msaaSamples(effQuality(), {
-    lean: leanGpu,
-    relief: adaptiveQuality.level,
-  });
+  const sceneMsaaSamples = () =>
+    msaaSamples(effQuality(), {
+      lean: leanGpu,
+      relief: adaptiveQuality.level,
+    });
   const sceneTarget = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
     samples: sceneMsaaSamples(),
@@ -344,7 +440,10 @@ async function boot() {
   composer.setSize(window.innerWidth, window.innerHeight);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight), 0.34, 0.45, 0.86,
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.34,
+    0.45,
+    0.86,
   );
   composer.addPass(bloom);
 
@@ -366,7 +465,7 @@ async function boot() {
       tDiffuse: { value: null },
       resolution: { value: new THREE.Vector2(1, 1) },
       amount: { value: 0.85 },
-      saturation: { value: 1.10 },
+      saturation: { value: 1.1 },
       contrast: { value: 1.06 },
       split: { value: 0.45 },
       lift: { value: 0 },
@@ -463,17 +562,32 @@ async function boot() {
   function applyPostLook() {
     syncMsaa();
     const dpr = window.devicePixelRatio || 1;
-    const upscaled = effQuality() === 'low' && pixelRatio() < dpr - 0.01;
-    sharpenBase = upscaled ? 0 : (effQuality() === 'ultra' ? 1.02 : 0.85) * effectsFactor();
+    const upscaled = effQuality() === "low" && pixelRatio() < dpr - 0.01;
+    sharpenBase = upscaled
+      ? 0
+      : (effQuality() === "ultra" ? 1.02 : 0.85) * effectsFactor();
     const w = window.innerWidth;
     const h = window.innerHeight;
     const ratio = pixelRatio();
     const q = effQuality();
-    const bloomScale = (q === 'low' ? 0.34
-      : q === 'ultra' && !leanGpu ? 0.6
-        : q === 'medium' ? 0.42 : 0.5) * effectsFactor() * adaptiveQuality.profile.bloomScale;
-    bloom.setSize(Math.round(w * ratio * bloomScale), Math.round(h * ratio * bloomScale));
-    grade.uniforms.resolution.value.set(Math.max(1, w * ratio), Math.max(1, h * ratio));
+    const bloomScale =
+      (q === "low"
+        ? 0.34
+        : q === "ultra" && !leanGpu
+          ? 0.6
+          : q === "medium"
+            ? 0.42
+            : 0.5) *
+      effectsFactor() *
+      adaptiveQuality.profile.bloomScale;
+    bloom.setSize(
+      Math.round(w * ratio * bloomScale),
+      Math.round(h * ratio * bloomScale),
+    );
+    grade.uniforms.resolution.value.set(
+      Math.max(1, w * ratio),
+      Math.max(1, h * ratio),
+    );
   }
 
   function applyRes() {
@@ -496,19 +610,36 @@ async function boot() {
   applyQualityPost();
 
   game = new Game({
-    scene, renderer, camera: chase, cameraObject: camera, composer, bloom,
-    sky, world, effects, player, input, audio, hud, minimap, bigmap, save, nav, traffic,
-    physics, weather,
+    scene,
+    renderer,
+    camera: chase,
+    cameraObject: camera,
+    composer,
+    bloom,
+    sky,
+    world,
+    effects,
+    player,
+    input,
+    audio,
+    hud,
+    minimap,
+    bigmap,
+    save,
+    nav,
+    traffic,
+    physics,
+    weather,
     VehicleClass: Vehicle,
-    menuScreen: $('menuScreen'),
-    pauseScreen: $('pauseScreen'),
-    mapScreen: $('mapScreen'),
-    guideScreen: $('guideScreen'),
-    volumeRange: $('volumeRange'),
+    menuScreen: $("menuScreen"),
+    pauseScreen: $("pauseScreen"),
+    mapScreen: $("mapScreen"),
+    guideScreen: $("guideScreen"),
+    volumeRange: $("volumeRange"),
   });
   game.adaptiveQuality = adaptiveQuality;
 
-  setLoading(86, 'Unlocking the garage…');
+  setLoading(86, "Unlocking the garage…");
   await nextFrame();
 
   window.game = game;
@@ -541,53 +672,74 @@ async function boot() {
     nav.setDestination(
       save.nav.x,
       save.nav.z,
-      typeof save.nav.label === 'string' ? save.nav.label : null,
+      typeof save.nav.label === "string" ? save.nav.label : null,
       true,
     );
   }
   nav.setBeaconVisible(false);
   game.begin();
   if (softwareGL) {
-    game.toast('SOFTWARE RENDERING', 'Hardware acceleration is off', 'Restart the browser for full speed and sharpness.', '');
+    game.toast(
+      "SOFTWARE RENDERING",
+      "Hardware acceleration is off",
+      "Restart the browser for full speed and sharpness.",
+      "",
+    );
   }
 
   const params = new URLSearchParams(window.location.search);
-  if (params.has('play')) {
-    $('menuScreen').classList.add('hidden');
+  if (params.has("play")) {
+    $("menuScreen").classList.add("hidden");
     game.startRun();
-    if (params.has('x')) {
-      game.player.setPose(Number(params.get('x')), Number(params.get('z')), Number(params.get('yaw')) || 0);
+    if (params.has("x")) {
+      game.player.setPose(
+        Number(params.get("x")),
+        Number(params.get("z")),
+        Number(params.get("yaw")) || 0,
+      );
       chase.snap(game.player);
     }
-    if (params.has('auto')) {
+    if (params.has("auto")) {
       game.debugAuto = true;
-      game.debugSteer = Number(params.get('steer')) || 0;
+      game.debugSteer = Number(params.get("steer")) || 0;
       game.player.manual = false;
     }
-    if (params.has('hour')) {
-      game.debugHour = Number(params.get('hour'));
+    if (params.has("hour")) {
+      game.debugHour = Number(params.get("hour"));
       game.setHour(game.debugHour);
     }
-    if (params.has('orbit')) {
-      const radius = Number(params.get('r')) || 7;
-      const height = Number(params.get('h')) || 1.6;
-      chase.orbitAround(0, { x: game.player.pos.x, z: game.player.pos.z }, radius, height, 0);
-      if (params.has('a')) chase.orbitAngle = Number(params.get('a'));
+    if (params.has("orbit")) {
+      const radius = Number(params.get("r")) || 7;
+      const height = Number(params.get("h")) || 1.6;
+      chase.orbitAround(
+        0,
+        { x: game.player.pos.x, z: game.player.pos.z },
+        radius,
+        height,
+        0,
+      );
+      if (params.has("a")) chase.orbitAngle = Number(params.get("a"));
     }
-    if (params.has('race')) setTimeout(() => game.startRace(params.get('race')), 60);
-    if (params.has('garage')) setTimeout(() => game.openGarage(), 90);
-    if (params.has('dealer')) setTimeout(() => game.openDealer(), 90);
-    if (params.has('map')) setTimeout(() => game.openMap(), 90);
-    if (params.has('nav')) {
-      const [nx, nz] = String(params.get('nav')).split(',').map(Number);
+    if (params.has("race"))
+      setTimeout(() => game.startRace(params.get("race")), 60);
+    if (params.has("garage")) setTimeout(() => game.openGarage(), 90);
+    if (params.has("dealer")) setTimeout(() => game.openDealer(), 90);
+    if (params.has("map")) setTimeout(() => game.openMap(), 90);
+    if (params.has("nav")) {
+      const [nx, nz] = String(params.get("nav")).split(",").map(Number);
       if (isFinite(nx) && isFinite(nz)) {
-        setTimeout(() => game.setNavDestination(nx, nz, 'TEST WAYPOINT', true), 120);
+        setTimeout(
+          () => game.setNavDestination(nx, nz, "TEST WAYPOINT", true),
+          120,
+        );
       }
     }
-    if (params.has('traffic') && game.traffic) {
+    if (params.has("traffic") && game.traffic) {
       const p = game.player;
-      const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
-      const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+      const fx = Math.sin(p.yaw),
+        fz = Math.cos(p.yaw);
+      const rx = Math.cos(p.yaw),
+        rz = -Math.sin(p.yaw);
       game.traffic.cars.slice(0, 4).forEach((car, i) => {
         const dist = 16 + i * 11;
         const side = i % 2 ? 4.4 : -4.4;
@@ -595,26 +747,30 @@ async function boot() {
         const z = p.pos.z + fz * dist + rz * side;
         car.pos.set(x, 0, z);
         car.yaw = p.yaw;
-        car.route = [{ x, z }, { x: x + fx * 140, z: z + fz * 140 }];
+        car.route = [
+          { x, z },
+          { x: x + fx * 140, z: z + fz * 140 },
+        ];
         car.idx = 1;
         car.speed = car.maxSpeed * 0.7;
         car.root.position.set(x, 0, z);
         car.root.rotation.y = car.yaw;
       });
     }
-    if (params.has('hud')) $('hud').classList.remove('hidden');
+    if (params.has("hud")) $("hud").classList.remove("hidden");
   }
 
   // menu info
-  const saveInfo = $('menuSaveInfo');
+  const saveInfo = $("menuSaveInfo");
   if (saveInfo) {
     const wins = save.wins || 0;
     saveInfo.textContent = returning
-      ? `CAREER LOADED · ${def.brand} ${def.name} · $${Math.round(save.money).toLocaleString('en-US')} · ${wins} WIN${wins === 1 ? '' : 'S'}`
-      : 'No career yet — a starter BAVARIS is waiting at the APEX GARAGE.';
+      ? `CAREER LOADED · ${def.brand} ${def.name} · $${Math.round(save.money).toLocaleString("en-US")} · ${wins} WIN${wins === 1 ? "" : "S"}`
+      : "No career yet — a starter BAVARIS is waiting at the APEX GARAGE.";
   }
-  const startLabel = $('btnStartLabel');
-  if (startLabel) startLabel.textContent = returning ? 'CONTINUE CAREER' : 'START ENGINE';
+  const startLabel = $("btnStartLabel");
+  if (startLabel)
+    startLabel.textContent = returning ? "CONTINUE CAREER" : "START ENGINE";
 
   // A shader program links the first time something is drawn with it, and the
   // link blocks that frame. The city carries a thousand materials, so the cost
@@ -631,7 +787,7 @@ async function boot() {
   // separate program per material for each — so compiling only the screen set
   // leaves the whole linear set to link during the first seconds of play,
   // which is where the remaining quarter-second stalls were coming from.
-  setLoading(90, 'Warming shaders…');
+  setLoading(90, "Warming shaders…");
   await nextFrame();
   renderer.setRenderTarget(composer.renderTarget1);
   await renderer.compileAsync(scene, camera);
@@ -647,13 +803,14 @@ async function boot() {
   await game.garageUI.warm(def, owned.cosmetics);
   await game.dealerUI.warm(def, owned.cosmetics);
 
-  setLoading(100, 'Ready.');
+  setLoading(100, "Ready.");
   await new Promise((r) => setTimeout(r, 420));
   clearInterval(tipTimer);
-  loading.screen.classList.add('hidden');
+  loading.screen.classList.add("hidden");
 
-  window.addEventListener('resize', () => {
-    const w = window.innerWidth, h = window.innerHeight;
+  window.addEventListener("resize", () => {
+    const w = window.innerWidth,
+      h = window.innerHeight;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     applyRes();
@@ -662,73 +819,91 @@ async function boot() {
   // ── menu / screens ────────────────────────────────────────
   const unlockAudio = () => {
     audio.init();
-    if (game.state === 'menu') audio.startMenuMusic();
+    if (game.state === "menu") audio.startMenuMusic();
   };
-  window.addEventListener('pointerdown', unlockAudio, { once: true });
-  window.addEventListener('keydown', unlockAudio, { once: true });
+  window.addEventListener("pointerdown", unlockAudio, { once: true });
+  window.addEventListener("keydown", unlockAudio, { once: true });
 
-  $('btnStart').addEventListener('click', () => {
+  $("btnStart").addEventListener("click", () => {
     audio.init();
     audio.ui();
-    $('menuScreen').classList.add('hidden');
+    $("menuScreen").classList.add("hidden");
     game.startRun();
   });
 
-  $('btnLocal').addEventListener('click', () => {
+  $("btnLocal").addEventListener("click", () => {
     audio.ui();
     game.openSplitLobby();
   });
 
-  $('btnResetProgress').addEventListener('click', async () => {
-    if (!window.confirm('Erase your career, cars and money? This cannot be undone.')) return;
+  $("btnResetProgress").addEventListener("click", async () => {
+    if (
+      !window.confirm(
+        "Erase your career, cars and money? This cannot be undone.",
+      )
+    )
+      return;
     const reset = await progress.reset();
     if (!reset) {
-      window.alert('Your career could not be reset. Your progress is still here; check your connection and try again.');
+      window.alert(
+        "Your career could not be reset. Your progress is still here; check your connection and try again.",
+      );
       return;
     }
     window.location.reload();
   });
 
-  document.querySelectorAll('[data-close]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+  document.querySelectorAll("[data-close]").forEach((btn) => {
+    btn.addEventListener("click", () => {
       const id = btn.dataset.close;
-      if (id === 'mapScreen') game.closeMap();
-      else if (id === 'settingsScreen') settingsUI.close();
-      else if (id === 'pauseScreen') game.closePause();
-      else if (id === 'guideScreen') $('guideScreen').classList.add('hidden');
-      else if (id === 'garageScreen' && game.garageUI) game.garageUI.close();
-      else if (id === 'dealerScreen' && game.dealerUI) game.dealerUI.close();
-      else if (id === 'multiScreen') game.cancelSplitLobby();
-      else if (id === 'onlineScreen') game.onlineLobby.leave();
-      else if (id === 'leaderboardScreen') leaderboardUI.close();
-      else $(id)?.classList.add('hidden');
+      if (id === "mapScreen") game.closeMap();
+      else if (id === "settingsScreen") settingsUI.close();
+      else if (id === "pauseScreen") game.closePause();
+      else if (id === "guideScreen") $("guideScreen").classList.add("hidden");
+      else if (id === "garageScreen" && game.garageUI) game.garageUI.close();
+      else if (id === "dealerScreen" && game.dealerUI) game.dealerUI.close();
+      else if (id === "multiScreen") game.cancelSplitLobby();
+      else if (id === "onlineScreen") game.onlineLobby.leave();
+      else if (id === "leaderboardScreen") leaderboardUI.close();
+      else $(id)?.classList.add("hidden");
     });
   });
 
-  $('btnResume').addEventListener('click', () => game.closePause());
-  $('btnSaveQuit').addEventListener('click', () => {
-    const split = game._pausedFrom === 'split';
+  $("btnResume").addEventListener("click", () => game.closePause());
+  $("btnSaveQuit").addEventListener("click", () => {
+    const split = game._pausedFrom === "split";
     if (!split) game.saveNow();
     game.closePause();
-    $('menuScreen').classList.remove('hidden');
+    $("menuScreen").classList.remove("hidden");
     game.returnToMenu();
   });
 
-  $('btnResultRetry').addEventListener('click', () => game.retryRace());
-  $('btnResultContinue').addEventListener('click', () => game.continueAfterRace());
-  $('btnSplitRematch').addEventListener('click', () => game.splitRematch());
-  $('btnSplitVote').addEventListener('click', () => game.vote.open());
-  $('btnSplitFree').addEventListener('click', () => game.splitFreeRoam());
+  $("btnResultRetry").addEventListener("click", () => game.retryRace());
+  $("btnResultContinue").addEventListener("click", () =>
+    game.continueAfterRace(),
+  );
+  $("btnSplitRematch").addEventListener("click", () => game.splitRematch());
+  $("btnSplitVote").addEventListener("click", () => game.vote.open());
+  $("btnSplitFree").addEventListener("click", () => game.splitFreeRoam());
 
   function applyShadowFilter(q = effQuality()) {
-    const shadowPref = save.settings.shadowQuality || 'auto';
-    const soft = shadowPref !== 'low'
-      && (shadowPref === 'high' || q === 'high' || q === 'ultra') && !leanGpu;
-    if (renderer.shadowMap.type !== (soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap)) {
-      renderer.shadowMap.type = soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    const shadowPref = save.settings.shadowQuality || "auto";
+    const soft =
+      shadowPref !== "low" &&
+      (shadowPref === "high" || q === "high" || q === "ultra") &&
+      !leanGpu;
+    if (
+      renderer.shadowMap.type !==
+      (soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap)
+    ) {
+      renderer.shadowMap.type = soft
+        ? THREE.PCFSoftShadowMap
+        : THREE.PCFShadowMap;
       scene.traverse((o) => {
         if (!o.material) return;
-        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; });
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+          m.needsUpdate = true;
+        });
       });
     }
   }
@@ -736,7 +911,7 @@ async function boot() {
   // Every preset change lands here: the button and the boot-time repair both
   // drive the same re-apply, so nothing can half-change.
   function applyQuality(q) {
-    sky.setQuality(q, save.settings.shadowQuality || 'auto');
+    sky.setQuality(q, save.settings.shadowQuality || "auto");
     world.quality = q;
     if (traffic && traffic.setCount) traffic.setCount(trafficTarget(q));
     applyShadowFilter(q);
@@ -744,52 +919,65 @@ async function boot() {
     renderer.shadowMap.needsUpdate = true;
   }
 
-  function applyAdvanced(settings = save.settings, section = 'all') {
+  function applyAdvanced(settings = save.settings, section = "all") {
     save.settings = settings;
-    if (section === 'all' || section === 'traffic') {
-      if (traffic && traffic.setCount) traffic.setCount(trafficTarget(effQuality()));
+    if (section === "all" || section === "traffic") {
+      if (traffic && traffic.setCount)
+        traffic.setCount(trafficTarget(effQuality()));
     }
-    if (section === 'all' || section === 'shadow') {
-      sky.setShadowDetail(save.settings.shadowQuality || 'auto');
+    if (section === "all" || section === "shadow") {
+      sky.setShadowDetail(save.settings.shadowQuality || "auto");
       applyShadowFilter();
       renderer.shadowMap.needsUpdate = true;
     }
-    if (section === 'all' || section === 'effects') applyPostLook();
-    if (section === 'all' || section === 'renderScale') applyRes();
+    if (section === "all" || section === "effects") applyPostLook();
+    if (section === "all" || section === "renderScale") applyRes();
   }
 
   // Settings owns the quality/volume controls now; a manual preset ends the
   // software park only when it asks for more than the parked low-cost path.
-  const settingsUI = new SettingsUI(game, input, menuNav, (q) => {
-    if (q !== 'low') parkedLow = false;
-    applyQuality(effQuality());
-  }, applyAdvanced);
+  const settingsUI = new SettingsUI(
+    game,
+    input,
+    menuNav,
+    (q) => {
+      if (q !== "low") parkedLow = false;
+      applyQuality(effQuality());
+    },
+    applyAdvanced,
+  );
   game.settingsUI = settingsUI;
-  $('btnSettings').addEventListener('click', () => { audio.ui(); settingsUI.open(); });
-  $('btnPauseSettings').addEventListener('click', () => { audio.ui(); settingsUI.open(); });
+  $("btnSettings").addEventListener("click", () => {
+    audio.ui();
+    settingsUI.open();
+  });
+  $("btnPauseSettings").addEventListener("click", () => {
+    audio.ui();
+    settingsUI.open();
+  });
 
-  window.addEventListener('keydown', (e) => {
-    if (e.code === 'Escape') {
-      if (!$('guideScreen').classList.contains('hidden')) {
-        $('guideScreen').classList.add('hidden');
-      } else if (game.state === 'map') {
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Escape") {
+      if (!$("guideScreen").classList.contains("hidden")) {
+        $("guideScreen").classList.add("hidden");
+      } else if (game.state === "map") {
         game.closeMap();
-      } else if (game.state === 'paused') {
+      } else if (game.state === "paused") {
         game.closePause();
-      } else if (game.state === 'garage') {
+      } else if (game.state === "garage") {
         game.garageUI?.close();
-      } else if (game.state === 'dealer') {
+      } else if (game.state === "dealer") {
         game.dealerUI?.close();
-      } else if (!$('onlineScreen').classList.contains('hidden')) {
+      } else if (!$("onlineScreen").classList.contains("hidden")) {
         game.onlineLobby?.leave();
-      } else if (game.state === 'lobby') {
+      } else if (game.state === "lobby") {
         if (!game.splitLobby?.handleEscape()) game.cancelSplitLobby();
-      } else if (game.state === 'play' || game.state === 'split') {
+      } else if (game.state === "play" || game.state === "split") {
         if (game.vote && game.vote.isOpen) game.vote.close();
         else game.openPause();
       }
     }
-    if (e.code === 'KeyM' && game.state === 'map') game.closeMap();
+    if (e.code === "KeyM" && game.state === "map") game.closeMap();
   });
 
   let last = performance.now();
@@ -799,7 +987,7 @@ async function boot() {
 
   // Coming back from sleep or a long tab switch can leave the frame budget stale
   // even though the machine is healthy again. Reset the shadow ladder to native.
-  document.addEventListener('visibilitychange', () => {
+  document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       // Saves are handed to idle time while the car is moving, so a tab that is
       // closed or frozen mid-drive would otherwise lose the last payout. Hidden
@@ -835,12 +1023,18 @@ async function boot() {
     const dt = Math.min(0.05, rawDt);
     last = now;
 
-    input.setMenuMode(game.state !== 'play' && game.state !== 'split');
+    input.setMenuMode(game.state !== "play" && game.state !== "split");
     input.pollGamepad();
     settingsUI.update();
-    simAcc = Math.min(simAcc + Math.min(rawDt, SIM_STEP * SIM_MAX), SIM_STEP * SIM_MAX);
+    simAcc = Math.min(
+      simAcc + Math.min(rawDt, SIM_STEP * SIM_MAX),
+      SIM_STEP * SIM_MAX,
+    );
     let simSteps = 0;
-    const plannedSteps = Math.min(SIM_MAX, Math.floor((simAcc + 1e-9) / SIM_STEP));
+    const plannedSteps = Math.min(
+      SIM_MAX,
+      Math.floor((simAcc + 1e-9) / SIM_STEP),
+    );
     if (plannedSteps > 0) menuNav.update(input);
     const presentationDt = plannedSteps * SIM_STEP;
     // Cumulative rAF timestamps can land a few ulps short of an exact tick.
@@ -862,16 +1056,30 @@ async function boot() {
       }
       const towerPlayer = game.player;
       const towerPos = towerPlayer.pos;
-      if (game.state === 'play' && !game.raceManager?.active && !game.parkourBusy() && !towerOnlineOpened) {
-        if (!towerEntryLatched && crossedTowerEntry(towerPrevX, towerPrevZ, towerPos.x, towerPos.z)) {
+      if (
+        game.state === "play" &&
+        !game.raceManager?.active &&
+        !game.parkourBusy() &&
+        !towerOnlineOpened
+      ) {
+        if (
+          !towerEntryLatched &&
+          crossedTowerEntry(towerPrevX, towerPrevZ, towerPos.x, towerPos.z)
+        ) {
           towerEntryLatched = true;
           const pose = getTowerEntryPose();
-          const returnPose = { x: towerPrevX, z: towerPrevZ, yaw: towerPrevYaw };
+          const returnPose = {
+            x: towerPrevX,
+            z: towerPrevZ,
+            yaw: towerPrevYaw,
+          };
           towerPlayer.setPose(pose.x, pose.z, pose.yaw);
           game.camera.snap(towerPlayer);
           towerOnlineOpened = true;
           game.openTowerGate(returnPose);
-        } else if (shouldRearmTowerEntry(towerEntryLatched, towerPos.x, towerPos.z)) {
+        } else if (
+          shouldRearmTowerEntry(towerEntryLatched, towerPos.x, towerPos.z)
+        ) {
           // One visit activates once. Any exit from the bounded approach rearms
           // it, including a sideways departure without crossing z = 42.
           towerEntryLatched = false;
@@ -892,7 +1100,10 @@ async function boot() {
     // blooms white lane paint, pale facades and the sky into a milky veil, so
     // daytime keeps only a trace of it for the sun and headlights.
     const night = sky.night;
-    bloom.strength = (0.08 + 0.26 * night) * effectsFactor() * adaptiveQuality.profile.bloomScale;
+    bloom.strength =
+      (0.08 + 0.26 * night) *
+      effectsFactor() *
+      adaptiveQuality.profile.bloomScale;
     bloom.threshold = 0.95 - 0.09 * night;
 
     // The grade follows the light, not the clock. Daylight wants bite: full
@@ -935,7 +1146,7 @@ async function boot() {
     // not a shadow anyone can see, while the depth pass it costs is the most
     // expensive thing in the frame.
     shadowT += Math.min(dt, 1 / 30);
-    const moving = game.player ? game.player.speedKmh > 4 : false;    // Daylight is where a stale map shows: the frustum rides with the car, so at
+    const moving = game.player ? game.player.speedKmh > 4 : false; // Daylight is where a stale map shows: the frustum rides with the car, so at
     // six refreshes a second every building that has just entered it stands in
     // full sun with no shadow for a sixth of a second. While the car is moving
     // the depth pass now runs at frame rate, and only the dark hours keep the
@@ -963,14 +1174,27 @@ async function boot() {
     // the map is centred on the host's car while the other drivers roll through
     // it, so a still host does not mean a still picture and the pass stays on.
     const splitDriving = !!game.multi && game.multi.active;
-    const shadowStep = shadowInterval({ moving, night, aloft, leanGpu, splitDriving, relief: adaptiveQuality.profile.shadowRelief });
-    if (shadowT >= shadowStep && (splitDriving || sky.shadowFocusMoved !== false || physics.hasMovingProps)) {
+    const shadowStep = shadowInterval({
+      moving,
+      night,
+      aloft,
+      leanGpu,
+      splitDriving,
+      relief: adaptiveQuality.profile.shadowRelief,
+    });
+    if (
+      shadowT >= shadowStep &&
+      (splitDriving || sky.shadowFocusMoved !== false || physics.hasMovingProps)
+    ) {
       renderer.shadowMap.needsUpdate = true;
       shadowT = 0;
     }
 
     // Shops use their own renderers over opaque screens; the hidden city needs no GPU work.
-    const hidden3d = game.state === 'map' || game.state === 'garage' || game.state === 'dealer';
+    const hidden3d =
+      game.state === "map" ||
+      game.state === "garage" ||
+      game.state === "dealer";
     const measured = hidden3d ? 0 : rawDt;
     const priorPixelRatio = pixelRatio();
     const changed = adaptiveQuality.observe(measured, { active: !hidden3d });
@@ -987,8 +1211,11 @@ async function boot() {
     // rail reserves the left strip), everything else uses the post chain.
     const multi = game.multi;
     const staged = !!multi && !!multi.players.length;
-    const cells = staged && (game.state === 'split' || game.state === 'splitResults'
-      || game.state === 'lobby');
+    const cells =
+      staged &&
+      (game.state === "split" ||
+        game.state === "splitResults" ||
+        game.state === "lobby");
     if (cells) {
       multi.render(renderer);
       cellView = true;
@@ -999,7 +1226,8 @@ async function boot() {
       // blooming — inside the split cell it came from.
       if (cellView) {
         cellView = false;
-        const w = window.innerWidth, h = window.innerHeight;
+        const w = window.innerWidth,
+          h = window.innerHeight;
         renderer.autoClear = true;
         renderer.setScissorTest(false);
         renderer.setRenderTarget(null);
@@ -1011,7 +1239,7 @@ async function boot() {
         // the whole canvas for the post chain. Drop the cell's cached projection
         // key so the first split frame back re-applies the quadrant aspect once,
         // instead of leaving player one stretched and crawling until a resize.
-        if (multi && multi.players[0]) multi.players[0]._viewKey = '';
+        if (multi && multi.players[0]) multi.players[0]._viewKey = "";
       }
       if (!hidden3d) composer.render();
     }
@@ -1023,8 +1251,9 @@ async function boot() {
 }
 
 boot().catch((err) => {
-  console.error('Boot failed', err);
-  void reportClientError(err, 'boot');
-  setLoading(100, 'FAILED TO START — see console');
-  if (loading.tip) loading.tip.textContent = String(err && err.message ? err.message : err);
+  console.error("Boot failed", err);
+  void reportClientError(err, "boot");
+  setLoading(100, "FAILED TO START — see console");
+  if (loading.tip)
+    loading.tip.textContent = String(err && err.message ? err.message : err);
 });
