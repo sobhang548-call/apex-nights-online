@@ -316,14 +316,14 @@ test("selecting a street race requests that race and reloads without closing", a
   await flush();
   assert.equal(
     f.calls.at(-1),
-    "/api/leaderboard?board=best_times&limit=20&raceId=dockside",
+    "/api/leaderboard?board=best_times&limit=10&raceId=dockside",
   );
   f.select.value = "sunset";
   f.select.fire("change");
   await flush();
   assert.equal(
     f.calls.at(-1),
-    "/api/leaderboard?board=best_times&limit=20&raceId=sunset",
+    "/api/leaderboard?board=best_times&limit=10&raceId=sunset",
   );
   assert.equal(
     f.elements.get("leaderboardScreen").classList.contains("hidden"),
@@ -349,7 +349,7 @@ test("parkour board selects each tower separately and supports keyboard tab navi
   await flush();
   assert.equal(
     f.calls.at(-1),
-    "/api/leaderboard?board=parkour&limit=20&course=stunt",
+    "/api/leaderboard?board=parkour&limit=10&course=stunt",
   );
   assert.match(
     f.rows.children[0].children[1].textContent,
@@ -360,7 +360,7 @@ test("parkour board selects each tower separately and supports keyboard tab navi
   await flush();
   assert.equal(
     f.calls.at(-1),
-    "/api/leaderboard?board=parkour&limit=20&course=jump",
+    "/api/leaderboard?board=parkour&limit=10&course=jump",
   );
   assert.match(
     f.rows.children[0].children[1].textContent,

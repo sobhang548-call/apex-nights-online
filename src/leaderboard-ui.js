@@ -42,7 +42,7 @@ export function normalizeLeaderboard(data, board) {
     !VALID_BOARDS.has(board) ||
     data.board !== board ||
     !Array.isArray(data.entries) ||
-    data.entries.length > 20 ||
+    data.entries.length > 10 ||
     !validTimestamp(data.publishedAt) ||
     !(data.nextRefreshAt === null || validTimestamp(data.nextRefreshAt))
   )
@@ -249,10 +249,10 @@ export class LeaderboardDialog {
     if (this.boardNote)
       this.boardNote.textContent =
         this.board === "play_time"
-          ? "ACTIVE ACCOUNTS · GREATEST TOTAL PLAY TIME FIRST · TOP 20"
+          ? "ACTIVE ACCOUNTS · GREATEST TOTAL PLAY TIME FIRST · TOP 10"
           : this.board === "best_times"
-            ? "SELECT A STREET RACE · FASTEST VERIFIED RECORDS · TOP 20"
-            : "SELECT A TOWER · FASTEST VERIFIED RECORDS · TOP 20";
+            ? "SELECT A STREET RACE · FASTEST VERIFIED RECORDS · TOP 10"
+            : "SELECT A TOWER · FASTEST VERIFIED RECORDS · TOP 10";
     this.racePicker?.classList.toggle(
       "hidden",
       !["best_times", "parkour"].includes(this.board),
@@ -298,7 +298,7 @@ export class LeaderboardDialog {
     this._boardCopy();
     this._state("loading");
     if (this.refresh) this.refresh.disabled = true;
-    let path = `/api/leaderboard?board=${this.board}&limit=20`;
+    let path = `/api/leaderboard?board=${this.board}&limit=10`;
     if (this.board === "best_times")
       path += `&raceId=${encodeURIComponent(this.selectedRaceId)}`;
     if (this.board === "parkour")

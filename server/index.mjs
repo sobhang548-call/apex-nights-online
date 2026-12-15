@@ -479,17 +479,17 @@ function playTimeRows() {
 function liveEntries(board, raceId = "dockside") {
   if (board === "best_times") {
     return raceRecords(raceId)
-      .slice(0, 20)
+      .slice(0, 10)
       .map((row, index) => ({ rank: index + 1, raceId, ...row }));
   }
   if (board === "parkour") {
     const course = raceId === "jump" ? "jump" : "stunt";
     return parkourRecords(course)
-      .slice(0, 20)
+      .slice(0, 10)
       .map((row, index) => ({ rank: index + 1, ...row }));
   }
   return playTimeRows()
-    .slice(0, 20)
+    .slice(0, 10)
     .map((row, index) => ({ rank: index + 1, ...row }));
 }
 
@@ -499,9 +499,10 @@ function publicBoard(board, raceId = "dockside") {
   const state = scheduleState(key);
   const live = liveEntries(board, raceId);
   // Do not let an empty snapshot created before any player heartbeat hide later values.
+  const snapshotEntries = state.snapshot?.entries?.slice(0, 10) || [];
   const entries =
-    state.snapshot?.entries?.length || !live.length
-      ? state.snapshot?.entries || live
+    snapshotEntries.length >= 10 || !live.length
+      ? snapshotEntries
       : live;
   return {
     ok: true,
@@ -589,7 +590,7 @@ function periodRows(days) {
     .filter(Boolean)
     .filter((row) => row.playMs > 0)
     .sort((a, b) => b.playMs - a.playMs || a.username.localeCompare(b.username))
-    .slice(0, 3)
+    .slice(0, 10)
     .map(({ username, playMs }) => ({ username, playMs }));
 }
 function adminPeriods() {
@@ -1066,7 +1067,7 @@ async function api(req, res, pathname) {
       for (const key of BOARD_KEYS)
         schedules[key] = scheduleState(key).refreshAt;
       const raceRecordsForOwner = raceRecords(raceId)
-        .slice(0, 20)
+        .slice(0, 10)
         .map((row, index) => ({ rank: index + 1, raceId, ...row }));
       return json(res, 200, {
         ok: true,

@@ -569,7 +569,7 @@ test("offline fallback distinguishes published leaderboards from owner period su
   for (const rule of [
     /Play Time.*(?:greatest|highest|most).*first/i,
     /RACE RECORDS.*select.*street race.*TOWER PARKOUR/i,
-    /top 20/i,
+    /top 10/i,
     /frozen (?:published )?snapshots?/i,
     /public refresh.*published snapshot.*(?:does not|not).*recompute/i,
     /owner.*one-time refresh/i,

@@ -108,11 +108,11 @@ function localAnswer(text) {
     return "Room voice uses opt-in audio-only RealtimeKit; JOIN MIC is never automatic. The server checks authoritative room membership and issues authorized, short-lived, room-scoped tokens, so provider secrets stay server-side. Mute and Deafen are local controls. Reconnect, leave, close, and failure paths perform cleanup and restore audio. There is no recording, chat, transcription, summarization, or livestreaming. Game audio ducks while the local mic is live and restores on mute or leave without changing saved volume. Browser echo cancellation is requested, but do not expect or promise absolute acoustic-echo elimination.";
   }
   if (
-    /leaderboard|standings|play time|best race|race average|three-race|top 20/.test(
+    /leaderboard|standings|play time|best race|race average|three-race|top 10|top 20/.test(
       q,
     )
   ) {
-    return "Public leaderboards show the top 20 from frozen published snapshots. Play Time ranks the greatest total play time first; RACE RECORDS lets you select a street race and shows its fastest records; TOWER PARKOUR shows the fastest APEX PARKOUR TOWER and SKYLINE TOWER JUMP runs. Public refresh only reloads the published snapshot and does not recompute standings. The owner schedules each board independently with a one-time refresh. Yesterday, Last week, Last month, and Last year are live owner dashboard period summaries, not public filters.";
+    return "Public leaderboards show the top 10 from frozen published snapshots. Play Time ranks the greatest total play time first; RACE RECORDS lets you select a street race and shows its fastest records; TOWER PARKOUR shows the fastest APEX PARKOUR TOWER and SKYLINE TOWER JUMP runs. Public refresh only reloads the published snapshot and does not recompute standings. The owner schedules each board independently with a one-time refresh. Yesterday, Last week, Last month, and Last year are live owner dashboard period summaries, not public filters.";
   }
   if (
     /cloud|\bsaves?\b|\bsaving\b|sync|offline|revision|conflict|legacy|another device|cross-device|autosave/.test(
