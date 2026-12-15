@@ -4854,10 +4854,15 @@ body.pad-ps .pd-menu::after {
 /* Only max-height, opacity and translate animate; the log itself never filters or
    blurs, which keeps this off the cost path on an integrated GPU. */
 .gate-helper {
+  position: fixed;
+  right: max(16px, 4vw);
+  bottom: max(16px, 4vh);
+  z-index: 300;
+  width: min(460px, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
   gap: 9px;
-  margin-top: 14px;
+  margin: 0;
   padding: 12px 13px;
   overflow: hidden;
   border: 1px solid var(--line-strong);

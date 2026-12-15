@@ -64,6 +64,7 @@ import {
 } from "./adaptive-quality.js";
 import { msaaSamples } from "./adaptive-quality.js";
 import { LeaderboardDialog } from "./leaderboard-ui.js";
+import { toggleHelper } from "./helper.js";
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () =>
@@ -977,12 +978,11 @@ async function boot() {
   });
   $("hudHelpButton").addEventListener("click", () => {
     audio.ui();
-    // Help is available while driving without creating a second tutorial. Pause
-    // first so opening the guide never leaves the car moving underneath it.
+    // Pause before opening the shared chatbot so the car never moves underneath
+    // the overlay. The same conversation is used from the sign-in screen.
     if (game.state === "play" || game.state === "split") game.openPause();
     if (game.state !== "paused") return;
-    settingsUI.open();
-    settingsUI.selectTab($("settingsTabGuide"));
+    toggleHelper();
   });
 
   window.addEventListener("keydown", (e) => {

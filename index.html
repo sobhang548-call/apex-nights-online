@@ -571,51 +571,7 @@
               >
             </button>
 
-            <!-- Closed by default and never wider than the card. Every string inside is
-               set through textContent, so a reply cannot become markup. -->
-            <div
-              id="gateHelper"
-              class="gate-helper hidden"
-              role="region"
-              aria-label="Help assistant"
-            >
-              <div class="gate-helper-head">
-                <span class="gate-helper-title">HELP DESK</span>
-                <span
-                  class="gate-helper-state"
-                  id="gateHelperState"
-                  role="status"
-                  aria-live="polite"
-                ></span>
-                <button
-                  type="button"
-                  id="gateHelperClose"
-                  class="gate-helper-close"
-                  title="Close"
-                  aria-label="Close help"
-                >
-                  &times;
-                </button>
-              </div>
-              <div class="gate-helper-log" id="gateHelperLog"></div>
-              <form id="gateHelperForm" class="gate-helper-form" novalidate>
-                <textarea
-                  id="gateHelperText"
-                  class="gate-helper-input"
-                  rows="2"
-                  maxlength="1200"
-                  placeholder="what is going wrong?"
-                  aria-label="Describe your problem"
-                ></textarea>
-                <button
-                  type="submit"
-                  id="gateHelperSend"
-                  class="btn btn-tiny gate-helper-send"
-                >
-                  ASK
-                </button>
-              </form>
-            </div>
+
           </div>
 
           <div class="gate-foot">
@@ -666,6 +622,53 @@
           </a>
         </div>
       </div>
+
+      <!-- Global chatbot: available on the sign-in screen and during gameplay. -->
+        <!-- Closed by default and never wider than the card. Every string inside is
+           set through textContent, so a reply cannot become markup. -->
+        <div
+          id="gateHelper"
+          class="gate-helper hidden"
+          role="region"
+          aria-label="Help assistant"
+        >
+          <div class="gate-helper-head">
+            <span class="gate-helper-title">GAME CHATBOT</span>
+            <span
+              class="gate-helper-state"
+              id="gateHelperState"
+              role="status"
+              aria-live="polite"
+            ></span>
+            <button
+              type="button"
+              id="gateHelperClose"
+              class="gate-helper-close"
+              title="Close"
+              aria-label="Close help"
+            >
+              &times;
+            </button>
+          </div>
+          <div class="gate-helper-log" id="gateHelperLog"></div>
+          <form id="gateHelperForm" class="gate-helper-form" novalidate>
+            <textarea
+              id="gateHelperText"
+              class="gate-helper-input"
+              rows="2"
+              maxlength="1200"
+              placeholder="Ask anything about APEX NIGHTS…"
+              aria-label="Ask the game chatbot a question"
+            ></textarea>
+            <button
+              type="submit"
+              id="gateHelperSend"
+              class="btn btn-tiny gate-helper-send"
+            >
+              ASK
+            </button>
+          </form>
+        </div>
 
       <!-- ============ Loading ============ -->
       <div id="loading" class="screen hidden">

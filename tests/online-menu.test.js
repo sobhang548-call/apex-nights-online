@@ -27,7 +27,7 @@ test("main menu keeps career, local, and options but has no direct Online entry"
   }
 });
 
-test("in-game help opens the existing guide and traffic density is not user-facing", async () => {
+test("in-game help opens the shared chatbot and traffic density is not user-facing", async () => {
   const [html, main, settings] = await Promise.all([
     read("index.html").then(normalizeMarkup),
     readCode("src/main.js"),
@@ -42,7 +42,7 @@ test("in-game help opens the existing guide and traffic density is not user-faci
     main,
     /if \(game\.state === 'play' \|\| game\.state === 'split'\) game\.openPause\(\)/,
   );
-  assert.match(main, /settingsUI\.selectTab\(\$\('settingsTabGuide'\)\)/);
+  assert.match(main, /toggleHelper\(\)/);
   assert.doesNotMatch(settings, /trafficDensityRange|Traffic density updated/);
 });
 

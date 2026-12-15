@@ -513,32 +513,60 @@ function adminPeriods() {
 function roomResponse(room) {
   return { room: snapshot(room) };
 }
-function helperMessages(messages) {
+function helperMessages(messages, state = "ready") {
   return {
     ok: true,
-    state: "ready",
+    state,
     complete: true,
-    messages: messages.map((item) => ({
+    messages: messages.slice(-12).map((item) => ({
       role: item.role,
       text: String(item.text).slice(0, 4000),
     })),
   };
 }
-function helperReply(text) {
-  const q = String(text).toLowerCase();
-  if (/schedule|refresh|leaderboard|standings/.test(q))
-    return "I checked the leaderboard workflow: the owner dashboard now saves each board independently. Choose a future local time on PLAY TIME, RACE RECORDS, APEX PARKOUR TOWER, or SKYLINE TOWER JUMP and press that card’s SAVE button. The server stores one UTC schedule per board and publishes a fresh snapshot when that board’s time arrives. If a board still looks unchanged, refresh the public page after the scheduled time and check that its card shows the time in UTC.";
-  if (/sign|login|account|password|phone|register/.test(q))
-    return "For account problems, use CREATE ACCOUNT and complete driver name, real name, phone number, and password. For an existing account use SIGN IN without re-registering. If the form rejects a phone number, enter digits with an optional leading +, spaces, parentheses, or hyphens; never send a password or verification code in HELP.";
-  if (/freeze|fr[iy]z|stuck|crash|tower|parkour|jump/.test(q))
-    return "For a freeze near a tower, press Reset once, wait for the car to stop, and approach the marked barrier from the street side. If it repeats, lower render scale and effects in SETTINGS, reload, and describe the exact tower and last action here so I can narrow the check.";
-  if (/lag|fps|slow|stutter|performance/.test(q))
-    return "For lag, open SETTINGS → QUALITY & AUDIO, choose PERFORMANCE, lower render scale, reduce shadows and effects, and close other GPU-heavy tabs. Then report whether the problem is constant or only happens near traffic, towers, or online rooms.";
-  if (/voice|mic|microphone|room/.test(q))
-    return "For room voice, confirm you explicitly joined the microphone, grant browser permission, and check that the correct input device is selected. Leave and rejoin the room if the indicator is stuck; never paste tokens or private account details here.";
-  if (/play time|playtime|race record|parkour leaderboard/.test(q))
-    return "Play time is counted by visible in-game heartbeats after sign-in. Stay on the game tab for at least 30 seconds, then reopen the leaderboard. Race and parkour records appear only after a valid completed run is submitted.";
-  return "Tell me what you expected, what happened instead, and where it happened. I can check account registration, sign-in, play time, leaderboards and schedules, tower freezes, performance, controls, online rooms, voice, cloud saves, and settings. Do not include passwords, phone verification codes, cookies, tokens, or save contents.";
+function helperReply(text, history = []) {
+  const raw = String(text).trim();
+  const q = raw.toLowerCase();
+  const previous = [...history]
+    .reverse()
+    .find((item) => item?.role === "user" && typeof item.text === "string")
+    ?.text;
+  const followUp = /^(what about|and|how about|why|then|that|it|where|which|can i|what do i do)/.test(q);
+  const topic = followUp && previous ? `${previous} ${raw}` : raw;
+  const topicQ = topic.toLowerCase();
+  if (/who are you|what can you do|help with|know about|chatbot/.test(q))
+    return "I’m the APEX NIGHTS game chatbot. I can explain the controls, cars, upgrades, fuel and damage, races, towers, weather, cloud saves, accounts, settings, performance, local split-screen, online rooms, voice, and all four leaderboard types. Ask a follow-up in normal language and I’ll keep the last few messages in this chat; I cannot see private account data or change your game for you.";
+  if (/^\s*(thanks|thank you|ok|okay|got it)\b/.test(q))
+    return "You’re welcome. If the problem continues, tell me what you were doing, what you expected, and what happened instead, and I’ll continue from this conversation.";
+  if (/schedule|refresh|leaderboard|standings/.test(topicQ))
+    return "I’m following the leaderboard question. The public boards are frozen snapshots: PLAY TIME ranks total visible play time, RACE RECORDS has a race selector, and TOWER PARKOUR keeps APEX PARKOUR TOWER and SKYLINE TOWER JUMP separate. The owner schedules each board independently with its own SAVE button; after the UTC time arrives, use REFRESH on the public board. The owner’s Yesterday, Last week, Last month, and Last year panels are rolling summaries, not public filters.";
+  if (/sign|login|account|password|phone|register|owner/.test(topicQ))
+    return "For a new driver, choose CREATE ACCOUNT and enter a driver name, real name, reachable phone number, and an 8–64 character password. For an existing driver, choose SIGN IN; do not register again. A browser keeps one account cache, while cloud career data is separated by the authenticated account. Never put a password, verification code, cookie, token, save data, or personal information in this chat.";
+  if (/freeze|fr[iy]z|stuck|crash|tower|parkour|jump/.test(topicQ))
+    return "For a tower problem, approach the marked barrier from the street side and use Interact (F, Enter, or the HUD prompt). If the car locks up, press Reset once and reload before trying again. APEX PARKOUR TOWER and SKYLINE TOWER JUMP are separate courses; career runs can reward and unlock progress, while local split-screen and online parkour use turn-based ordered gates and do not create career rewards or records.";
+  if (/lag|fps|slow|stutter|performance|graphics|quality|render scale|shadow/.test(topicQ))
+    return "For performance, open SETTINGS → QUALITY & AUDIO. Use PERFORMANCE or BALANCED, lower RENDER SCALE, choose LOW COST shadows and lean effects, and close GPU-heavy tabs. Adaptive Performance adjusts runtime quality automatically. If the screen says SOFTWARE RENDERING, restarting the browser with hardware acceleration enabled is the biggest improvement; report whether lag happens everywhere or only near traffic, towers, or rooms.";
+  if (/voice|mic|microphone|mute|deafen|room/.test(topicQ))
+    return "Online room voice is optional audio-only voice. Join the microphone explicitly, grant browser permission, then use MUTE or DEAFEN; the game does not record, transcribe, livestream, or create chat history. If voice gets stuck, leave and rejoin the room, and never paste a token or private account detail here.";
+  if (/play time|playtime|race record|best time|parkour leaderboard/.test(topicQ))
+    return "Play time is counted while the signed-in game tab is visible and sends a heartbeat about every 10 seconds. Race records appear after a valid completed race; parkour records are tracked separately for the two towers. Public boards show their latest published snapshot, while the owner dashboard shows live period totals and can schedule each public board independently.";
+  if (/cloud|save|sync|offline|revision|conflict|legacy|another device|autosave/.test(topicQ))
+    return "Career progress saves locally first under the signed-in account and uploads in the background. The newest valid save timestamp wins; offline writes retry, and a save conflict is reconciled without erasing newer progress. Graphics, audio, and control preferences stay on the current device. An unclaimed legacy save can be adopted once by the first signed-in driver and is never copied into another account.";
+  if (/parkour|tower|split-screen|local multi/.test(topicQ))
+    return "There are two tower courses: APEX PARKOUR TOWER and SKYLINE TOWER JUMP. Career tower runs use the marked barrier and Interact; local split-screen supports up to four drivers and the portable parkour event takes turns in player-number order. Gates must be hit in order, Reset or Forfeit is a DNF, and the lowest completed time wins. Local and online parkour do not pay career rewards or write public records.";
+  if (/online|multiplayer|create room|join code|ready|host|p1|countdown|teleport|collision/.test(topicQ))
+    return "To play online, enter the APEX TOWER gate, choose READY FOR ONLINE, then Create Room or enter a six-character Join Code. Rooms support up to four drivers; the creator is host/P1, every driver must Ready, and only the host selects a race. The server controls the start countdown and official results. Canceling or a failed connection returns the car to the street; online races have no career payouts or unlocks.";
+  if (/weather|overcast|rain|snow|wet road|visibility/.test(topicQ))
+    return "Weather cycles between clear, rain, and snow, with overcast before rain or snow. Wet and snowy roads reduce grip and visibility, so brake earlier and steer smoothly. Weather is controlled by the game or owner tuning; there is no player weather selector.";
+  if (/control|key|keyboard|controller|gamepad|bind|playstation|ps4|ps5|dualshock|dualsense/.test(topicQ))
+    return "Default driving uses W/S/A/D, Space for handbrake, Shift for nitrous, F or Enter to interact, C for camera, R for reset, and M for the map. Q/E shift manual cars; AUTO cars shift automatically. Open SETTINGS → KEYBOARD or CONTROLLER to rebind controls. PS4 and PS5 pads use the browser Gamepad API: connect before loading, press a button to wake it, then check the controller panel.";
+  if (/drift|handbrake|nitro|nos|corner|coast|brake/.test(topicQ))
+    return "Brake before a corner, tap handbrake to rotate, then countersteer and feed in throttle to hold a drift. Drifting and wheelspin recharge nitrous; lifting off lets the car coast instead of hard-braking. Collisions can break the drift chain, so use clean inputs and repair damage when condition falls.";
+  if (/car|fuel|repair|damage|upgrade|tuning|cosmetic|fleet|dealer|motors|manual|automatic|buy|unlock/.test(topicQ))
+    return "The starter BAVARIS SP 320 begins your career. APEX GARAGE handles free repairs, upgrades, paint, wheels, wings, underglow, fleet selection, and manual/automatic setup; APEX MOTORS sells additional cars as win locks open. Damage reduces power and grip, condition reaches limp mode at severe damage, and fuel can be refilled at pumps or through the roadside service. Ask for a specific car, upgrade, or tuning explanation and I’ll break it down.";
+  if (/race|map|traffic|speed trap|drift zone|cash|reward|unlock/.test(topicQ))
+    return "Use M or the map to find race markers, the garage, speed traps, and drift zones. Winning races pays cash and unlocks later events; speed traps and drift zones also pay. Race controls lock during countdown and official results arrive after the server confirms the finish. Tell me the race name or the exact driving problem for a more specific answer.";
+  return "I’m here with you. Tell me what you were trying to do, what you expected, what happened instead, and where it happened. I can answer questions about every game system—driving, cars, races, towers, saving, online play, voice, accounts, settings, performance, weather, and leaderboards—and I’ll ask a focused follow-up instead of sending you to a tutorial. Never include passwords, verification codes, cookies, tokens, save contents, or personal data.";
 }
 function createRoom(user) {
   let code;
@@ -682,7 +710,7 @@ async function api(req, res, pathname) {
       helperMessages([
         {
           role: "assistant",
-          text: "APEX NIGHTS HELP is ready. Ask about accounts, cloud saves, settings, controls, performance, tower jumps, or leaderboards.",
+          text: "The APEX NIGHTS game chatbot is ready. Ask questions in your own words and ask follow-ups about accounts, saving, controls, cars, races, towers, parkour, local split-screen, online rooms, voice, performance, settings, weather, or leaderboards. I remember the last few messages in this chat.",
         },
       ]),
     );
@@ -692,16 +720,29 @@ async function api(req, res, pathname) {
       .trim()
       .slice(0, 4000);
     const requestId = String(body.requestId || "");
+    const history = Array.isArray(body.history)
+      ? body.history
+          .filter(
+            (item) =>
+              item &&
+              ["user", "assistant"].includes(item.role) &&
+              typeof item.text === "string",
+          )
+          .slice(-8)
+          .map((item) => ({ role: item.role, text: item.text.slice(0, 1200) }))
+      : [];
     if (!text || !requestId) return json(res, 400, { error: "invalid_input" });
+    const messages = [
+      ...history,
+      { role: "user", text },
+      { role: "assistant", text: helperReply(text, history) },
+    ];
     return json(res, 200, {
       ok: true,
       state: "completed",
       complete: true,
       requestId,
-      messages: [
-        { role: "user", text },
-        { role: "assistant", text: helperReply(text) },
-      ],
+      messages: messages.slice(-12),
     });
   }
   if (

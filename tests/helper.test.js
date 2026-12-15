@@ -148,7 +148,7 @@ async function offlineAnswer(t, question) {
   f.submit();
   await settle();
   const answer = f.elements.gateHelperLog.children.at(-1)?.textContent || "";
-  assert.match(f.elements.gateHelperState.textContent, /Offline game help/i);
+  assert.match(f.elements.gateHelperState.textContent, /Game chatbot|Offline game help/i);
   assert.deepEqual(
     f.calls.map(({ url }) => url),
     ["/api/helper", "/api/helper/message"],
@@ -191,7 +191,7 @@ test("helper opens with only a cancellable same-origin GET and renders AI text s
   await settle();
   assert.equal(f.elements.gateHelperLog.textContent, "AI game help is ready.");
   assert.equal(f.elements.gateHelperLog.innerHTML, "");
-  assert.match(f.elements.gateHelperState.textContent, /AI game help/i);
+  assert.match(f.elements.gateHelperState.textContent, /AI game help|Game chatbot/i);
   assert.equal(f.elements.gateHelperSend.disabled, false);
   assert.equal(f.elements.gateHelperText.readOnly, false);
   assert.deepEqual(
@@ -237,7 +237,8 @@ test("helper asks with one same-origin JSON POST and preserves loading, busy, an
     sent.requestId,
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
   );
-  assert.deepEqual(Object.keys(sent).sort(), ["requestId", "text"]);
+  assert.deepEqual(Object.keys(sent).sort(), ["history", "requestId", "text"]);
+  assert.deepEqual(sent.history, []);
   assert.equal(sent.text, "How do I improve FPS?");
 
   const answer = '<script>alert("not rendered")</script> Use BALANCED mode.';
@@ -253,7 +254,7 @@ test("helper asks with one same-origin JSON POST and preserves loading, busy, an
   await settle();
   assert.match(f.elements.gateHelperLog.textContent, /<script>alert/);
   assert.equal(f.elements.gateHelperLog.innerHTML, "");
-  assert.match(f.elements.gateHelperState.textContent, /AI game help/i);
+  assert.match(f.elements.gateHelperState.textContent, /AI game help|Game chatbot/i);
   assert.equal(f.elements.gateHelperSend.disabled, false);
   assert.deepEqual(
     f.calls.map(({ url }) => url),
@@ -295,7 +296,7 @@ test("provider errors retain a labelled offline answer and never expose provider
     rendered,
     /returns? (?:your )?car to the street|returns? to the street/i,
   );
-  assert.match(f.elements.gateHelperState.textContent, /Offline game help/i);
+  assert.match(f.elements.gateHelperState.textContent, /Game chatbot|Offline game help/i);
   assert.doesNotMatch(
     `${rendered} ${f.elements.gateHelperState.textContent}`,
     /provider-secret-model-detail/,
@@ -634,7 +635,7 @@ test("offline privacy answer refuses sensitive data and describes the model boun
   );
 });
 
-test("offline readiness copy states the account-gate-only HELP boundary", async (t) => {
+test("offline readiness copy states that the chatbot covers the whole game", async (t) => {
   const f = fixture(t);
   t.after(() => f.cleanup());
   globalThis.fetch = async (url, init) => {
@@ -645,9 +646,9 @@ test("offline readiness copy states the account-gate-only HELP boundary", async 
   helper.toggleHelper();
   await settle();
   const ready = f.elements.gateHelperLog.textContent;
-  assert.match(ready, /Offline game help is ready/i);
-  assert.match(ready, /sign-in and create-account screen/i);
-  assert.match(ready, /closes after sign-in/i);
+  assert.match(ready, /game chatbot is ready|Offline game help is ready/i);
+  assert.doesNotMatch(ready, /sign-in and create-account screen/i);
+  assert.doesNotMatch(ready, /closes after sign-in/i);
   assert.match(ready, /parkour/i);
   assert.match(ready, /split-screen/i);
   assert.match(ready, /weather/i);
@@ -655,7 +656,7 @@ test("offline readiness copy states the account-gate-only HELP boundary", async 
     ready,
     /passwords.*cookies.*tokens.*secrets.*save contents.*personal data/i,
   );
-  assert.match(f.elements.gateHelperState.textContent, /Offline game help/i);
+  assert.match(f.elements.gateHelperState.textContent, /Game chatbot|Offline game help/i);
   assert.deepEqual(
     f.calls.map(({ url }) => url),
     ["/api/helper"],
@@ -714,7 +715,7 @@ test("malformed successful responses fall back offline without SSE, history, or 
   f.submit();
   await settle();
   assert.match(f.elements.gateHelperLog.textContent, /W\/S\/A\/D|W, S, A, D/);
-  assert.match(f.elements.gateHelperState.textContent, /Offline game help/i);
+  assert.match(f.elements.gateHelperState.textContent, /Game chatbot|Offline game help/i);
   assert.deepEqual(
     f.calls.map(({ url }) => url),
     ["/api/helper", "/api/helper/message"],

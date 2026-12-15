@@ -4,6 +4,7 @@ let wired = false;
 let generation = 0;
 let controller = null;
 let busy = false;
+let conversation = [];
 
 function setBusy(value) {
   busy = value;
@@ -25,7 +26,7 @@ function messages(value) {
     !value ||
     value.ok !== true ||
     !Array.isArray(value.messages) ||
-    value.messages.length > 2
+    value.messages.length > 12
   )
     return null;
   const clean = [];
@@ -43,7 +44,9 @@ function messages(value) {
 
 function show(value) {
   log.textContent = "";
-  for (const item of messages(value) || []) row(item.role, item.text);
+  const next = messages(value) || [];
+  conversation = next;
+  for (const item of next) row(item.role, item.text);
 }
 
 async function api(path, options = {}) {
@@ -171,8 +174,8 @@ function showOffline(text, notice = "") {
     ],
   });
   status.textContent = notice
-    ? `Offline game help — ${notice}`
-    : "Offline game help";
+    ? `Game chatbot — ${notice}`
+    : "Game chatbot — offline answers";
   setBusy(false);
 }
 
@@ -191,13 +194,21 @@ async function ask(text) {
       text.toLowerCase(),
     )
   ) {
-    row("assistant", localAnswer(text));
+    const answer = localAnswer(text);
+    row("assistant", answer);
+    conversation = [
+      ...conversation,
+      { role: "user", text },
+      { role: "assistant", text: answer },
+    ].slice(-12);
     status.textContent = "Game controls help";
     setBusy(false);
     return;
   }
   const requestId = crypto.randomUUID();
-  const out = await api("/api/helper/message", { body: { requestId, text } });
+  const out = await api("/api/helper/message", {
+    body: { requestId, text, history: conversation.slice(-8) },
+  });
   if (version !== generation) return;
   const reply = messages(out.data);
   if (
@@ -206,10 +217,10 @@ async function ask(text) {
     out.data.complete !== true ||
     out.data.requestId !== requestId ||
     !reply ||
-    reply.length !== 2 ||
-    reply[0].role !== "user" ||
-    reply[0].text !== text ||
-    reply[1].role !== "assistant"
+    reply.length < 2 ||
+    reply.at(-2)?.role !== "user" ||
+    reply.at(-2)?.text !== text ||
+    reply.at(-1)?.role !== "assistant"
   ) {
     showOffline(
       text,
@@ -221,7 +232,7 @@ async function ask(text) {
   }
   show({ ok: true, messages: reply });
   status.textContent =
-    "AI game help — never share passwords, cookies, tokens, secrets, save contents, or personal data. Replies may be mistaken.";
+    "Game chatbot — remembers the last few questions. Never share passwords, cookies, tokens, secrets, or save contents.";
   setBusy(false);
 }
 
@@ -248,17 +259,17 @@ async function open() {
       messages: [
         {
           role: "assistant",
-          text: "Offline game help is ready on the sign-in and create-account screen. It closes after sign-in and is not available in career, races, or rooms. Ask about accounts, cloud saves, settings, controls, driving, cars, parkour, local split-screen, online play, dynamic weather, voice, or leaderboards. Never share passwords, cookies, tokens, secrets, save contents, or personal data.",
+          text: "The APEX NIGHTS game chatbot is ready. Ask a question in your own words and ask follow-ups about accounts, saving, controls, cars, races, towers, parkour, local split-screen, online rooms, voice, performance, settings, weather, or leaderboards. I remember the last few messages in this chat. Never share passwords, cookies, tokens, secrets, save contents, or personal data.",
         },
       ],
     });
-    status.textContent = "Offline game help";
+    status.textContent = "Game chatbot — offline answers";
     setBusy(false);
     return;
   }
-  show({ ok: true, messages: ready });
+  show({ ok: true, messages: conversation.length ? conversation : ready });
   status.textContent =
-    "AI game help — never share passwords, cookies, tokens, secrets, save contents, or personal data. Replies may be mistaken.";
+    "Game chatbot — remembers the last few questions. Never share passwords, cookies, tokens, secrets, or save contents.";
   setBusy(false);
 }
 
