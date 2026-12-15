@@ -917,34 +917,32 @@ export class World {
     // stop at it and the countdown lifts it.
     this.parkourCourses = [
       {
-        // Driven end to end this route needs roughly 150 s of clean running for
-        // sixteen switchbacks over four floors, so the clock has to carry a
-        // driver who has to slow down for a corner.
+        // The tower is a demanding climb with sixteen switchbacks over four
+        // floors and a tight completion clock.
         id: "stunt",
         name: "APEX PARKOUR TOWER",
         start: this.stuntStart,
         gates: this.stuntGates,
-        limit: 215,
+        limit: 60,
         tip: "Climb to the rooftop",
         hint: "Reach the roof before the clock runs out",
-        reward: 11000,
+        reward: 20000,
         bestKey: "parkourBest",
         finish: "ROOFTOP REACHED",
         barrier: this.stuntBarrier,
         barrierMesh: this.stuntBarrierMesh,
       },
       {
-        // The fastest line ever driven through all twenty-eight spiral corners
-        // is about 165 s, so this clock still carries a driver who has to slow
-        // for a corner, but only just.
+        // This route combines a launch gap with a long tower climb and has a
+        // separate, more generous completion clock.
         id: "jump",
         name: "SKYLINE TOWER JUMP",
         start: this.towerJumpStart,
         gates: this.towerJumpGates,
-        limit: 210,
+        limit: 130,
         tip: "Small tower, then the big one",
         hint: "Launch the gap · climb to the crown",
-        reward: 13000,
+        reward: 25000,
         bestKey: "jumpBest",
         finish: "TOWER CROWN",
         barrier: this.jumpBarrier,

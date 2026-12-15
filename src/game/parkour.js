@@ -67,7 +67,7 @@ export const PARKOUR_COURSES = Object.freeze([
   freezeCourse({
     id: "stunt",
     name: "APEX PARKOUR TOWER",
-    limitMs: 215000,
+    limitMs: 60000,
     gateRadius: 14,
     start: { x: -186, y: 0, z: 748, yaw: 0 },
     staging: staging({ x: -186, y: 0, z: 748 }),
@@ -77,7 +77,7 @@ export const PARKOUR_COURSES = Object.freeze([
   freezeCourse({
     id: "jump",
     name: "SKYLINE TOWER JUMP",
-    limitMs: 210000,
+    limitMs: 130000,
     gateRadius: 12,
     start: { x: 317.5, y: 0, z: 265.5, yaw: 0 },
     staging: staging({ x: 317.5, y: 0, z: 265.5 }),

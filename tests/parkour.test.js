@@ -36,8 +36,8 @@ test("both existing parkour courses expose bounded limits and ordered checkpoint
       gates.length,
     ]),
     [
-      ["stunt", 215000, 17],
-      ["jump", 210000, 12],
+      ["stunt", 60000, 17],
+      ["jump", 130000, 12],
     ],
   );
   assert.equal(PARKOUR_BY_ID.stunt.name, "APEX PARKOUR TOWER");
@@ -90,7 +90,7 @@ test("countdown starts the active clock at its scheduled boundary", () => {
   tickParkour(value, 8000);
   assert.equal(value.phase, "running");
   assert.equal(value.turnStartedAt, 8000);
-  assert.equal(value.deadlineAt, 8000 + 210000);
+  assert.equal(value.deadlineAt, 8000 + 130000);
   assert.equal(parkourActiveAttempt(value).status, "running");
 });
 
