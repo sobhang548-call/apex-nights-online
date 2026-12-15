@@ -5,8 +5,8 @@
 import { getParkourCourse, rankParkourAttempts } from "./game/parkour.js";
 
 export const ROOM_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/;
-export const MAX_CLIENT_MESSAGE_BYTES = 512;
-export const MAX_SERVER_MESSAGE_BYTES = 16 * 1024;
+export const MAX_CLIENT_MESSAGE_BYTES = 64 * 1024;
+export const MAX_SERVER_MESSAGE_BYTES = 64 * 1024;
 
 const CAR_IDS = new Set([
   "sp320",
@@ -379,6 +379,14 @@ function validStatePacket(value) {
 function validServerPacket(value) {
   if (!record(value) || typeof value.type !== "string") return false;
   switch (value.type) {
+    case "voice":
+      return (
+        exactKeys(value, ["type", "from", "signal"]) &&
+        identifier(value.from) &&
+        record(value.signal) &&
+        ["offer", "answer", "ice"].includes(value.signal.type) &&
+        Object.keys(value.signal).length <= 5
+      );
     case "welcome":
       return (
         exactKeys(value, ["type", "seq", "playerId", "serverNow", "room"]) &&
@@ -461,6 +469,17 @@ function validServerPacket(value) {
 export function encodeClientPacket(type, fields = {}) {
   let packet;
   switch (type) {
+    case "voiceSignal":
+      if (
+        !exactKeys(fields, ["to", "signal"]) ||
+        !identifier(fields.to) ||
+        !record(fields.signal) ||
+        !["offer", "answer", "ice"].includes(fields.signal.type) ||
+        Object.keys(fields.signal).length > 5
+      )
+        return null;
+      packet = { type: "voice", ...fields };
+      break;
     case "ready":
       if (!exactKeys(fields, ["ready"]) || typeof fields.ready !== "boolean")
         return null;

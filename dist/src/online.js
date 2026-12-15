@@ -395,6 +395,10 @@ export class OnlineTransport {
       this._emit({ type: "error", error: "protocol_error" });
       return;
     }
+    if (packet.type === "voice") {
+      this._emit(packet);
+      return;
+    }
     if (!this.gate.accept(packet)) return;
     const receivedAt = this.now();
     const previousStatus = this.room?.status;
@@ -483,6 +487,10 @@ export class OnlineTransport {
       this._scheduleReconnect();
       return false;
     }
+  }
+
+  sendVoiceSignal(to, signal) {
+    return this._send("voiceSignal", { to, signal });
   }
 
   setReady(ready) {

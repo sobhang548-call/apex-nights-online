@@ -489,3 +489,6 @@ export class VoiceController {
     return true;
   }
 }
+
+
+export { WebRtcVoiceController } from "./voice-webrtc.js";

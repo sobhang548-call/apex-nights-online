@@ -1180,7 +1180,7 @@ const server = http.createServer(async (req, res) => {
     json(res, 404, { error: "not_found" });
   }
 });
-const wss = new WebSocketServer({ noServer: true, maxPayload: 512 });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on("upgrade", (req, socket, head) => {
   const match = new URL(
     req.url,
@@ -1218,6 +1218,18 @@ wss.on("connection", (ws) => {
     if (!p) return ws.close(1008, "invalid_player");
     const t = now();
     if (
+      body.type === "voice" &&
+      typeof body.to === "string" &&
+      body.to !== p.id &&
+      body.to.length <= 96 &&
+      body.signal &&
+      ["offer", "answer", "ice"].includes(body.signal.type) &&
+      Object.keys(body.signal).length <= 5 &&
+      JSON.stringify(body.signal).length <= 60000
+    ) {
+      const target = room.players.find((x) => x.id === body.to && x.ws);
+      if (target) send(target.ws, { type: "voice", from: p.id, signal: body.signal });
+    } else if (
       body.type === "ready" &&
       typeof body.ready === "boolean" &&
       room.status === "lobby"

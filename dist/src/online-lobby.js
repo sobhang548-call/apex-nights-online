@@ -2,7 +2,7 @@
 import { CAR_BY_ID, RACE_BY_ID } from "./data.js";
 import { getParkourCourse } from "./game/parkour.js";
 import { OnlineTransport } from "./online.js";
-import { VoiceController } from "./voice.js";
+import { WebRtcVoiceController } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 const escapeHtml = (value) =>
@@ -47,7 +47,7 @@ export class OnlineLobby {
   constructor(game, options = {}) {
     this.game = game;
     this.TransportClass = options.TransportClass ?? OnlineTransport;
-    this.VoiceClass = options.VoiceClass ?? VoiceController;
+    this.VoiceClass = options.VoiceClass ?? WebRtcVoiceController;
     this.screen = $("onlineScreen");
     this.gate = $("onlineGate");
     this.entry = $("onlineEntry");
@@ -84,6 +84,9 @@ export class OnlineLobby {
         this.transport?._request(path, init) ??
         Promise.resolve({ ok: false, error: "room_unavailable" }),
       getCode: () => this.room?.code ?? this.transport?.code ?? "",
+      getPlayerId: () => this.playerId,
+      getPlayers: () => this.room?.players ?? [],
+      signal: (to, signal) => this.transport?.sendVoiceSignal(to, signal),
       onChange: (state) => this._renderVoice(state),
     });
     this._wire();
@@ -237,12 +240,17 @@ export class OnlineLobby {
 
   _receive(event) {
     if (!this.active) return;
+    if (event.type === "voice") {
+      this.voice.handleSignal?.(event.from, event.signal);
+      return;
+    }
     if (event.type === "status" && event.status === "error" && event.terminal) {
       this._failed(event.error || "protocol_error");
       return;
     }
     if (event.room)
       this.game.raceManager?.onlineSession?.applyResults(event.room.players);
+    if (event.room) this.voice.syncPeers?.(event.room.players);
     if (event.type === "finish") {
       this.game.raceManager?.onlineSession?.applyResults([
         { id: event.playerId, result: event.result },
