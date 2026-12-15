@@ -269,12 +269,12 @@ async function boot() {
             ? 8
             : 34
           : 46
-        : q === "low"
-          ? leanGpu
-            ? softwareGL
-              ? 8
-              : 14
-            : 22
+      : q === "low"
+        ? leanGpu
+          ? softwareGL
+            ? 8
+            : 10
+          : 14
           : leanGpu
             ? softwareGL
               ? 8
@@ -357,8 +357,16 @@ async function boot() {
   const pixelRatio = () => {
     const raw = baseRatio();
     const px = window.innerWidth * window.innerHeight * raw * raw;
-    return px > MAX_PIXELS
-      ? Math.sqrt(MAX_PIXELS / (window.innerWidth * window.innerHeight))
+    // Performance mode is a frame-rate preset, not merely a lower shadow
+    // preset. On a 2x-DPR laptop the old path still rendered the full city and
+    // all post passes at up to 1.5x DPR, which could push 4K-sized buffers
+    // through bloom and grading even though the selector said PERFORMANCE.
+    // Cap that mode at 1080p-equivalent pixels; high/quality modes retain the
+    // larger display budget, while software rendering keeps its stricter cap.
+    const budget =
+      softwareGL ? 1600 * 900 : effQuality() === "low" ? 1920 * 1080 : MAX_PIXELS;
+    return px > budget
+      ? Math.sqrt(budget / (window.innerWidth * window.innerHeight))
       : raw;
   };
   renderer.setPixelRatio(pixelRatio());
@@ -599,7 +607,7 @@ async function boot() {
     const q = effQuality();
     const bloomScale =
       (q === "low"
-        ? 0.34
+        ? 0.24
         : q === "ultra" && !leanGpu
           ? 0.6
           : q === "medium"
@@ -1245,8 +1253,8 @@ async function boot() {
       moving,
       night,
       aloft,
-      leanGpu,
-      splitDriving,
+      lean: leanGpu,
+      split: splitDriving,
       relief: adaptiveQuality.profile.shadowRelief,
     });
     if (
