@@ -5,6 +5,7 @@ import { createReadStream } from "node:fs";
 import { stat, readFile } from "node:fs/promises";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { WebSocketServer } from "ws";
 import {
   loadAccounts,
@@ -60,6 +61,20 @@ const settings = {
   leaderboards: { ...(persistedSettings.leaderboards || {}) },
 };
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const scryptAsync = promisify(crypto.scrypt);
+const withTimeout = async (promise, timeoutMs, fallback) => {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((resolveTimeout) => {
+        timer = setTimeout(() => resolveTimeout(fallback), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 const raceMeta = {
   dockside: { laps: 1, gateCount: 6, requires: null },
   sunset: { laps: 1, gateCount: 5, requires: "dockside" },
@@ -153,11 +168,16 @@ async function verifyHCaptcha(token, req) {
     const params = new URLSearchParams({ secret, response: String(token) });
     const remoteip = req.headers["x-forwarded-for"]?.split(",")[0]?.trim();
     if (remoteip) params.set("remoteip", remoteip);
-    const response = await fetch("https://hcaptcha.com/siteverify", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: params,
-    });
+    const response = await withTimeout(
+      fetch("https://hcaptcha.com/siteverify", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: params,
+      }),
+      8000,
+      null,
+    );
+    if (!response) return { ok: false, error: "hcaptcha_failed" };
     const result = await response.json();
     return result.success === true
       ? { ok: true }
@@ -191,16 +211,18 @@ const identity = (req) => {
   return token ? sessions.get(sessionKey(token)) || null : null;
 };
 const id = () => crypto.randomUUID();
-const passwordHash = (
+const passwordHash = async (
   password,
   salt = crypto.randomBytes(16).toString("hex"),
-) => `${salt}:${crypto.scryptSync(password, salt, 32).toString("hex")}`;
-const passwordOk = (password, stored) => {
+) => `${salt}:${(await scryptAsync(password, salt, 32)).toString("hex")}`;
+const passwordOk = async (password, stored) => {
   const [salt, hex] = String(stored).split(":");
   if (!salt || !hex) return false;
+  const expected = Buffer.from(hex, "hex");
+  if (expected.length !== 32) return false;
   return crypto.timingSafeEqual(
-    Buffer.from(hex, "hex"),
-    crypto.scryptSync(password, salt, 32),
+    expected,
+    await scryptAsync(password, salt, 32),
   );
 };
 const newCode = () => {
@@ -789,7 +811,9 @@ async function api(req, res, pathname) {
       return json(res, 409, { error: "username_taken" });
     if (
       pathname === "/api/login" &&
-      (!user || user.state === "suspended" || !passwordOk(password, user.password))
+      (!user ||
+        user.state === "suspended" ||
+        !(await passwordOk(password, user.password)))
     )
       return json(res, user?.state === "suspended" ? 403 : 401, {
         error: user?.state === "suspended" ? "account_suspended" : "invalid_credentials",
@@ -800,7 +824,7 @@ async function api(req, res, pathname) {
         username,
         realName: String(body.realName || username).slice(0, 60),
         phone: pathname === "/api/register" ? phone : "",
-        password: passwordHash(password),
+        password: await passwordHash(password),
         createdAt: now(),
         admin: pathname === "/api/claim-owner",
         state: "active",

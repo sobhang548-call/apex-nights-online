@@ -77,9 +77,13 @@ export function messageFor(code) {
 }
 
 export async function request(path, body, options) {
+  const timeoutMs = Number(options?.timeoutMs) || (body ? 15000 : 10000);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const init = {
     method: body ? "POST" : "GET",
     credentials: "same-origin",
+    signal: controller.signal,
     // Leaderboards and owner metrics are live data. Do not let a browser or
     // intermediary reuse an older empty response after the server has data.
     ...(body ? {} : { cache: "no-store" }),
@@ -94,6 +98,8 @@ export async function request(path, body, options) {
     response = await fetch(path, init);
   } catch {
     return { ok: false, code: "network", message: MESSAGES.network };
+  } finally {
+    clearTimeout(timeout);
   }
   let data = null;
   try {
