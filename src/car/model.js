@@ -342,6 +342,20 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
     roughness: 0.5,
     metalness: 0.2,
   });
+  const rubber = new THREE.MeshStandardMaterial({
+    color: 0x111316,
+    roughness: 0.96,
+    metalness: 0,
+  });
+  const brushedMetal = new THREE.MeshStandardMaterial({
+    color: 0x69727a,
+    roughness: 0.34,
+    metalness: 0.86,
+  });
+  const ambient = new THREE.MeshBasicMaterial({
+    color: cosmetic.stitchColor || 0xff9d38,
+    toneMapped: false,
+  });
 
   const materials = {
     paint,
@@ -361,6 +375,9 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
     stitching,
     lining,
     screen,
+    rubber,
+    brushedMetal,
+    ambient,
   };
 
   const batches = new Map();
@@ -868,6 +885,80 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
       rev.translate(fb - cabLen * 0.9, s.belt - 0.02, side * halfCab * 0.72);
       add("plate", rev);
     }
+
+    // Fine cockpit hardware: the larger forms above establish the silhouette;
+    // these smaller pieces give a close camera the visual language of a real
+    // performance-car cabin instead of one solid dark block.
+    for (const z of [driverZ - 0.12, driverZ + 0.02, driverZ + 0.16]) {
+      const gauge = new THREE.TorusGeometry(0.055, 0.009, 5, 14);
+      gauge.rotateY(Math.PI / 2);
+      gauge.translate(fb - 0.455, s.belt + 0.065, z);
+      add("brushedMetal", gauge);
+    }
+    for (const z of [driverZ - 0.12, driverZ + 0.02, driverZ + 0.16]) {
+      const needle = new THREE.BoxGeometry(0.012, 0.012, 0.045);
+      needle.rotateY(-0.28);
+      needle.translate(fb - 0.47, s.belt + 0.065, z + 0.016);
+      add("stitching", needle);
+    }
+    for (const z of [-0.13, -0.02, 0.09, 0.2]) {
+      const vent = new THREE.BoxGeometry(0.018, 0.025, 0.075);
+      vent.translate(fb - 0.285, s.belt + 0.105, z);
+      add("brushedMetal", vent);
+    }
+    for (const z of [-0.2, -0.06, 0.08, 0.22]) {
+      const screenKey = new THREE.BoxGeometry(0.012, 0.018, 0.06);
+      screenKey.translate(fb - 0.285, s.belt - 0.145, z);
+      add("screen", screenKey);
+    }
+
+    // Driver footwell: rubber mat, accelerator/brake pedals, and a dead pedal.
+    const mat = new THREE.BoxGeometry(0.5, 0.025, 0.42);
+    mat.translate(fb - 0.54, floorY + 0.025, driverZ);
+    add("rubber", mat);
+    for (const [x, z, w] of [
+      [fb - 0.47, driverZ - 0.12, 0.052],
+      [fb - 0.47, driverZ + 0.01, 0.045],
+      [fb - 0.47, driverZ + 0.15, 0.06],
+    ]) {
+      const pedal = new THREE.BoxGeometry(0.035, 0.14, w);
+      pedal.rotateZ(-0.12);
+      pedal.translate(x, floorY + 0.13, z);
+      add("brushedMetal", pedal);
+    }
+
+    // Console switchgear and twin cupholders with a contrasting surround.
+    for (const z of [-0.105, 0.105]) {
+      const cup = new THREE.TorusGeometry(0.07, 0.012, 5, 16);
+      cup.rotateX(Math.PI / 2);
+      cup.translate((fb + rb) / 2 - 0.05, s.belt - 0.095, z);
+      add("brushedMetal", cup);
+    }
+    const consoleAccent = new THREE.BoxGeometry(0.58, 0.018, 0.018);
+    consoleAccent.translate((fb + rb) / 2 - 0.22, s.belt - 0.095, 0);
+    add("ambient", consoleAccent);
+
+    for (const z of [driverZ - 0.19, driverZ + 0.19, 0.14, -0.14]) {
+      const rail = new THREE.BoxGeometry(0.46, 0.025, 0.025);
+      rail.translate(-0.2, floorY + 0.065, z);
+      add("brushedMetal", rail);
+    }
+    for (const z of [driverZ - 0.23, driverZ + 0.23]) {
+      const buckle = new THREE.BoxGeometry(0.06, 0.08, 0.04);
+      buckle.translate(-0.04, floorY + 0.17, z);
+      add("stitching", buckle);
+    }
+
+    // A soft ambient line under the dashboard and door cards adds depth without
+    // adding lights or extra render passes, so performance mode stays cheap.
+    const dashLight = new THREE.BoxGeometry(0.72, 0.012, 0.018);
+    dashLight.translate(fb - 0.3, s.belt - 0.205, 0);
+    add("ambient", dashLight);
+    for (const side of [-1, 1]) {
+      const doorLight = new THREE.BoxGeometry(0.62, 0.012, 0.014);
+      doorLight.translate(-0.2, s.belt - 0.2, side * (halfCab - 0.055));
+      add("ambient", doorLight);
+    }
   }
 
   // ── front end ─────────────────────────────────────────────
@@ -1356,6 +1447,9 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
     stitching,
     lining,
     screen,
+    rubber,
+    brushedMetal,
+    ambient,
     plate,
   };
 

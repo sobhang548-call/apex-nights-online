@@ -1473,9 +1473,10 @@ export class Game {
     const cameras = [
       ["chase", "CHASE VIEW", "Digit1"],
       ["hood", "BONNET VIEW", "Digit2"],
-      ["left", "LEFT CAMERA", "Digit3"],
-      ["right", "RIGHT CAMERA", "Digit4"],
-      ["rear", "REAR CAMERA", "Digit5"],
+      ["cockpit", "COCKPIT VIEW", "Digit3"],
+      ["left", "LEFT CAMERA", "Digit4"],
+      ["right", "RIGHT CAMERA", "Digit5"],
+      ["rear", "REAR CAMERA", "Digit6"],
     ];
     for (const [mode, label, code] of cameras) {
       if (pressed(code)) {

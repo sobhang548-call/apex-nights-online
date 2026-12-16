@@ -109,6 +109,28 @@ export class ChaseCamera {
       this._apply();
       return;
     }
+    if (this.mode === "cockpit") {
+      const f = car.forward();
+      const left = car.left();
+      const cy = car.y || 0;
+      const eye = car.dims && car.dims.length ? car.dims.length * 0.02 : 0;
+      this.pos.x = car.pos.x + f.x * eye + left.x * -0.14;
+      this.pos.y = damp(this.pos.y, 1.08 + cy + car.heave * 0.25, 15, dt);
+      this.pos.z = car.pos.z + f.z * eye + left.z * -0.14;
+      const lookAhead = 18 + Math.min(8, car.speedKmh * 0.035);
+      this.look.x = car.pos.x + f.x * lookAhead + left.x * -0.12;
+      this.look.y = damp(this.look.y, 1.13 + cy + car.bodyPitch * 0.5, 12, dt);
+      this.look.z = car.pos.z + f.z * lookAhead + left.z * -0.12;
+      this.fov = damp(this.fov, 72 + Math.min(5, car.speedKmh * 0.02), 5, dt);
+      this.roll = damp(
+        this.roll,
+        clamp(-car.bodyRoll * 0.32, -0.045, 0.045),
+        5,
+        dt,
+      );
+      this._apply();
+      return;
+    }
     this._hoodInit = false;
 
     const speed = car.speedKmh;
