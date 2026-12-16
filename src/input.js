@@ -256,6 +256,9 @@ export class Input {
     this.pads = [];
     this.padSlots = [];
     this.padClaims = new Map();
+    // The controller the player just connected should become the active driver
+    // even when Steam exposes a virtual pad at a lower index.
+    this.preferredPadIndex = null;
     this._slotCache = new Map();
     this.canvas = canvas;
     this.mouseDX = 0;
@@ -322,6 +325,7 @@ export class Input {
         // belonging to the old device must not strand the replacement pad as a
         // non-primary controller after split-screen has ended.
         this.padClaims.delete(g.index);
+        this.preferredPadIndex = g.index;
       }
       this.padName = g && g.id ? `${controllerFamily(g.id)} · ${g.id}` : "Gamepad";
       this.releaseAll();
@@ -331,6 +335,8 @@ export class Input {
       if (e.gamepad) {
         this._slotCache.delete(e.gamepad.index);
         this.padClaims.delete(e.gamepad.index);
+        if (this.preferredPadIndex === e.gamepad.index)
+          this.preferredPadIndex = null;
       }
       this.releaseAll();
     });
@@ -426,6 +432,7 @@ export class Input {
     this.pads.length = 0;
     this.padSlots.length = 0;
     let primary = null;
+    let fallback = null;
     if (list)
       for (let i = 0; i < list.length; i++) {
         const g = list[i];
@@ -433,8 +440,11 @@ export class Input {
         this.pads.push(g);
         const s = this._readSlot(g);
         this.padSlots.push(s);
-        if (!primary && !this.padClaims.has(g.index)) primary = s;
+        if (this.padClaims.has(g.index)) continue;
+        if (!fallback) fallback = s;
+        if (g.index === this.preferredPadIndex) primary = s;
       }
+    primary ||= fallback;
     for (const index of this._slotCache.keys()) {
       if (!list?.[index]?.connected) this._slotCache.delete(index);
     }

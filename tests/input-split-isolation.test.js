@@ -90,6 +90,36 @@ test("Xbox and DualSense standard layouts provide driving controls", () => {
   }
 });
 
+test("the most recently connected pad becomes primary over an earlier virtual pad", () => {
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { addEventListener() {} },
+  });
+  const virtual = gamepad(0, { throttle: false });
+  virtual.id = "Steam Virtual Gamepad";
+  const xbox = gamepad(1, { throttle: true });
+  xbox.id = "Xbox Wireless Controller";
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { getGamepads: () => [virtual, xbox] },
+  });
+  try {
+    const input = new Input({ addEventListener() {} });
+    input.preferredPadIndex = 1;
+    input.pollGamepad();
+    assert.equal(input.padName, "Xbox · Xbox Wireless Controller");
+    assert.equal(input.throttle, 1);
+  } finally {
+    if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow);
+    else delete globalThis.window;
+    if (oldNavigator)
+      Object.defineProperty(globalThis, "navigator", oldNavigator);
+    else delete globalThis.navigator;
+  }
+});
+
 test("non-standard controller trigger axes still provide throttle", () => {
   const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
   const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
