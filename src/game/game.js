@@ -2190,6 +2190,16 @@ export class Game {
       }
       run.phase = "run";
       run.go = 1.1;
+      // The inspection bay behaves like a garage airlock: the street-side
+      // door is already open, but the exit door stays shut through 3-2-1 and
+      // lifts only when the run actually starts.
+      const inspectionBay = (this.world.parkourCourses || []).find(
+        (course) => course.id === c.id,
+      )?.inspection;
+      if (inspectionBay) {
+        inspectionBay.exitOpen = true;
+        inspectionBay.open = true;
+      }
       if (hud) {
         hud.showGo();
         hud.challenge.classList.remove("hidden");

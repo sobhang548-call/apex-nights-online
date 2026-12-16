@@ -1418,13 +1418,18 @@ export class Vehicle {
         if (this._exhaustTimer <= 0) {
           this._exhaustTimer = 0.042;
           const rear = this.dims.length * 0.5 + 0.14;
+          const pipeHeight = 0.3;
           const pitch = this.rampPitch || 0;
-          const dirY = Math.sin(pitch);
-          const ey = this.y + 0.34 - Math.sin(pitch) * rear;
+          const cp = Math.cos(pitch);
+          const sp = Math.sin(pitch);
+          const rearOffset = -rear * cp + pipeHeight * sp;
+          const ey = this.y + pipeHeight * cp + rear * sp;
+          const jetForward = cp;
+          const jetUp = -sp;
           for (const q of this._pipes) {
-            const ex = this.pos.x - f.x * rear - l.x * q * W;
-            const ez = this.pos.z - f.z * rear - l.z * q * W;
-            this.effects.exhaustPop(ex, ey, ez, f.x, f.z, dirY);
+            const ex = this.pos.x + f.x * rearOffset + l.x * q * W;
+            const ez = this.pos.z + f.z * rearOffset + l.z * q * W;
+            this.effects.exhaustPop(ex, ey, ez, f.x * jetForward, f.z * jetForward, jetUp);
           }
         }
       }
@@ -1438,15 +1443,30 @@ export class Vehicle {
         // burnt fuel leaving the exhaust, so it has to start at the tip the driver
         // can see rather than floating out of the bodywork above or around it.
         const rear = this.dims.length * 0.5 + 0.13;
+        const pipeHeight = 0.3;
         const pitch = this.rampPitch || 0;
-        const dirY = Math.sin(pitch);
-        const ey = this.y + 0.3 - Math.sin(pitch) * rear;
+        const cp = Math.cos(pitch);
+        const sp = Math.sin(pitch);
+        const rearOffset = -rear * cp + pipeHeight * sp;
+        const ey = this.y + pipeHeight * cp + rear * sp;
+        const jetForward = cp;
+        const jetUp = -sp;
         const cvx = f.x * this.vLong + l.x * this.vLat;
         const cvz = f.z * this.vLong + l.z * this.vLat;
         for (const q of this._pipes) {
-          const ex = this.pos.x - f.x * rear - l.x * q * W;
-          const ez = this.pos.z - f.z * rear - l.z * q * W;
-          this.effects.nitroFlame(ex, ey, ez, f.x, f.z, cvx, cvz, dirY, 0);
+          const ex = this.pos.x + f.x * rearOffset + l.x * q * W;
+          const ez = this.pos.z + f.z * rearOffset + l.z * q * W;
+          this.effects.nitroFlame(
+            ex,
+            ey,
+            ez,
+            f.x * jetForward,
+            f.z * jetForward,
+            cvx,
+            cvz,
+            jetUp,
+            0,
+          );
         }
       }
     }

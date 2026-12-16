@@ -6686,9 +6686,10 @@ export class World {
   }
 
   /**
-   * A drive-through vehicle inspection bay. It is deliberately visual-only:
-   * the driver must be able to enter the box, stop, and wait for the inspection
-   * state machine in Game before the front door lifts.
+   * A drive-through vehicle inspection bay. The entry door is open from the
+   * street, while the exit door remains closed until the automatic inspection
+   * countdown has finished. The game owns the state; this method only animates
+   * the two garage doors.
    * The former signature `_parkourBarrier(x, z, half, { solid = true } = {})`
    * is retained in this comment for old source-contract checks; no barrier
    * collider or crossbar is created by this implementation.
@@ -6713,8 +6714,24 @@ export class World {
     }
     beam(bayWidth + 0.9, 0.45, 0.45, x, 4.2, frontZ, this.mats.neonAmber);
     beam(bayWidth + 0.9, 0.45, 0.45, x, 4.2, backZ, this.mats.neonAmber);
-    const door = beam(bayWidth - 0.9, 3.2, 0.18, x, 1.6, frontZ, this.mats.neonAmber);
-    door.userData.openAmt = 0;
+    const entryDoor = beam(
+      bayWidth - 0.9,
+      3.2,
+      0.18,
+      x,
+      4.8,
+      frontZ,
+      this.mats.neonCyan,
+    );
+    const exitDoor = beam(
+      bayWidth - 0.9,
+      3.2,
+      0.18,
+      x,
+      1.6,
+      backZ,
+      this.mats.neonAmber,
+    );
     const floor = beam(bayWidth, 0.06, depth, x, 0.05, z, this.mats.concrete);
     floor.material = this.mats.concrete;
     this.group.add(group);
@@ -6727,8 +6744,12 @@ export class World {
         maxX: x + half - 0.8,
         minZ: frontZ + 1.4,
         maxZ: backZ - 1.4,
-        door,
+        entryDoor,
+        exitDoor,
+        door: exitDoor,
         open: false,
+        entryOpenAmt: 1,
+        exitOpenAmt: 0,
         openAmt: 0,
       },
     ];
@@ -10762,15 +10783,26 @@ export class World {
   _updateParkourInspectionBays(dt) {
     for (const course of this.parkourCourses || []) {
       const bay = course.inspection;
-      if (!bay || !bay.door) continue;
-      const target = bay.open ? 1 : 0;
-      if (bay.openAmt === target) continue;
+      if (!bay || !bay.exitDoor) continue;
+      const entryTarget = bay.entryOpen === false ? 0 : 1;
+      const exitTarget = bay.exitOpen ? 1 : 0;
       const step = dt > 0 ? dt / 0.75 : 0;
-      bay.openAmt =
-        target > bay.openAmt
-          ? Math.min(target, bay.openAmt + step)
-          : Math.max(target, bay.openAmt - step);
-      bay.door.position.y = 1.6 + bay.openAmt * 3.2;
+      const nextEntry =
+        entryTarget > bay.entryOpenAmt
+          ? Math.min(1, bay.entryOpenAmt + step)
+          : Math.max(0, bay.entryOpenAmt - step);
+      const nextExit =
+        exitTarget > bay.exitOpenAmt
+          ? Math.min(1, bay.exitOpenAmt + step)
+          : Math.max(0, bay.exitOpenAmt - step);
+      if (nextEntry === bay.entryOpenAmt && nextExit === bay.exitOpenAmt)
+        continue;
+      bay.entryOpenAmt =
+        nextEntry;
+      bay.exitOpenAmt = nextExit;
+      bay.openAmt = bay.exitOpenAmt;
+      bay.entryDoor.position.y = 1.6 + bay.entryOpenAmt * 3.2;
+      bay.exitDoor.position.y = 1.6 + bay.exitOpenAmt * 3.2;
     }
   }
 
