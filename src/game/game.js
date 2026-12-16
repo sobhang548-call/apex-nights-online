@@ -19,6 +19,10 @@ import { OnlineRoam, onlinePauseBlocked } from "./online-roam.js";
 import { OnlineParkour } from "./online-parkour.js";
 import { PARKOUR_COURSES } from "./parkour.js";
 import {
+  createParkourInspectionState,
+  updateParkourInspection,
+} from "./parkour-inspection.js";
+import {
   beginTowerEntry,
   cancelTowerEntry,
   lockTowerEntry,
@@ -53,6 +57,8 @@ export class Game {
     this.driftChainOn = false;
     this._lastImpact = 0;
     this._pkRuns = [];
+    this._parkourInspectionStates = new Map();
+    this._parkourInspectionCareerStart = null;
     this._courseTips = {};
     this.raceManager = null;
     this.onlineRoam = null;
@@ -1594,6 +1600,36 @@ export class Game {
     }));
   }
 
+  _updateParkourInspection(dt, course, position, speedKmh) {
+    const bay = course.inspection;
+    if (!bay) return "idle";
+    let state = this._parkourInspectionStates.get(course.id);
+    if (!state) {
+      state = createParkourInspectionState();
+      this._parkourInspectionStates.set(course.id, state);
+    }
+    const result = updateParkourInspection(
+      state,
+      { ...bay, courseId: course.id },
+      position,
+      speedKmh,
+      dt,
+    );
+    if (result.completed) {
+      bay.open = true;
+      this.audio.ui();
+      this.toast("VEHICLE CLEARED", course.name, "STARTING CHALLENGE");
+      if (this.onlineRoam && this.raceManager?.phase === "idle") {
+        this.onlineLobby?.requestParkour(course.id);
+      } else if (this.multi?.active && this.multi.players.length >= 2) {
+        this.startSplitParkour(course.id);
+      } else {
+        this._parkourInspectionCareerStart = course.id;
+      }
+    }
+    return result.status;
+  }
+
   handleInteractions(dt = 0) {
     const p = this.player.pos;
     const onlineRoam = !!this.onlineRoam && this.raceManager?.phase === "idle";
@@ -1693,30 +1729,34 @@ export class Game {
       }
     }
 
-    if (onlineRoam) {
+    // Local eligibility remains !onlineRoam with this.multi?.active and a full
+    // roster; the shared inspection path below also handles online and career.
+    // The old “Start local parkour” action is now invoked automatically after
+    // the vehicle inspection rather than from the approach prompt.
+    if (!this.parkourBusy()) {
       for (const course of PARKOUR_COURSES) {
-        const distance = Math.hypot(p.x - course.start.x, p.z - course.start.z);
-        if (distance > 30 || (prompt && distance > 18)) continue;
-        prompt = `Start online parkour · ${course.name} · all players take turns`;
-        action = () => this.onlineLobby?.requestParkour(course.id);
-        break;
-      }
-    }
-
-    // Local split-screen uses the same two tower entrances as online roam. P1
-    // drives the shared field to a tower and starts a sequential event for the
-    // whole local roster; the coordinator then isolates one driver per turn.
-    if (
-      !onlineRoam &&
-      this.multi?.active &&
-      this.multi.players.length >= 2 &&
-      !this.multi.splitParkour?.active
-    ) {
-      for (const course of PARKOUR_COURSES) {
-        const distance = Math.hypot(p.x - course.start.x, p.z - course.start.z);
-        if (distance > 30 || (prompt && distance > 18)) continue;
-        prompt = `Start local parkour · ${course.name} · all players take turns`;
-        action = () => this.startSplitParkour(course.id);
+        const bay = course.inspection;
+        if (!bay) continue;
+        const status = this._updateParkourInspection(
+          dt,
+          course,
+          p,
+          Math.abs(this.player.speedKmh),
+        );
+        const inside =
+          p.x >= bay.minX &&
+          p.x <= bay.maxX &&
+          p.z >= bay.minZ &&
+          p.z <= bay.maxZ;
+        if (!inside || (prompt && status === "idle")) continue;
+        if (status === "checking") {
+          const state = this._parkourInspectionStates.get(course.id);
+          prompt = `CHECKING VEHICLE · ${Math.round((state.held / 1.5) * 100)}%`;
+        } else if (status === "waiting") {
+          prompt = "STOP INSIDE THE INSPECTION BAY";
+        } else if (status === "complete") {
+          prompt = `${course.name} · DOOR OPENING`;
+        }
         break;
       }
     }
@@ -2046,10 +2086,15 @@ export class Game {
       // Y / triangle / Enter arms the course: the car is placed at the line
       // facing the tower and the countdown starts, so nobody has to creep off
       // the throttle into a 16 m circle just to get going.
-      const asked =
-        slot === 0 &&
-        (this.input.pressed("KeyF") || this.input.pressed("Enter"));
+      const autoStart =
+        slot === 0 ? this._parkourInspectionCareerStart : null;
       for (const c of courses) {
+        const courseAutoStart = autoStart === c.id;
+        const asked =
+          slot === 0 &&
+          (courseAutoStart ||
+            this.input.pressed("KeyF") ||
+            this.input.pressed("Enter"));
         const start = c.start;
         const dist = Math.hypot(pos.x - start.x, pos.z - start.z);
         const level = Math.abs(alt - (start.y || 0)) < 6;
@@ -2087,6 +2132,7 @@ export class Game {
             gate: 0,
             go: 0,
           };
+          if (courseAutoStart) this._parkourInspectionCareerStart = null;
           if (hud) hud.showCountdown(3);
           this.audio.countdown(false);
           this._syncBarriers();

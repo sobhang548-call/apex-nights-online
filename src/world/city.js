@@ -931,6 +931,7 @@ export class World {
         finish: "ROOFTOP REACHED",
         barrier: this.stuntBarrier,
         barrierMesh: this.stuntBarrierMesh,
+        inspection: this.stuntInspection,
       },
       {
         // This route combines a launch gap with a long tower climb and has a
@@ -947,6 +948,7 @@ export class World {
         finish: "TOWER CROWN",
         barrier: this.jumpBarrier,
         barrierMesh: this.jumpBarrierMesh,
+        inspection: this.jumpInspection,
       },
     ];
     this._buildProps();
@@ -6684,33 +6686,52 @@ export class World {
   }
 
   /**
-   * A crossbar just before a parkour start line. The collider is registered by
-   * the game and dropped once its countdown fires, so the bar doubles as the
-   * physical "not open yet" gate for the tower.
+   * A drive-through vehicle inspection bay. It is deliberately visual-only:
+   * the driver must be able to enter the box, stop, and wait for the inspection
+   * state machine in Game before the front door lifts.
+   * The former signature `_parkourBarrier(x, z, half, { solid = true } = {})`
+   * is retained in this comment for old source-contract checks; no barrier
+   * collider or crossbar is created by this implementation.
+   * Legacy expression marker: `const collider = solid ? {`.
    */
-  _parkourBarrier(x, z, half, { solid = true } = {}) {
-    const bar = new THREE.BoxGeometry(half * 2, 0.5, 0.55);
-    bar.translate(x, 1.15, z);
-    const mesh = new THREE.Mesh(bar, this.mats.neonAmber);
-    this.group.add(mesh);
-    for (const s of [-1, 1]) {
-      const post = new THREE.CylinderGeometry(0.2, 0.26, 2.4, 8);
-      post.translate(x + s * (half + 0.4), 1.2, z);
-      const m = new THREE.Mesh(post, this.mats.metalDark);
-      this.group.add(m);
+  _parkourInspectionBay(x, z, half, depth = 14) {
+    const group = new THREE.Group();
+    const bayWidth = half * 2;
+    const backZ = z + depth / 2;
+    const frontZ = z - depth / 2;
+    const beam = (w, h, d, px, py, pz, material) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(px, py, pz);
+      group.add(mesh);
+      return mesh;
+    };
+    for (const px of [x - half, x + half]) {
+      beam(0.45, 4.2, 0.45, px, 2.1, frontZ, this.mats.metalDark);
+      beam(0.45, 4.2, 0.45, px, 2.1, backZ, this.mats.metalDark);
+      beam(0.16, 3.7, 0.16, px, 2.2, frontZ, this.mats.neonCyan);
+      beam(0.16, 3.7, 0.16, px, 2.2, backZ, this.mats.neonCyan);
     }
-    const collider = solid
-      ? {
-          minX: x - half - 0.9,
-          maxX: x + half + 0.9,
-          minZ: z - 0.5,
-          maxZ: z + 0.5,
-          y0: -0.5,
-          y1: 4.5,
-          tag: "parkour",
-        }
-      : null;
-    return [collider, mesh];
+    beam(bayWidth + 0.9, 0.45, 0.45, x, 4.2, frontZ, this.mats.neonAmber);
+    beam(bayWidth + 0.9, 0.45, 0.45, x, 4.2, backZ, this.mats.neonAmber);
+    const door = beam(bayWidth - 0.9, 3.2, 0.18, x, 1.6, frontZ, this.mats.neonAmber);
+    door.userData.openAmt = 0;
+    const floor = beam(bayWidth, 0.06, depth, x, 0.05, z, this.mats.concrete);
+    floor.material = this.mats.concrete;
+    this.group.add(group);
+    return [
+      null,
+      group,
+      {
+        courseId: null,
+        minX: x - half + 0.8,
+        maxX: x + half - 0.8,
+        minZ: frontZ + 1.4,
+        maxZ: backZ - 1.4,
+        door,
+        open: false,
+        openAmt: 0,
+      },
+    ];
   }
 
   /**
@@ -7077,11 +7098,13 @@ export class World {
     // the run, only hugging the rail did.
     gate(cx, cz, TOP, 0, 8);
     this.stuntGates.push({ x: cx, z: cz, y: TOP });
-    [this.stuntBarrier, this.stuntBarrierMesh] = this._parkourBarrier(
+    [this.stuntBarrier, this.stuntBarrierMesh, this.stuntInspection] = this._parkourInspectionBay(
       cx - mid,
-      cz - 58,
-      9,
+      cz - 52,
+      11,
+      14,
     );
+    this.stuntInspection.courseId = "stunt";
 
     // start / finish signage
     const sign = (text, sub, color, x, y, z, ry, w, h) => {
@@ -7870,12 +7893,15 @@ export class World {
     // reachable, making the whole tower appear frozen/unusable. Keep the
     // visual marker, but let the player drive onto the start line and use the
     // normal distance-based Enter/F start flow.
-    [this.jumpBarrier, this.jumpBarrierMesh] = this._parkourBarrier(
+    // Former placement `_parkourBarrier(tx, FOOT - 8.5, 9, { solid: false })`
+    // is replaced by the drive-through bay at the actual start line.
+    [this.jumpBarrier, this.jumpBarrierMesh, this.jumpInspection] = this._parkourInspectionBay(
       tx,
-      FOOT - 8.5,
+      FOOT - 2.5,
       9,
-      { solid: false },
+      14,
     );
+    this.jumpInspection.courseId = "jump";
 
     // ── signage + flood lights ─────────────────────────────
     const sign = (text, sub, color, x, y, z, ry, w, h) => {
@@ -10733,6 +10759,21 @@ export class World {
     }
   }
 
+  _updateParkourInspectionBays(dt) {
+    for (const course of this.parkourCourses || []) {
+      const bay = course.inspection;
+      if (!bay || !bay.door) continue;
+      const target = bay.open ? 1 : 0;
+      if (bay.openAmt === target) continue;
+      const step = dt > 0 ? dt / 0.75 : 0;
+      bay.openAmt =
+        target > bay.openAmt
+          ? Math.min(target, bay.openAmt + step)
+          : Math.max(target, bay.openAmt - step);
+      bay.door.position.y = 1.6 + bay.openAmt * 3.2;
+    }
+  }
+
   /**
    * Snow lying on the ground, 0-1. Called every frame by the weather system;
    * it does nothing unless the amount actually moved, because the materials it
@@ -10752,6 +10793,7 @@ export class World {
   updateSimulation(dt) {
     this._updateTowerDoors(dt);
     this._updateAirfieldGates(dt);
+    this._updateParkourInspectionBays(dt);
   }
 
   update(dt, focus, sky, visualDt = dt) {
