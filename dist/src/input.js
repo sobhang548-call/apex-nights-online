@@ -487,8 +487,11 @@ export class Input {
 
   _triggerValue(g, s, i, fallbackAxes) {
     const standard = this._buttonValue(g, s, i);
-    if (standard > 0 || g.mapping === "standard") return standard;
-    return triggerAxisValue(g, fallbackAxes);
+    // Bluetooth Xbox HID drivers are inconsistent: Chrome can report
+    // mapping="standard" while leaving RT/LT at zero in buttons[6]/[7] and
+    // exposing the trigger values on axes instead. Prefer the standard button
+    // when it is active, but always fall back when it is not.
+    return standard > 0 ? standard : triggerAxisValue(g, fallbackAxes);
   }
 
   _readSlot(g) {

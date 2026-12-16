@@ -104,3 +104,40 @@ test("non-standard controller trigger axes still provide throttle", () => {
     if (oldNavigator) Object.defineProperty(globalThis, "navigator", oldNavigator); else delete globalThis.navigator;
   }
 });
+
+test("standard Xbox Bluetooth trigger axes provide throttle and brake", () => {
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { addEventListener() {} },
+  });
+  const buttons = Array.from({ length: 18 }, () => ({ pressed: false, value: 0 }));
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      getGamepads: () => [
+        {
+          index: 0,
+          id: "Xbox Wireless Controller",
+          mapping: "standard",
+          connected: true,
+          buttons,
+          // Common Xbox Bluetooth HID layout: LT/RT are axes 2/3.
+          axes: [0, 0, 0.82, 0.64],
+        },
+      ],
+    },
+  });
+  try {
+    const input = new Input({ addEventListener() {} });
+    input.pollGamepad();
+    assert.equal(input.throttle, 0.82);
+    assert.equal(input.brake, 0.64);
+  } finally {
+    if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow);
+    else delete globalThis.window;
+    if (oldNavigator) Object.defineProperty(globalThis, "navigator", oldNavigator);
+    else delete globalThis.navigator;
+  }
+});
