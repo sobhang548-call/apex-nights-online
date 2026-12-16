@@ -433,6 +433,8 @@ export class Input {
     this.padSlots.length = 0;
     let primary = null;
     let fallback = null;
+    let active = null;
+    let knownFamily = null;
     if (list)
       for (let i = 0; i < list.length; i++) {
         const g = list[i];
@@ -443,8 +445,17 @@ export class Input {
         if (this.padClaims.has(g.index)) continue;
         if (!fallback) fallback = s;
         if (g.index === this.preferredPadIndex) primary = s;
+        const family = controllerFamily(g.id);
+        if (!knownFamily && (family === "Xbox" || family === "PlayStation"))
+          knownFamily = s;
+        const hasInput =
+          s.rawEdge.size > 0 ||
+          s.throttle > 0.05 ||
+          s.brake > 0.05 ||
+          Math.abs(s.steer) > PAD_STICK_DEAD;
+        if (!active && hasInput) active = s;
       }
-    primary ||= fallback;
+    primary ||= active || knownFamily || fallback;
     for (const index of this._slotCache.keys()) {
       if (!list?.[index]?.connected) this._slotCache.delete(index);
     }
