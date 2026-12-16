@@ -60,6 +60,17 @@ test("the split lobby exposes both portable parkour courses in a clear section",
   assert.match(lobby, /data-close="splitParkour"/);
 });
 
+test("free-roam tower interactions start local sequential parkour for the split roster", async () => {
+  const source = await readFile(
+    new URL("../src/game/game.js", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /!onlineRoam[\s\S]*this\.multi\?\.active/);
+  assert.match(source, /this\.multi\.players\.length >= 2/);
+  assert.match(source, /Start local parkour/);
+  assert.match(source, /this\.startSplitParkour\(course\.id\)/);
+});
+
 test("controller MenuNav treats the parkour picker as a screen and activates course buttons", () => {
   const first = element();
   const second = element();

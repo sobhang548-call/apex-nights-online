@@ -1703,6 +1703,24 @@ export class Game {
       }
     }
 
+    // Local split-screen uses the same two tower entrances as online roam. P1
+    // drives the shared field to a tower and starts a sequential event for the
+    // whole local roster; the coordinator then isolates one driver per turn.
+    if (
+      !onlineRoam &&
+      this.multi?.active &&
+      this.multi.players.length >= 2 &&
+      !this.multi.splitParkour?.active
+    ) {
+      for (const course of PARKOUR_COURSES) {
+        const distance = Math.hypot(p.x - course.start.x, p.z - course.start.z);
+        if (distance > 30 || (prompt && distance > 18)) continue;
+        prompt = `Start local parkour · ${course.name} · all players take turns`;
+        action = () => this.startSplitParkour(course.id);
+        break;
+      }
+    }
+
     // Airfield security gates: stop in the painted square, hold for a moment,
     // and the guard clears the car through. Same procedure on the way out.
     const gate = this._gateCheckIn(dt, [
