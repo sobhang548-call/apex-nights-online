@@ -63,3 +63,44 @@ test("an unclaimed gamepad cannot drive or reset P1 while split pads are claimed
     else delete globalThis.navigator;
   }
 });
+
+test("Xbox and DualSense standard layouts provide driving controls", () => {
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { addEventListener() {} } });
+  const make = (id) => {
+    const buttons = Array.from({ length: 18 }, () => ({ pressed: false, value: 0 }));
+    buttons[0] = { pressed: true, value: 1 };
+    buttons[7] = { pressed: true, value: 1 };
+    return { index: 0, id, mapping: "standard", connected: true, buttons, axes: [-0.7, 0, 0, 0] };
+  };
+  try {
+    for (const [id, family] of [["Xbox Wireless Controller", "Xbox"], ["DualSense Wireless Controller", "PlayStation"]]) {
+      Object.defineProperty(globalThis, "navigator", { configurable: true, value: { getGamepads: () => [make(id)] } });
+      const input = new Input({ addEventListener() {} });
+      input.pollGamepad();
+      assert.equal(input.padConnected, true);
+      assert.match(input.padName, new RegExp(family));
+      assert.equal(input.throttle, 1);
+      assert.equal(input.steer, 0.6428571428571428);
+    }
+  } finally {
+    if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow); else delete globalThis.window;
+    if (oldNavigator) Object.defineProperty(globalThis, "navigator", oldNavigator); else delete globalThis.navigator;
+  }
+});
+
+test("non-standard controller trigger axes still provide throttle", () => {
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { addEventListener() {} } });
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { getGamepads: () => [{ index: 0, id: "DualSense USB", mapping: "", connected: true, buttons: [], axes: [0, 0, 0.85, -0.65] }] } });
+  try {
+    const input = new Input({ addEventListener() {} });
+    input.pollGamepad();
+    assert.equal(input.throttle, 0.85);
+  } finally {
+    if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow); else delete globalThis.window;
+    if (oldNavigator) Object.defineProperty(globalThis, "navigator", oldNavigator); else delete globalThis.navigator;
+  }
+});

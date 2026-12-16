@@ -204,7 +204,6 @@ function stickDead(v) {
 // buttons 6/7. Keep the standard Gamepad mapping first, then use the common
 // raw-axis layouts only for a non-standard device.
 function triggerAxisValue(g, axes) {
-  if (g.mapping === "standard") return 0;
   for (const index of axes) {
     const raw = Number(g.axes?.[index]);
     if (!Number.isFinite(raw)) continue;
@@ -212,6 +211,19 @@ function triggerAxisValue(g, axes) {
     if (value > 0.05) return clamp(value, 0, 1);
   }
   return 0;
+}
+
+function axisPressed(value, positive = true) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return false;
+  return positive ? n > 0.55 : n < -0.55;
+}
+
+function controllerFamily(id = "") {
+  const name = String(id).toLowerCase();
+  if (/xbox|xinput|microsoft/.test(name)) return "Xbox";
+  if (/dualshock|dualsense|playstation|wireless controller|sony/.test(name)) return "PlayStation";
+  return "Gamepad";
 }
 
 export class Input {
@@ -305,7 +317,7 @@ export class Input {
     window.addEventListener("gamepadconnected", (e) => {
       const g = e.gamepad;
       if (g) this._slotCache.delete(g.index);
-      this.padName = g && g.id ? g.id : "gamepad";
+      this.padName = g && g.id ? `${controllerFamily(g.id)} · ${g.id}` : "Gamepad";
       this.releaseAll();
     });
 
@@ -419,8 +431,12 @@ export class Input {
     }
     this.pad = primary ? list[primary.index] : null;
     this.padConnected = this.pads.length > 0;
-    if (this.pads.length)
-      this.padName = (this.pad || this.pads[0]).id || "gamepad";
+    if (this.pads.length) {
+      const connected = this.pad || this.pads[0];
+      this.padName = connected.id
+        ? `${controllerFamily(connected.id)} · ${connected.id}`
+        : "Gamepad";
+    }
     this.padDown.clear();
     this.padConfirm = this.padBack = false;
     this.padThrottle =
@@ -459,7 +475,7 @@ export class Input {
 
   _buttonValue(g, s, i) {
     if (i < 0 || s.blocked.has(i)) return 0;
-    const b = g.buttons[i];
+    const b = g.buttons?.[i];
     if (!b) return 0;
     const v = Number.isFinite(b.value) ? b.value : b.pressed ? 1 : 0;
     return i === 6 || i === 7
@@ -524,7 +540,13 @@ export class Input {
     const old = s.keys;
     s.keys = s.next;
     s.next = old;
-    const axes = g.axes;
+    const axes = g.axes || [];
+    // Some browser/driver combinations expose the D-pad as axes 6/7 rather
+    // than buttons 12–15. Standard button mappings still take precedence.
+    const dpadUp = s.rawEdge.has(12) || axisPressed(axes[7], false);
+    const dpadDown = s.rawEdge.has(13) || axisPressed(axes[7], true);
+    const dpadLeft = s.rawEdge.has(14) || axisPressed(axes[6], false);
+    const dpadRight = s.rawEdge.has(15) || axisPressed(axes[6], true);
     if (
       Math.abs(axes[0] || 0) < PAD_STICK_DEAD &&
       Math.abs(axes[2] || 0) < PAD_STICK_DEAD &&
@@ -557,10 +579,10 @@ export class Input {
       (this.menuMode
         ? s.rawEdge.has(3)
         : s.edge.has("KeyF") || s.edge.has("KeyV"));
-    s.up = active && s.rawEdge.has(12);
-    s.down = active && s.rawEdge.has(13);
-    s.left = active && s.rawEdge.has(14);
-    s.right = active && s.rawEdge.has(15);
+    s.up = active && dpadUp;
+    s.down = active && dpadDown;
+    s.left = active && dpadLeft;
+    s.right = active && dpadRight;
     return s;
   }
 
