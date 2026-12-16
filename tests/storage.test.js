@@ -133,6 +133,24 @@ test("advanced audio settings have defaults and are bounded when loaded", () => 
   assert.equal(loaded.weather, 45);
 });
 
+test("detailed graphics settings have safe defaults and repair invalid saved values", () => {
+  const values = installStorage();
+  setSavePlayer("one");
+  const defaults = newSave().settings;
+  assert.equal(defaults.lightingQuality, "standard");
+  assert.equal(defaults.antiAliasing, "auto");
+  values.set(
+    `${SAVE_KEY}:one`,
+    JSON.stringify({
+      ...newSave(),
+      settings: { lightingQuality: "sunny", antiAliasing: "turbo" },
+    }),
+  );
+  const loaded = loadSave().settings;
+  assert.equal(loaded.lightingQuality, "standard");
+  assert.equal(loaded.antiAliasing, "auto");
+});
+
 test("legacy race wins restore the completed chain used by map unlock markers", () => {
   installStorage();
   setSavePlayer("one");

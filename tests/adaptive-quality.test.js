@@ -50,6 +50,13 @@ test("integrated GPUs skip MSAA from the first frame while discrete GPUs keep it
   assert.equal(msaaSamples("medium", { lean: false, relief: 1 }), 2);
 });
 
+test("anti-aliasing can be disabled or raised independently of the quality preset", async () => {
+  const { msaaSamples } = await import("../src/adaptive-quality.js");
+  assert.equal(msaaSamples("medium", { antiAliasing: "off" }), 0);
+  assert.equal(msaaSamples("low", { antiAliasing: "high" }), 4);
+  assert.equal(msaaSamples("medium", { antiAliasing: "high" }), 4);
+});
+
 test("two sustained slow windows reduce traffic, shadows and effects before resolution", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 6.2, 1 / 60);

@@ -467,6 +467,7 @@ export class SkySystem {
     this.weatherIntensity = 0;
     this.weatherCover = 0;
     this.wetness = 0;
+    this.lightingDetail = "standard";
     this._baseline = {
       fogColor: new THREE.Color(),
       fogNear: 0,
@@ -545,6 +546,13 @@ export class SkySystem {
     if (next === this.shadowRelief) return;
     this.shadowRelief = next;
     this._configureShadow();
+  }
+
+  setLightingDetail(detail) {
+    this.lightingDetail = ["low", "standard", "high"].includes(detail)
+      ? detail
+      : "standard";
+    this.setHour(this.hour);
   }
 
   _setStarFade(v) {
@@ -752,7 +760,13 @@ export class SkySystem {
     this.hemi.color.copy(k.hs);
     this.hemi.groundColor.copy(k.hg).lerp(CITY_GLOW, 0.28 * k.night);
     this.hemi.groundColor.lerp(GOLD_WARM, 0.28 * gold);
-    this.hemi.intensity = k.hi * (1 + 0.3 * k.night);
+    const fillScale =
+      this.lightingDetail === "low"
+        ? 0.86
+        : this.lightingDetail === "high"
+          ? 1.08
+          : 1;
+    this.hemi.intensity = k.hi * (1 + 0.3 * k.night) * fillScale;
 
     // Warm bounce light so shadows stay soft and coloured, not dead grey.
     this.ambient.color
@@ -760,7 +774,8 @@ export class SkySystem {
       .lerp(k.horizon, 0.32)
       .lerp(CITY_GLOW, 0.4 * k.night);
     this.ambient.color.lerp(GOLD_WARM, 0.18 * gold);
-    this.ambient.intensity = 0.14 + 0.07 * (1 - k.night) + 0.05 * gold;
+    this.ambient.intensity =
+      (0.14 + 0.07 * (1 - k.night) + 0.05 * gold) * fillScale;
 
     if (sunAbove) {
       this.key.color.copy(k.sun).lerp(GOLD_WARM, 0.35 * gold);

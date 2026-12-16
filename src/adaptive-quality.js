@@ -130,8 +130,13 @@ export function effectiveTrafficCount(base, profile) {
   return Math.max(0, Math.round(base * profile.trafficScale));
 }
 
-export function msaaSamples(quality, { lean = false } = {}) {
-  if (quality === "low" || lean) return 0;
+export function msaaSamples(
+  quality,
+  { lean = false, antiAliasing = "auto" } = {},
+) {
+  if (antiAliasing === "off" || lean) return 0;
+  if (antiAliasing === "high") return 4;
+  if (quality === "low") return 0;
   return quality === "high" || quality === "ultra" ? 4 : 2;
 }
 

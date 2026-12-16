@@ -99,11 +99,23 @@ export class SettingsUI {
       this.refreshQuality();
       this.persist("Shadow detail updated.");
     });
+    $("lightingQualitySelect").addEventListener("change", (e) => {
+      this.game.save.settings.lightingQuality = e.target.value;
+      this.applyAdvanced(this.game.save.settings, "lighting");
+      this.refreshQuality();
+      this.persist("Lighting detail updated.");
+    });
     $("effectsQualitySelect").addEventListener("change", (e) => {
       this.game.save.settings.effectsQuality = e.target.value;
       this.applyAdvanced(this.game.save.settings, "effects");
       this.refreshQuality();
       this.persist("Effects detail updated.");
+    });
+    $("antiAliasingSelect").addEventListener("change", (e) => {
+      this.game.save.settings.antiAliasing = e.target.value;
+      this.applyAdvanced(this.game.save.settings, "antiAliasing");
+      this.refreshQuality();
+      this.persist("Anti-aliasing updated.");
     });
     $("settingsResetQuality").addEventListener("click", () => {
       const defaults = defaultSettings();
@@ -116,7 +128,9 @@ export class SettingsUI {
         weather: defaults.weather,
         renderScale: defaults.renderScale,
         shadowQuality: defaults.shadowQuality,
+        lightingQuality: defaults.lightingQuality,
         effectsQuality: defaults.effectsQuality,
+        antiAliasing: defaults.antiAliasing,
       });
       this.applyQuality(this.game.save.settings.quality);
       this.game.audio.setVolume(defaults.volume / 100);
@@ -370,7 +384,9 @@ export class SettingsUI {
       volume,
       renderScale,
       shadowQuality,
+      lightingQuality,
       effectsQuality,
+      antiAliasing,
     } = this.game.save.settings;
     $("qualitySeg")
       .querySelectorAll("button")
@@ -389,7 +405,9 @@ export class SettingsUI {
     $("renderScaleRange").value = String(renderScale);
     $("renderScaleValue").textContent = `${renderScale}%`;
     $("shadowQualitySelect").value = shadowQuality;
+    $("lightingQualitySelect").value = lightingQuality;
     $("effectsQualitySelect").value = effectsQuality;
+    $("antiAliasingSelect").value = antiAliasing;
     this.refreshAdaptiveQuality();
   }
 

@@ -28,7 +28,9 @@ export function defaultSettings() {
     renderScale: 100,
     trafficDensity: 100,
     shadowQuality: "auto",
+    lightingQuality: "standard",
     effectsQuality: "standard",
+    antiAliasing: "auto",
     controls: defaultControls(),
   };
 }
@@ -158,8 +160,12 @@ export function loadSave() {
     );
     if (!["auto", "low", "high"].includes(save.settings.shadowQuality))
       save.settings.shadowQuality = base.settings.shadowQuality;
+    if (!["low", "standard", "high"].includes(save.settings.lightingQuality))
+      save.settings.lightingQuality = base.settings.lightingQuality;
     if (!["standard", "low", "high"].includes(save.settings.effectsQuality))
       save.settings.effectsQuality = base.settings.effectsQuality;
+    if (!["auto", "off", "high"].includes(save.settings.antiAliasing))
+      save.settings.antiAliasing = base.settings.antiAliasing;
     save.owned = save.owned || base.owned;
     for (const id of Object.keys(save.owned)) {
       const car = CAR_BY_ID[id];

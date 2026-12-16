@@ -385,6 +385,7 @@ async function boot() {
   await nextFrame();
   const sky = new SkySystem(scene, renderer, quality, leanGpu);
   sky.setShadowDetail(save.settings.shadowQuality || "auto");
+  sky.setLightingDetail(save.settings.lightingQuality || "standard");
   sky.setHour(save.timeOfDay ?? 18.35);
 
   setLoading(26, "Paving 40 kilometres of road…");
@@ -462,6 +463,7 @@ async function boot() {
     msaaSamples(effQuality(), {
       lean: leanGpu,
       relief: adaptiveQuality.level,
+      antiAliasing: save.settings.antiAliasing || "auto",
     });
   const sceneTarget = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
@@ -951,6 +953,7 @@ async function boot() {
   // drive the same re-apply, so nothing can half-change.
   function applyQuality(q) {
     sky.setQuality(q, save.settings.shadowQuality || "auto");
+    sky.setLightingDetail(save.settings.lightingQuality || "standard");
     world.quality = q;
     if (traffic && traffic.setCount) traffic.setCount(trafficTarget(q));
     applyShadowFilter(q);
@@ -969,6 +972,10 @@ async function boot() {
       applyShadowFilter();
       renderer.shadowMap.needsUpdate = true;
     }
+    if (section === "all" || section === "lighting") {
+      sky.setLightingDetail(save.settings.lightingQuality || "standard");
+    }
+    if (section === "all" || section === "antiAliasing") syncMsaa();
     if (section === "all" || section === "effects") applyPostLook();
     if (section === "all" || section === "renderScale") applyRes();
   }
