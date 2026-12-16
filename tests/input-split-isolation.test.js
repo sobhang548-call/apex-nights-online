@@ -179,3 +179,31 @@ test("standard DualSense Bluetooth trigger axes provide throttle and brake", () 
     else delete globalThis.navigator;
   }
 });
+
+test("a disconnected split pad does not strand the next Bluetooth primary pad", () => {
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { addEventListener() {} },
+  });
+  let pads = [gamepad(0, { throttle: true })];
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { getGamepads: () => pads },
+  });
+  try {
+    const input = new Input({ addEventListener() {} });
+    input.claimPad(0, 1);
+    input.pollGamepad();
+    assert.equal(input.throttle, 0);
+    pads = [gamepad(1, { throttle: true })];
+    input.pollGamepad();
+    assert.equal(input.throttle, 1);
+  } finally {
+    if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow);
+    else delete globalThis.window;
+    if (oldNavigator) Object.defineProperty(globalThis, "navigator", oldNavigator);
+    else delete globalThis.navigator;
+  }
+});

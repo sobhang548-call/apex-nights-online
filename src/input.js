@@ -316,13 +316,22 @@ export class Input {
 
     window.addEventListener("gamepadconnected", (e) => {
       const g = e.gamepad;
-      if (g) this._slotCache.delete(g.index);
+      if (g) {
+        this._slotCache.delete(g.index);
+        // Bluetooth reconnects commonly reuse the same browser index. A claim
+        // belonging to the old device must not strand the replacement pad as a
+        // non-primary controller after split-screen has ended.
+        this.padClaims.delete(g.index);
+      }
       this.padName = g && g.id ? `${controllerFamily(g.id)} · ${g.id}` : "Gamepad";
       this.releaseAll();
     });
 
     window.addEventListener("gamepaddisconnected", (e) => {
-      if (e.gamepad) this._slotCache.delete(e.gamepad.index);
+      if (e.gamepad) {
+        this._slotCache.delete(e.gamepad.index);
+        this.padClaims.delete(e.gamepad.index);
+      }
       this.releaseAll();
     });
 
@@ -429,6 +438,9 @@ export class Input {
     for (const index of this._slotCache.keys()) {
       if (!list?.[index]?.connected) this._slotCache.delete(index);
     }
+    for (const index of this.padClaims.keys()) {
+      if (!list?.[index]?.connected) this.padClaims.delete(index);
+    }
     this.pad = primary ? list[primary.index] : null;
     this.padConnected = this.pads.length > 0;
     if (this.pads.length) {
@@ -459,7 +471,8 @@ export class Input {
       }
       return;
     }
-    if (!primary || this.padClaims.size > 0) return;
+    const connectedClaim = this.pads.some((g) => this.padClaims.has(g.index));
+    if (!primary || connectedClaim) return;
     for (const code of primary.keys) this.padDown.add(code);
     for (const code of primary.edge) this.padEdge.add(code);
     if (primary.edge.has("KeyE")) this._shiftQueue |= 1;
