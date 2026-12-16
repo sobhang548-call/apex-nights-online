@@ -141,3 +141,41 @@ test("standard Xbox Bluetooth trigger axes provide throttle and brake", () => {
     else delete globalThis.navigator;
   }
 });
+
+test("standard DualSense Bluetooth trigger axes provide throttle and brake", () => {
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { addEventListener() {} },
+  });
+  const buttons = Array.from({ length: 18 }, () => ({ pressed: false, value: 0 }));
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      getGamepads: () => [
+        {
+          index: 0,
+          id: "DualSense Wireless Controller",
+          mapping: "standard",
+          connected: true,
+          buttons,
+          // Common DualSense Bluetooth HID layout: L2/R2 are axes 4/5.
+          axes: [0, 0, 0, 0, 0.78, 0.58],
+        },
+      ],
+    },
+  });
+  try {
+    const input = new Input({ addEventListener() {} });
+    input.pollGamepad();
+    assert.match(input.padName, /PlayStation/);
+    assert.equal(input.throttle, 0.78);
+    assert.equal(input.brake, 0.58);
+  } finally {
+    if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow);
+    else delete globalThis.window;
+    if (oldNavigator) Object.defineProperty(globalThis, "navigator", oldNavigator);
+    else delete globalThis.navigator;
+  }
+});
