@@ -17,7 +17,6 @@ import { keyTip } from "../ui/padLabels.js";
 import { RaceManager } from "./race.js";
 import { OnlineRoam, onlinePauseBlocked } from "./online-roam.js";
 import { OnlineParkour } from "./online-parkour.js";
-import { PARKOUR_COURSES } from "./parkour.js";
 import {
   createParkourInspectionState,
   updateParkourInspection,
@@ -58,6 +57,7 @@ export class Game {
     this._lastImpact = 0;
     this._pkRuns = [];
     this._parkourInspectionStates = new Map();
+    this._splitParkourInspectionStates = new Map();
     this._parkourInspectionCareerStart = null;
     this._courseTips = {};
     this.raceManager = null;
@@ -1192,6 +1192,7 @@ export class Game {
     this.vote?.close();
     multi.hideSplitResults();
     this.clearParkourRuns();
+    this._splitParkourInspectionStates.clear();
     if (!multi.splitParkour.start(courseId)) return false;
     this.splitLobby?.close();
     this._hideSplitPrompt();
@@ -1266,6 +1267,46 @@ export class Game {
     this._splitFlashTime = seconds;
   }
 
+  _updateSplitParkourPrompt(dt, players) {
+    if (!players?.length || this.multi?.splitParkour?.active) return null;
+    const courses = this.world?.parkourCourses || [];
+    let best = null;
+    for (const player of players) {
+      for (const course of courses) {
+        const bay = course.inspection;
+        if (!bay) continue;
+        const key = `${course.id}:${player.slot}`;
+        let state = this._splitParkourInspectionStates.get(key);
+        if (!state) {
+          state = createParkourInspectionState();
+          this._splitParkourInspectionStates.set(key, state);
+        }
+        const result = updateParkourInspection(
+          state,
+          { ...bay, courseId: course.id },
+          player.vehicle.pos,
+          Math.abs(player.vehicle.speedKmh),
+          dt,
+        );
+        const inside =
+          player.vehicle.pos.x >= bay.minX &&
+          player.vehicle.pos.x <= bay.maxX &&
+          player.vehicle.pos.z >= bay.minZ &&
+          player.vehicle.pos.z <= bay.maxZ;
+        if (!inside) continue;
+        if (result.completed) {
+          this.startSplitParkour(course.id);
+          return { started: true };
+        }
+        const rank = result.status === "checking" ? 0 : 1;
+        if (!best || rank < best.rank) {
+          best = { course, player, result, state, rank };
+        }
+      }
+    }
+    return best;
+  }
+
   // Free-roam race entry points, one per driver: whoever rolls up to a gantry
   // and interacts puts the whole crew on that grid.
   _updateSplitCityPrompt(dt = 0) {
@@ -1307,6 +1348,21 @@ export class Game {
         name: p.name,
       })),
     );
+    const parkour = this._updateSplitParkourPrompt(dt, players);
+    if (parkour?.started) {
+      this._hideSplitPrompt();
+      return;
+    }
+    if (parkour) {
+      this._splitFlashTime = 0;
+      const percent = Math.round((parkour.state.held / 1.5) * 100);
+      this._showSplitPrompt(
+        parkour.result.status === "checking"
+          ? `${parkour.player.name} · CHECKING ${parkour.course.name} · ${percent}%`
+          : `${parkour.player.name} · STOP INSIDE THE ${parkour.course.name} BAY`,
+      );
+      return;
+    }
     let found = null;
     for (const p of players) {
       const pos = p.vehicle.pos;
@@ -1735,7 +1791,7 @@ export class Game {
     // The old “Start local parkour” action is now invoked automatically after
     // the vehicle inspection rather than from the approach prompt.
     if (!this.parkourBusy()) {
-      for (const course of PARKOUR_COURSES) {
+      for (const course of this.world?.parkourCourses || []) {
         const bay = course.inspection;
         if (!bay) continue;
         const status = this._updateParkourInspection(
