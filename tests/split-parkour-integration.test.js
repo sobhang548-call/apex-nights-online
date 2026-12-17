@@ -239,6 +239,28 @@ function advanceToGuest(coordinator, game) {
   assert.equal(coordinator.activeSlot, 1);
 }
 
+test("split controller follows active Xbox pad when Steam virtual pad is idle", () => {
+  const multi = Object.create(LocalMulti.prototype);
+  const player = { slot: 1, padIndex: 0 };
+  const virtual = { index: 0, rawEdge: new Set(), throttle: 0, brake: 0, steer: 0 };
+  const xbox = { index: 1, rawEdge: new Set(), throttle: 1, brake: 0, steer: 0 };
+  const claimed = new Map([[0, 1]]);
+  multi.players = [player];
+  multi.game = {
+    input: {
+      padSlots: [virtual, xbox],
+      padTaken: (index) => claimed.has(index),
+      padClaims: claimed,
+      claimPad: (index, slot) => claimed.set(index, slot),
+    },
+  };
+  const slot = multi.padSlotFor(0);
+  assert.equal(slot, xbox);
+  assert.equal(player.padIndex, 1);
+  assert.equal(claimed.has(0), false);
+  assert.equal(claimed.get(1), 1);
+});
+
 test("LocalMulti locks countdown and inactive controls without consulting career parkour", () => {
   const { multi, coordinator, game } = makeHarness();
   multi.rawControls = () => ({ ...ZERO, throttle: 1 });

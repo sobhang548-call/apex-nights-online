@@ -309,10 +309,28 @@ export class LocalMulti {
   padSlotFor(i) {
     const p = this.players[i];
     if (!p || p.padIndex == null) return null;
-    for (const s of this.game.input.padSlots) {
-      if (s.index === p.padIndex) return s;
+    const slots = this.game.input.padSlots || [];
+    const assigned = slots.find((s) => s.index === p.padIndex) || null;
+    // Steam Input can leave an idle virtual pad in the roster while the real
+    // Xbox pad appears at another index. In split screen, follow the pad that
+    // is actually producing throttle, trigger, stick, or button input instead
+    // of leaving the player bound to the idle virtual device.
+    const active = slots.find(
+      (s) =>
+        s.index !== p.padIndex &&
+        !this.game.input.padTaken?.(s.index) &&
+        (s.rawEdge?.size > 0 ||
+          s.throttle > 0.05 ||
+          s.brake > 0.05 ||
+          Math.abs(s.steer || 0) > 0.16),
+    );
+    if (active) {
+      this.game.input.padClaims.delete?.(p.padIndex);
+      p.padIndex = active.index;
+      this.game.input.claimPad(active.index, p.slot);
+      return active;
     }
-    return null;
+    return assigned;
   }
 
   stop() {
