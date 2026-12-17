@@ -483,6 +483,7 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
 
   // ── cabin / glasshouse ────────────────────────────────────
   const cShape = cabinShape(s);
+  const [fb, fr, rr, rb] = s.cabin;
   const cabinW = W * 0.78;
   const cabinGeo = new THREE.ExtrudeGeometry(cShape, {
     depth: cabinW - 0.06,
@@ -494,10 +495,15 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
     steps: 1,
   });
   cabinGeo.translate(0, 0, -(cabinW - 0.06) / 2);
-  add("glass", cabinGeo);
+  if (!s.openTop) add("glass", cabinGeo);
+  else {
+    const windscreen = new THREE.BoxGeometry(0.035, 0.34, cabinW * 0.82);
+    windscreen.rotateZ(-0.42);
+    windscreen.translate(fb - 0.03, s.belt + 0.2, 0);
+    add("glass", windscreen);
+  }
 
   // roof panel — curved in cross-section like a real pressing
-  const [fb, fr, rr, rb] = s.cabin;
   const roofW = cabinW * 0.99;
   const roofGeo = new THREE.BoxGeometry(fr - rr + 0.12, 0.05, roofW, 3, 1, 10);
   {
@@ -510,8 +516,8 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
   }
   roofGeo.computeVertexNormals();
   roofGeo.translate((fr + rr) / 2, s.roof - 0.02, 0);
-  add("paint", roofGeo);
-  if (!simple) {
+  if (!s.openTop) add("paint", roofGeo);
+  if (!simple && !s.openTop) {
     for (const side of [-1, 1]) {
       const gutter = new THREE.BoxGeometry((fr - rr) * 0.92, 0.014, 0.03);
       gutter.translate((fr + rr) / 2, s.roof + 0.01, side * roofW * 0.44);
@@ -546,10 +552,11 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
     add("trim", antenna);
   }
 
-  // A/B/C pillars, chrome window surround and brand-specific details
+  // A/B/C pillars, chrome window surround and brand-specific details. Convertibles
+  // keep only the windscreen above; the open cockpit is intentionally unobstructed.
   const roofY = s.roof - 0.03;
   const luxuryTrim = sig === "bmw" || sig === "merc" || sig === "ev";
-  for (const side of [-1, 1]) {
+  if (!s.openTop) for (const side of [-1, 1]) {
     const zPillar = (side * cabinW) / 2;
 
     const aLen = Math.hypot(fr - fb, roofY - s.belt);
