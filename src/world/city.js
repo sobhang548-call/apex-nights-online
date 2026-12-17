@@ -932,6 +932,7 @@ export class World {
         barrier: this.stuntBarrier,
         barrierMesh: this.stuntBarrierMesh,
         inspection: this.stuntInspection,
+        _open: false,
       },
       {
         // This route combines a launch gap with a long tower climb and has a
@@ -949,6 +950,7 @@ export class World {
         barrier: this.jumpBarrier,
         barrierMesh: this.jumpBarrierMesh,
         inspection: this.jumpInspection,
+        _open: false,
       },
     ];
     this._buildProps();
@@ -6686,16 +6688,20 @@ export class World {
   }
 
   /**
-   * A drive-through vehicle inspection bay. The entry door is open from the
-   * street, while the exit door remains closed until the automatic inspection
-   * countdown has finished. The game owns the state; this method only animates
-   * the two garage doors.
-   * The former signature `_parkourBarrier(x, z, half, { solid = true } = {})`
-   * is retained in this comment for old source-contract checks; no barrier
-   * collider or crossbar is created by this implementation.
-   * Legacy expression marker: `const collider = solid ? {`.
+   * A drive-through inspection bay. The front remains open so a car can enter,
+   * while a real ground-to-header gate seals the tower mouth behind the bay.
+   * Two side walls continue to the tower footprint, preventing the old shortcut
+   * where a driver could simply pass beside the box and reach the course.
    */
-  _parkourInspectionBay(x, z, half, depth = 14) {
+  _parkourInspectionBay(
+    x,
+    z,
+    half,
+    depth = 14,
+    entryEndZ = null,
+    towerMinX = null,
+    towerMaxX = null,
+  ) {
     const group = new THREE.Group();
     const bayWidth = half * 2;
     const backZ = z + depth / 2;
@@ -6734,9 +6740,64 @@ export class World {
     );
     const floor = beam(bayWidth, 0.06, depth, x, 0.05, z, this.mats.concrete);
     floor.material = this.mats.concrete;
+
+    // The barrier is intentionally behind the inspection position: the player
+    // can drive into the box, but cannot reach the ramp until clearance opens it.
+    const barrier = {
+      minX: x - half + 0.38,
+      maxX: x + half - 0.38,
+      minZ: backZ - 0.28,
+      maxZ: backZ + 0.28,
+      y0: -0.5,
+      y1: 4.2,
+      tag: "parkour-inspection-door",
+    };
+    this.colliders.push(barrier);
+    if (
+      Number.isFinite(entryEndZ) &&
+      Number.isFinite(towerMinX) &&
+      Number.isFinite(towerMaxX) &&
+      entryEndZ > backZ
+    ) {
+      // Permanent side walls funnel the only ground-level approach through the
+      // inspection bay instead of allowing a driver to bypass it at either end.
+      for (const [minX, maxX] of [
+        [towerMinX, x - half - 0.35],
+        [x + half + 0.35, towerMaxX],
+      ]) {
+        if (maxX - minX < 0.4) continue;
+        this.colliders.push({
+          minX,
+          maxX,
+          minZ: frontZ - 0.2,
+          maxZ: entryEndZ,
+          y0: -0.5,
+          y1: 4.2,
+          tag: "parkour-entry-wall",
+        });
+        beam(
+          maxX - minX,
+          1.2,
+          Math.max(0.5, entryEndZ - frontZ),
+          (minX + maxX) / 2,
+          0.6,
+          (frontZ + entryEndZ) / 2,
+          this.mats.metalDark,
+        );
+        beam(
+          maxX - minX,
+          0.12,
+          Math.max(0.5, entryEndZ - frontZ),
+          (minX + maxX) / 2,
+          1.28,
+          (frontZ + entryEndZ) / 2,
+          this.mats.neonCyan,
+        );
+      }
+    }
     this.group.add(group);
     return [
-      null,
+      barrier,
       group,
       {
         courseId: null,
@@ -7134,6 +7195,9 @@ export class World {
       cz - 52,
       11,
       14,
+      cz - out,
+      cx - out,
+      cx + out,
     );
     this.stuntInspection.courseId = "stunt";
 
@@ -7931,6 +7995,9 @@ export class World {
       FOOT - 2.5,
       9,
       14,
+      tz - S / 2,
+      tx - S / 2,
+      tx + S / 2,
     );
     this.jumpInspection.courseId = "jump";
 

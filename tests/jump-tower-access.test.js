@@ -7,19 +7,14 @@ function normalizeCode(text) {
   return text.replace(/["']/g, "'").replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").replace(/,\s*([)\]}])/g, "$1");
 }
 
-test("Skyline Tower Jump keeps the public start approach free of a blocking barrier collider", () => {
+test("Skyline Tower Jump seals the approach behind the inspection bay", () => {
   const source = normalizeCode(readFileSync(
     resolve(process.cwd(), "src/world/city.js"),
     "utf8",
   ));
 
-  assert.match(
-    source,
-    /_parkourBarrier\(x, z, half, \{ solid = true \} = \{\}\)/,
-  );
-  assert.match(
-    source,
-    /_parkourBarrier\(tx, FOOT - 8\.5, 9, \{ solid: false \}\)/,
-  );
-  assert.match(source, /const collider = solid \? \{/);
+  assert.match(source, /_parkourInspectionBay\(/);
+  assert.match(source, /tag: 'parkour-inspection-door'/);
+  assert.match(source, /tag: 'parkour-entry-wall'/);
+  assert.match(source, /tz - S \/ 2/);
 });
