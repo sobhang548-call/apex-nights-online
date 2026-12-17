@@ -1260,117 +1260,94 @@
             class="settings-panel hidden"
             hidden
           >
-            <div class="guide-grid">
-              <div class="guide-col">
-                <h3>START HERE</h3>
-                <p class="guide-p">
-                  Follow the cyan navigation arrow from the spawn point. Drive
-                  through the glowing <strong>START</strong> marker and use
-                  <strong>Interact</strong> when prompted. Open this guide from
-                  the <strong>GUIDE</strong> button on the driving HUD whenever
-                  you need a reminder.
-                </p>
-                <p class="guide-p">
-                  Complete the first race, then the second race. When the
-                  second race is finished, the next event marker turns
-                  <strong>amber</strong> so it is easy to find. Only a
-                  <strong>1st-place</strong> finish creates a public race
-                  record; every finish advances the career route.
-                </p>
-                <p class="guide-p">
-                  Watch the fuel gauge while exploring. Stop at any glowing
-                  <strong>FUEL</strong> station to refill, or use the map to
-                  find the nearest pump. If the tank reaches zero, roadside
-                  refuel takes a few seconds and may charge a fee.
-                </p>
-                <h3>YOUR CURRENT CONTROLS</h3>
-                <div id="tutorialBindings"></div>
-                <p class="guide-p">
-                  Use the bindings above while driving. Normal cornering stays
-                  planted; tap the handbrake while braking to start a drift,
-                  then feed in throttle and countersteer without scrubbing away
-                  your speed. Drifting recharges nitrous. Lift off to coast.
-                </p>
-                <p class="guide-p">
-                  Escape / Menu pauses career and free roam. In menus, use Tab
-                  or D-pad to move, Enter / A to select, and Escape / B to go
-                  back. Left / right adjusts sliders and controller selectors.
-                  Races cannot be paused.
-                </p>
-                <p class="guide-p">
-                  Split-screen driving and race interaction use your bindings.
-                  Per-pad camera, reset and city-map actions are currently
-                  single-player only; the keyboard can change the host camera.
-                  Split races cannot be paused.
-                </p>
+            <div class="guide-toolbar">
+              <div>
+                <span class="guide-eyebrow">DRIVER MANUAL</span>
+                <h3 class="guide-title">APEX NIGHTS TUTORIAL</h3>
               </div>
-              <div class="guide-col">
-                <h3>CAREER</h3>
-                <p class="guide-p">
-                  You start with a BAVARIS SP 320 and a few thousand dollars.
-                  Drive to the glowing <strong>APEX GARAGE</strong> to install
-                  upgrades, paint your car and swap rides.
-                </p>
-                <p class="guide-p">
-                  Race markers are scattered across the city. Finish
-                  <strong>1st</strong> to bank the big payout and record the
-                  race publicly. Completing an event unlocks new challenges in
-                  sequence. The next available race is highlighted amber; use
-                  the map and cyan navigation arrow to locate it.
-                  Speed traps and drift zones pay cash in free roam.
-                </p>
-                <p class="guide-p">
-                  The city runs on your real clock — whatever time it is outside
-                  is the time on the street. Neon comes alive after sunset, so
-                  use your headlights.
-                </p>
-                <p class="guide-p">
-                  Hitting walls, traffic and street furniture
-                  <strong>damages</strong> your car. Damage costs power and
-                  grip; stop at the <strong>APEX GARAGE</strong> to repair it.
-                  Waiting at a red light and letting it turn green pays a small
-                  bonus.
-                </p>
-                <p class="guide-p">
-                  <strong>Online at Apex Tower:</strong> sign in, enter career
-                  mode and drive through the open first door. The car and camera
-                  move inside, but no connection starts. Select
-                  <strong>READY FOR ONLINE</strong> to close door 1 and reveal
-                  Create Room / Join Code. Cancel or a failed connection reopens
-                  the door and returns your car to the street.
-                </p>
-                <p class="guide-p">
-                  <strong>Performance &amp; visuals:</strong> open Quality &amp;
-                  Audio and start with PERFORMANCE if frames stutter, BALANCED
-                  for the default look, or QUALITY when your GPU has headroom.
-                  ADAPTIVE PERFORMANCE protects frame rate automatically. Keep
-                  RENDER SCALE at 100% for a sharp 1080p image; set SHADOW
-                  DETAIL to LOW COST before making the picture blurry. Traffic
-                  automatically adapts to your quality preset and frame rate.
-                  HIGH DETAIL shadows and CINEMATIC EFFECTS DETAIL cost more GPU
-                  power.
-                </p>
-                <p class="guide-p">
-                  <strong>Split-screen:</strong> drivers join by pressing
-                  <strong>A</strong> on an Xbox pad, <strong>✕</strong> on a
-                  DualSense or <strong>ENTER</strong> on the keyboard, customise
-                  their cars, then hit <strong>READY</strong>. Once the whole
-                  crew is ready you drop straight into the city. Drive to any
-                  race you have already won in career and use your
-                  <strong>Interact</strong> binding to put every driver on the
-                  grid — no bots. After the finish, select
-                  <strong>VOTE NEXT RACE</strong> or use your pad Interact
-                  binding to open the vote.
-                </p>
-                <div class="guide-legend">
-                  <div><span class="leg-dot amber"></span>Available race</div>
-                  <div><span class="leg-dot green"></span>Won</div>
-                  <div><span class="leg-dot grey"></span>Locked</div>
-                  <div>
-                    <span class="leg-dot cyan"></span>Free-roam challenge
+              <div class="guide-language" role="group" aria-label="Tutorial language">
+                <span class="guide-language-label">LANGUAGE / زبان</span>
+                <button type="button" class="guide-language-btn is-active" data-tutorial-language="en" aria-pressed="true">ENGLISH</button>
+                <button type="button" class="guide-language-btn" data-tutorial-language="fa" aria-pressed="false">فارسی</button>
+              </div>
+            </div>
+
+            <div class="guide-language-panel" data-tutorial-panel="en" lang="en">
+              <div class="guide-hero">
+                <figure class="guide-photo">
+                  <img src="./assets/tutorial/apex-nights-start-screen.webp" alt="APEX NIGHTS public game start screen" loading="lazy" />
+                  <figcaption>Start screen — sign in, open Settings, or launch Career.</figcaption>
+                </figure>
+                <div class="guide-hero-copy">
+                  <span class="guide-kicker">FIRST DRIVE · 5 MINUTES</span>
+                  <h3>From the start screen to your first win</h3>
+                  <p class="guide-p">Sign in or create an account, then choose <strong>CAREER → START ENGINE</strong>. Your first car is the BAVARIS SP 320. Follow the cyan navigation arrow, drive to the glowing race marker, and press your <strong>Interact</strong> binding when the prompt appears.</p>
+                  <div class="guide-quick-grid">
+                    <div><strong>1</strong><span>Start the engine</span></div>
+                    <div><strong>2</strong><span>Reach the race marker</span></div>
+                    <div><strong>3</strong><span>Finish first to set a record</span></div>
                   </div>
                 </div>
               </div>
+              <div class="guide-grid">
+                <div class="guide-col">
+                  <h3>DRIVE WITH CONFIDENCE</h3>
+                  <div id="tutorialBindings"></div>
+                  <p class="guide-p"><strong>Throttle and braking:</strong> squeeze the accelerator smoothly instead of holding it through every corner. Brake before the turn, release slightly at the apex, then accelerate out. If the car feels slow, check the gear indicator: manual cars need an upshift.</p>
+                  <p class="guide-p"><strong>Drifting:</strong> brake first, tap handbrake, steer into the slide, then countersteer and feed in throttle. Drifting recharges nitrous. Use nitrous on a straight or just after the corner, not while the car is already sliding wide.</p>
+                  <p class="guide-p"><strong>Camera and map:</strong> use the camera binding to cycle views and open the city map to find races, the APEX GARAGE, fuel stations, speed traps, and drift zones. Press reset if you become stuck; it returns the car to a safe position.</p>
+                  <h3 class="guide-sub">FUEL, DAMAGE, AND MONEY</h3>
+                  <p class="guide-p">Watch <strong>FUEL</strong> while exploring. Stop at any glowing fuel station to refill. Empty fuel triggers a short roadside refuel and may cost a fee. Wall, traffic, and street-furniture impacts reduce condition, power, and grip; visit the <strong>APEX GARAGE</strong> to repair for free.</p>
+                </div>
+                <div class="guide-col">
+                  <h3>CAREER ROUTE</h3>
+                  <p class="guide-p">Complete the first race, then the second. After race two, the next event marker becomes <strong>amber</strong>. Every finish advances the route, but only a <strong>1st-place</strong> finish creates a public race record and the largest payout. Speed traps and drift zones pay cash in free roam.</p>
+                  <p class="guide-p"><strong>Garage:</strong> use the APEX GARAGE to repair, tune, repaint, change wheels, add a rear wing or underglow, and select another car. APEX MOTORS sells additional cars; upgrades include engine, turbo, gearbox, tyres, suspension, brakes, weight reduction, and nitrous.</p>
+                  <h3 class="guide-sub">MULTIPLAYER OPTIONS</h3>
+                  <p class="guide-p"><strong>Local split-screen:</strong> choose LOCAL from the menu. Drivers join with A, ✕, or Enter, customise their cars, and press READY. Drive to a race you have already won, interact with its marker, then use <strong>VOTE NEXT RACE</strong> after the finish.</p>
+                  <p class="guide-p"><strong>Online:</strong> enter the APEX Tower, pass through door 1, select <strong>READY FOR ONLINE</strong>, then create a room or join with a four-character code. Driver names appear above online cars. Voice chat is available when the browser grants microphone permission.</p>
+                  <h3 class="guide-sub">SMOOTH PERFORMANCE</h3>
+                  <p class="guide-p">Open <strong>QUALITY &amp; AUDIO</strong>. Use PERFORMANCE if frames stutter, BALANCED for the default look, and QUALITY when your GPU has headroom. <strong>ADAPTIVE PERFORMANCE</strong> can protect frame rate automatically; lower <strong>SHADOW DETAIL</strong> and <strong>EFFECTS DETAIL</strong> before lowering render scale.</p>
+                </div>
+              </div>
+              <div class="guide-tip"><strong>Need help?</strong> Open the in-game HELP button for the chatbot, or reopen this tutorial from <strong>OPTIONS → TUTORIAL</strong>.</div>
+            </div>
+
+            <div class="guide-language-panel hidden" data-tutorial-panel="fa" lang="fa" dir="rtl">
+              <div class="guide-hero">
+                <figure class="guide-photo">
+                  <img src="./assets/tutorial/apex-nights-start-screen.webp" alt="صفحه شروع بازی APEX NIGHTS" loading="lazy" />
+                  <figcaption>صفحه شروع — وارد شوید، تنظیمات را باز کنید یا حالت Career را آغاز کنید.</figcaption>
+                </figure>
+                <div class="guide-hero-copy">
+                  <span class="guide-kicker">اولین رانندگی · ۵ دقیقه</span>
+                  <h3>از صفحه شروع تا اولین پیروزی</h3>
+                  <p class="guide-p">وارد حساب شوید یا حساب بسازید و سپس <strong>CAREER → START ENGINE</strong> را انتخاب کنید. خودروی اول شما BAVARIS SP 320 است. فلش آبی مسیر را دنبال کنید، به نشان مسابقه برسید و وقتی پیام ظاهر شد دکمه <strong>Interact</strong> را بزنید.</p>
+                  <div class="guide-quick-grid"><div><strong>۱</strong><span>موتور را روشن کنید</span></div><div><strong>۲</strong><span>به نشان مسابقه برسید</span></div><div><strong>۳</strong><span>برای ثبت رکورد اول شوید</span></div></div>
+                </div>
+              </div>
+              <div class="guide-grid">
+                <div class="guide-col">
+                  <h3>با اطمینان رانندگی کنید</h3>
+                  <div class="guide-bindings-note">کلیدهای فعلی شما در این بخش نمایش داده می‌شوند.</div>
+                  <p class="guide-p"><strong>گاز و ترمز:</strong> گاز را نرم فشار دهید و قبل از پیچ ترمز بگیرید. در میانه پیچ کمی گاز را رها کنید و بعد از خروج دوباره شتاب بگیرید. اگر خودرو کند شد، نشانگر دنده را بررسی کنید؛ خودروهای دستی به تعویض دنده نیاز دارند.</p>
+                  <p class="guide-p"><strong>دریفت:</strong> ابتدا ترمز بگیرید، ترمز دستی را کوتاه بزنید، فرمان را به سمت لغزش بگیرید و سپس با فرمان مخالف خودرو را جمع کنید. دریفت نیترو را شارژ می‌کند. نیترو را در مسیر مستقیم یا بعد از پیچ استفاده کنید.</p>
+                  <p class="guide-p"><strong>دوربین و نقشه:</strong> با کلید دوربین زاویه دید را عوض کنید و نقشه شهر را برای مسابقه‌ها، گاراژ، پمپ بنزین، Speed Trap و Drift Zone باز کنید. اگر گیر کردید از Reset استفاده کنید.</p>
+                  <h3 class="guide-sub">بنزین، خسارت و پول</h3>
+                  <p class="guide-p">نوار <strong>FUEL</strong> را زیر نظر بگیرید و در پمپ‌های نورانی توقف کنید. خالی شدن باک سوخت‌گیری جاده‌ای را فعال می‌کند و ممکن است هزینه داشته باشد. برخورد با دیوار، ترافیک و وسایل خیابان قدرت و چسبندگی را کم می‌کند؛ برای تعمیر رایگان به <strong>APEX GARAGE</strong> بروید.</p>
+                </div>
+                <div class="guide-col">
+                  <h3>مسیر Career</h3>
+                  <p class="guide-p">مسابقه اول و دوم را کامل کنید. پس از مسابقه دوم، نشان رویداد بعدی <strong>کهربایی</strong> می‌شود. هر پایان مسیر را جلو می‌برد، اما فقط مقام <strong>اول</strong> رکورد عمومی و جایزه اصلی را ثبت می‌کند. Speed Trap و Drift Zone در حالت آزاد پول می‌دهند.</p>
+                  <p class="guide-p"><strong>گاراژ:</strong> در APEX GARAGE تعمیر، تیونینگ، رنگ، رینگ، بال عقب، نئون و انتخاب خودرو را انجام دهید. در APEX MOTORS خودروهای جدید بخرید. ارتقاها شامل موتور، توربو، گیربکس، لاستیک، تعلیق، ترمز، کاهش وزن و نیترو هستند.</p>
+                  <h3 class="guide-sub">حالت‌های چندنفره</h3>
+                  <p class="guide-p"><strong>Split-screen محلی:</strong> از منو LOCAL را انتخاب کنید. بازیکنان با A، ✕ یا Enter وارد شوند، خودرو را آماده کنند و READY بزنند. به مسابقه‌ای که قبلاً برده‌اید بروید، با Interact وارد شوید و بعد از مسابقه گزینه <strong>VOTE NEXT RACE</strong> را انتخاب کنید.</p>
+                  <p class="guide-p"><strong>آنلاین:</strong> وارد برج APEX شوید، از در اول عبور کنید، <strong>READY FOR ONLINE</strong> را بزنید و اتاق بسازید یا با کد چهارحرفی وارد شوید. نام رانندگان بالای خودروهای آنلاین نمایش داده می‌شود. چت صوتی به اجازه میکروفون مرورگر نیاز دارد.</p>
+                  <h3 class="guide-sub">اجرای روان‌تر</h3>
+                  <p class="guide-p">در <strong>QUALITY &amp; AUDIO</strong>، برای لگ PERFORMANCE، برای حالت عادی BALANCED و برای سیستم قوی QUALITY را انتخاب کنید. ADAPTIVE PERFORMANCE نرخ فریم را خودکار حفظ می‌کند. قبل از کم کردن Render Scale، کیفیت سایه و افکت را پایین بیاورید.</p>
+                </div>
+              </div>
+              <div class="guide-tip"><strong>کمک لازم دارید؟</strong> دکمه HELP داخل بازی را باز کنید یا از مسیر <strong>OPTIONS → TUTORIAL</strong> این آموزش را دوباره ببینید.</div>
             </div>
             <button id="firstTimeStartButton" class="btn btn-primary hidden" type="button">I’M READY — START GAME</button>
           </section>

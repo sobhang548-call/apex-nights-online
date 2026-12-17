@@ -144,6 +144,32 @@ export class SettingsUI {
     window.addEventListener("keydown", (e) => this.onKey(e), true);
     this.refreshBindings();
     this.refreshQuality();
+    this.initTutorialLanguage();
+  }
+
+  initTutorialLanguage() {
+    const buttons = Array.from(document.querySelectorAll("[data-tutorial-language]"));
+    const panels = Array.from(document.querySelectorAll("[data-tutorial-panel]"));
+    if (!buttons.length || !panels.length) return;
+    const saved = window.localStorage.getItem("apex-nights-tutorial-language");
+    const apply = (language) => {
+      const next = language === "fa" ? "fa" : "en";
+      buttons.forEach((button) => {
+        const active = button.dataset.tutorialLanguage === next;
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-pressed", String(active));
+      });
+      panels.forEach((panel) => {
+        const active = panel.dataset.tutorialPanel === next;
+        panel.classList.toggle("hidden", !active);
+        panel.hidden = !active;
+      });
+      window.localStorage.setItem("apex-nights-tutorial-language", next);
+    };
+    buttons.forEach((button) =>
+      button.addEventListener("click", () => apply(button.dataset.tutorialLanguage)),
+    );
+    apply(saved || "en");
   }
 
   buildBindings() {
