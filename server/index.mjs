@@ -860,7 +860,11 @@ async function api(req, res, pathname) {
     const user = accounts.get(currentUsername.toLowerCase());
     if (!user || user.state === "suspended" || !(await passwordOk(password, user.password)))
       return json(res, 401, { error: "invalid_credentials" });
-    if (user.realName !== currentRealName || (user.phone || "") !== currentPhone)
+    if (
+      user.username !== currentUsername ||
+      user.realName !== currentRealName ||
+      (user.phone || "") !== currentPhone
+    )
       return json(res, 401, { error: "account_details_mismatch" });
     if (!/^[A-Za-z0-9]{3,24}$/.test(nextUsername))
       return json(res, 400, { error: "invalid_username" });
