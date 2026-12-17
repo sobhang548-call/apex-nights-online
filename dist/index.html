@@ -438,6 +438,16 @@
               </button>
               <button
                 type="button"
+                id="tabEdit"
+                class="gate-tab"
+                data-mode="edit"
+                role="tab"
+                aria-selected="false"
+              >
+                EDIT ACCOUNT
+              </button>
+              <button
+                type="button"
                 id="tabOwner"
                 class="gate-tab gate-tab-owner"
                 data-mode="owner"
@@ -519,6 +529,11 @@
                   placeholder="letters and numbers only"
                 />
               </label>
+              <div id="gateEditIntro" class="gate-edit-intro hidden">Verify your current account details to change only your driver name and phone number.</div>
+              <label class="gate-field hidden" id="gateNewUserField">
+                <span class="gate-label">New driver name</span>
+                <input id="gateNewUser" class="gate-input" type="text" maxlength="24" data-clean="alnum" autocomplete="username" spellcheck="false" placeholder="new driver name" />
+              </label>
               <label class="gate-field hidden" id="gateRealField">
                 <span class="gate-label">Real name</span>
                 <input
@@ -532,6 +547,14 @@
                   placeholder="who this account belongs to"
                 />
               </label>
+              <label class="gate-field hidden" id="gateCurrentRealField">
+                <span class="gate-label">Current real name</span>
+                <input id="gateCurrentReal" class="gate-input" type="text" maxlength="60" autocomplete="name" placeholder="your unchanged real name" />
+              </label>
+              <label class="gate-field hidden" id="gateCurrentPhoneField">
+                <span class="gate-label">Current phone number</span>
+                <input id="gateCurrentPhone" class="gate-input" type="tel" maxlength="24" autocomplete="tel" placeholder="your current phone number" />
+              </label>
               <label class="gate-field hidden" id="gatePhoneField">
                 <span class="gate-label">Phone number</span>
                 <input
@@ -544,6 +567,10 @@
                   inputmode="tel"
                   placeholder="your reachable phone number"
                 />
+              </label>
+              <label class="gate-field hidden" id="gateNewPhoneField">
+                <span class="gate-label">New phone number</span>
+                <input id="gateNewPhone" class="gate-input" type="tel" maxlength="24" autocomplete="tel" placeholder="your new phone number" />
               </label>
               <label class="gate-field">
                 <span class="gate-label">Password</span>

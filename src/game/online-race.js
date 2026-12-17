@@ -174,6 +174,7 @@ export class OnlineRace {
         purchasedCosmetics(game.save, player.carId),
         {
           simple: true,
+          driverName: player.username,
           x,
           z,
           yaw: poseYaw,

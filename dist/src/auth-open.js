@@ -48,14 +48,19 @@ function setMessage(text, kind = "") {
 
 function setMode(next) {
   mode = next;
-  for (const tab of [$("tabSignIn"), $("tabJoin"), $("tabOwner")]) {
+  for (const tab of [$("tabSignIn"), $("tabJoin"), $("tabEdit"), $("tabOwner")]) {
     if (!tab) continue;
     const selected = tab.dataset.mode === mode;
     tab.classList.toggle("is-on", selected);
     tab.setAttribute("aria-selected", selected ? "true" : "false");
   }
-  $("gateRealField")?.classList.toggle("hidden", mode === "signin");
+  $("gateRealField")?.classList.toggle("hidden", !["join", "owner"].includes(mode));
+  $("gateNewUserField")?.classList.toggle("hidden", mode !== "edit");
   $("gatePhoneField")?.classList.toggle("hidden", mode !== "join");
+  $("gateEditIntro")?.classList.toggle("hidden", mode !== "edit");
+  $("gateCurrentRealField")?.classList.toggle("hidden", mode !== "edit");
+  $("gateCurrentPhoneField")?.classList.toggle("hidden", mode !== "edit");
+  $("gateNewPhoneField")?.classList.toggle("hidden", mode !== "edit");
   const label = $("gateSubmitLabel");
   if (label)
     label.textContent =
@@ -63,7 +68,9 @@ function setMode(next) {
         ? "SIGN IN"
         : mode === "join"
           ? "CREATE ACCOUNT"
-          : "CLAIM OWNER SEAT";
+          : mode === "edit"
+            ? "SAVE ACCOUNT"
+            : "CLAIM OWNER SEAT";
 }
 
 function heartbeatPayload(event = "heartbeat") {
@@ -109,11 +116,15 @@ async function authenticate(input) {
       ? "/api/register"
       : input.mode === "owner"
         ? "/api/claim-owner"
-        : "/api/login";
-  const body = { username: input.username, password: input.password };
+        : input.mode === "edit"
+          ? "/api/update-account"
+          : "/api/login";
+  const body = input.mode === "edit"
+    ? { currentUsername: input.currentUsername, currentRealName: input.currentRealName, currentPhone: input.currentPhone, password: input.password, username: input.username, phone: input.phone }
+    : { username: input.username, password: input.password };
   const token = captchaToken();
   if (token) body.hcaptchaToken = token;
-  if (input.mode !== "signin") body.realName = input.realName;
+  if (input.mode !== "signin" && input.mode !== "edit") body.realName = input.realName;
   if (input.mode === "join") body.phone = input.phone;
   const out = await request(path, body);
   try {
@@ -138,9 +149,13 @@ export async function gate() {
   const submit = $("gateSubmit");
   const label = $("gateSubmitLabel");
   const user = $("gateUser");
+  const newUser = $("gateNewUser");
   const pass = $("gatePass");
   const real = $("gateReal");
   const phone = $("gatePhone");
+  const currentReal = $("gateCurrentReal");
+  const currentPhone = $("gateCurrentPhone");
+  const newPhone = $("gateNewPhone");
   const count = $("gateCount");
   if (!gate || !form || !user || !pass)
     throw new Error("Open account gate markup is missing.");
@@ -156,7 +171,7 @@ export async function gate() {
   setMode("signin");
   const statusPromise = request("/api/status");
 
-  for (const tab of [$("tabSignIn"), $("tabJoin"), $("tabOwner")]) {
+  for (const tab of [$("tabSignIn"), $("tabJoin"), $("tabEdit"), $("tabOwner")]) {
     tab?.addEventListener("click", () => {
       setMode(tab.dataset.mode);
       setMessage("");
@@ -175,10 +190,15 @@ export async function gate() {
         if (!username || !password)
           return setMessage("Enter your name and password.", "bad");
         if (
-          mode !== "signin" &&
+          mode !== "signin" && mode !== "edit" &&
           (username.length < 3 || username.length > 24 || realName.length < 2)
         ) {
           return setMessage("Enter a valid driver name and real name.", "bad");
+        }
+        if (mode === "edit") {
+          const nextPhone = newPhone?.value.trim() || "";
+          if (!currentReal?.value.trim() || !currentPhone?.value.trim() || !/^\+?[0-9][0-9 ()-]{6,22}$/.test(nextPhone))
+            return setMessage("Enter your current real name and phone, plus a valid new phone number.", "bad");
         }
         if (mode === "join" && !/^\+?[0-9][0-9 ()-]{6,22}$/.test(phoneNumber)) {
           return setMessage(
@@ -192,10 +212,13 @@ export async function gate() {
         try {
           out = await authenticate({
             mode,
-            username,
+            username: mode === "edit" ? newUser.value.trim() : username,
             password,
             realName,
-            phone: phoneNumber,
+            phone: mode === "edit" ? newPhone.value.trim() : phoneNumber,
+            currentUsername: user.value.trim(),
+            currentRealName: currentReal?.value.trim() || "",
+            currentPhone: currentPhone?.value.trim() || "",
           });
         } catch {
           out = { ok: false, code: "network", message: MESSAGES.network };
@@ -209,6 +232,12 @@ export async function gate() {
             out?.message || MESSAGES[out?.code] || MESSAGES.server,
             "bad",
           );
+        if (mode === "edit") {
+          setMessage("Account information updated. Sign in with the new driver name.", "good");
+          form.reset();
+          setMode("signin");
+          return;
+        }
         player = out.user;
         startHeartbeat();
         gate.classList.add("hidden");

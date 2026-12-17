@@ -13,6 +13,7 @@ import {
   loadSaves,
   loadSettings,
   saveAccount,
+  deleteAccount,
   saveSession,
   deleteSession,
   saveCareer,
@@ -847,6 +848,43 @@ async function api(req, res, pathname) {
       user: { id: user.id, username: user.username, admin: user.admin },
       admin: user.admin,
     });
+  }
+  if (pathname === "/api/update-account" && req.method === "POST") {
+    const body = await parseBody(req);
+    const currentUsername = String(body.currentUsername || "").trim();
+    const currentRealName = String(body.currentRealName || "").trim();
+    const currentPhone = String(body.currentPhone || "").trim();
+    const password = String(body.password || "");
+    const nextUsername = String(body.username || "").trim();
+    const nextPhone = String(body.phone || "").trim();
+    const user = accounts.get(currentUsername.toLowerCase());
+    if (!user || user.state === "suspended" || !(await passwordOk(password, user.password)))
+      return json(res, 401, { error: "invalid_credentials" });
+    if (user.realName !== currentRealName || (user.phone || "") !== currentPhone)
+      return json(res, 401, { error: "account_details_mismatch" });
+    if (!/^[A-Za-z0-9]{3,24}$/.test(nextUsername))
+      return json(res, 400, { error: "invalid_username" });
+    if (!/^\+?[0-9][0-9 ()-]{6,22}$/.test(nextPhone))
+      return json(res, 400, { error: "invalid_phone" });
+    const oldKey = user.username.toLowerCase();
+    const nextKey = nextUsername.toLowerCase();
+    const existing = accounts.get(nextKey);
+    if (existing && existing.id !== user.id)
+      return json(res, 409, { error: "username_taken" });
+    accounts.delete(oldKey);
+    user.username = nextUsername;
+    user.phone = nextPhone;
+    accounts.set(nextKey, user);
+    if (oldKey !== nextKey) deleteAccount(oldKey);
+    saveAccount(nextKey, user);
+    for (const room of rooms.values()) {
+      const player = room.players.find((item) => item.id === user.id);
+      if (player) {
+        player.username = user.username;
+        broadcast(room, "room", { room });
+      }
+    }
+    return json(res, 200, { user: { id: user.id, username: user.username, admin: user.admin } });
   }
   if (pathname === "/api/logout") {
     const token = cookie(req, "apex_session");

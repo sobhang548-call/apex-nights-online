@@ -194,6 +194,10 @@ export function saveAccount(key, user) {
   );
 }
 
+export function deleteAccount(key) {
+  db.prepare("DELETE FROM accounts WHERE username_key = ?").run(key);
+}
+
 export function saveSession(token, user) {
   db.prepare(
     `INSERT OR REPLACE INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)`,

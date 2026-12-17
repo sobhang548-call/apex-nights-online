@@ -113,7 +113,7 @@ export class OnlineRoam {
       def,
       owned.upgrades || {},
       purchasedCosmetics(this.game.save, player.carId),
-      { simple: true, x: pose.x, z: pose.z, yaw: pose.yaw },
+      { simple: true, driverName: player.username, x: pose.x, z: pose.z, yaw: pose.yaw },
     );
     vehicle.y = this.game.world?.groundHeightAt?.(pose.x, pose.z, 0) || 0;
     vehicle._groundY = vehicle.y;

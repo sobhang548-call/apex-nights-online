@@ -92,6 +92,8 @@ export class Vehicle {
     this.root.rotation.order = "YXZ";
     this.root.add(this.visual.root);
     scene.add(this.root);
+    this._driverLabel = null;
+    if (opts.driverName) this.setDriverLabel(opts.driverName);
 
     this.dims = this.visual.dims;
     this.mass = this.stats.mass;
@@ -1491,7 +1493,37 @@ export class Vehicle {
     };
   }
 
+  setDriverLabel(name) {
+    if (this._driverLabel) {
+      this.root.remove(this._driverLabel);
+      this._driverLabel.material.map?.dispose();
+      this._driverLabel.material.dispose();
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = 512; canvas.height = 96;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "rgba(4, 9, 14, 0.86)";
+    ctx.roundRect(6, 8, 500, 80, 16); ctx.fill();
+    ctx.font = "700 34px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(String(name || "DRIVER").slice(0, 24), 256, 48);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+    sprite.position.set(0, 3.6, 0); sprite.scale.set(4.8, 0.9, 1);
+    sprite.renderOrder = 20;
+    this.root.add(sprite);
+    this._driverLabel = sprite;
+  }
+
   dispose() {
+    if (this._driverLabel) {
+      this.root.remove(this._driverLabel);
+      this._driverLabel.material.map?.dispose();
+      this._driverLabel.material.dispose();
+      this._driverLabel = null;
+    }
     this.scene.remove(this.root);
     disposeCarModel(this.visual);
     if (this._beam) {

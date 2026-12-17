@@ -6751,6 +6751,16 @@ export class World {
         entryOpenAmt: 1,
         exitOpenAmt: 0,
         openAmt: 0,
+        exitCollider: {
+          minX: x - half + 0.8,
+          maxX: x + half - 0.8,
+          minZ: backZ - 0.16,
+          maxZ: backZ + 0.16,
+          y0: 0,
+          y1: 3.2,
+          tag: "parkour-door",
+        },
+        exitColliderActive: true,
       },
     ];
   }
@@ -10803,6 +10813,12 @@ export class World {
       bay.openAmt = bay.exitOpenAmt;
       bay.entryDoor.position.y = 1.6 + bay.entryOpenAmt * 3.2;
       bay.exitDoor.position.y = 1.6 + bay.exitOpenAmt * 3.2;
+      const blocked = bay.exitOpenAmt < 0.55;
+      if (blocked !== bay.exitColliderActive) {
+        bay.exitColliderActive = blocked;
+        if (blocked) this.addCollider(bay.exitCollider);
+        else this.removeCollider(bay.exitCollider);
+      }
     }
   }
 

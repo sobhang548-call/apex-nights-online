@@ -278,7 +278,7 @@ export class OnlineParkour {
         def,
         owned.upgrades || {},
         purchasedCosmetics(this.game.save, player.carId),
-        { simple: true, x: staging.x, z: staging.z, yaw: staging.yaw || 0 },
+        { simple: true, driverName: player.username, x: staging.x, z: staging.z, yaw: staging.yaw || 0 },
       );
       vehicle.y = staging.y;
       vehicle._groundY = staging.y;
