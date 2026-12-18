@@ -4,11 +4,17 @@ import { CARS, CAR_BY_ID, computeStats } from "../src/data.js";
 
 const EXPECTED = [
   ["solara", "convertible", "CONVERTIBLE GT"],
+  ["breeze", "convertible", "AFFORDABLE CONVERTIBLE"],
   ["trailmaster", "suv", "PERFORMANCE SUV"],
+  ["urbantrail", "suv", "COMPACT SUV"],
   ["imperial", "luxury", "LUXURY LIMOUSINE"],
+  ["velour", "luxury", "ENTRY LUXURY SEDAN"],
   ["grandline", "full-sedan", "FULL-SIZE SEDAN"],
+  ["executive300", "full-sedan", "FULL-SIZE FAMILY SEDAN"],
   ["courier", "van", "PREMIUM CITY VAN"],
+  ["familyline", "van", "PEOPLE VAN"],
   ["pico", "compact", "COMPACT HATCH"],
+  ["zip", "compact", "CITY COMPACT"],
 ];
 
 test("new vehicle categories are present in the public car catalogue", () => {
@@ -17,11 +23,11 @@ test("new vehicle categories are present in the public car catalogue", () => {
     assert.ok(car, `missing ${id}`);
     assert.equal(car.category, category);
     assert.equal(car.cls, cls);
-    assert.ok(car.shape.length > 3.8);
-    assert.ok(car.shape.width > 1.7);
-    assert.ok(car.shape.wheelbase > 2.4);
-    assert.ok(car.power > 150);
-    assert.ok(car.topSpeed > 190);
+    assert.ok(car.shape.length > 3.5);
+    assert.ok(car.shape.width > 1.6);
+    assert.ok(car.shape.wheelbase > 2.3);
+    assert.ok(car.power > 100);
+    assert.ok(car.topSpeed > 170);
   }
 });
 
@@ -45,4 +51,15 @@ test("the convertible has open-top geometry metadata and the full sedan is longe
   assert.equal(CAR_BY_ID.solara.shape.type, "convertible");
   assert.ok(CAR_BY_ID.grandline.shape.length > CAR_BY_ID.sp320.shape.length);
   assert.ok(CARS.includes(CAR_BY_ID.courier));
+});
+
+test("every requested category has multiple price points including affordable options", () => {
+  for (const category of ["convertible", "suv", "luxury", "full-sedan", "van", "compact"]) {
+    const cars = CARS.filter((car) => car.category === category);
+    assert.ok(cars.length >= 2, `${category} should have multiple models`);
+    assert.ok(Math.min(...cars.map((car) => car.price)) <= 68500);
+  }
+  assert.equal(CAR_BY_ID.zip.price, 12900);
+  assert.equal(CAR_BY_ID.breeze.price, 28500);
+  assert.equal(CAR_BY_ID.familyline.price, 24800);
 });

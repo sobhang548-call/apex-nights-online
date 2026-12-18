@@ -527,6 +527,26 @@ test("offline parkour answer covers both courses, sequential local and online tu
     assert.match(answer, rule);
 });
 
+test("offline city answer covers districts, facilities, the full race chain, and navigation", async (t) => {
+  const { answer } = await offlineAnswer(
+    t,
+    "What is in the city, what races and facilities can I find, and how do I navigate?",
+  );
+  for (const rule of [
+    /Dockside.*Coastline.*Sunset District.*Downtown.*Midtown/i,
+    /Northgate.*Foundry.*West End.*Ring Highway/i,
+    /Dockside Sprint.*Sunset Strip.*Downtown Dash.*Neon Mile.*Harbor GP/i,
+    /Industrial Loop.*Coast Run.*Zenith Run.*Midtown Mayhem.*Ring of Fire/i,
+    /King of the City.*City Legend/i,
+    /APEX GARAGE.*APEX MOTORS/i,
+    /fuel stations.*extra garages/i,
+    /speed traps.*drift zones.*airports.*landmarks/i,
+    /cyan navigation beacon/i,
+    /Amber means available.*green means won.*grey means locked/i,
+  ])
+    assert.match(answer, rule);
+});
+
 test("offline weather answer explains automatic changes and their handling effect", async (t) => {
   const { answer } = await offlineAnswer(
     t,
