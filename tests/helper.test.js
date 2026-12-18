@@ -431,6 +431,23 @@ test("offline fallback explains account-scoped cloud saves and conflict reconcil
     assert.match(answer, rule);
 });
 
+test("offline fallback explains airport, bus terminal, fuel station, garage, map, and tower landmarks", async (t) => {
+  const { answer } = await offlineAnswer(
+    t,
+    "Where are the airport, bus terminal, fuel stations, APEX Garage, map, and APEX Tower?",
+  );
+  for (const rule of [
+    /AIRPORT.*AIRFIELD/i,
+    /BUS TERMINAL/i,
+    /FUEL STATIONS.*pump/i,
+    /APEX GARAGE.*repair.*custom/i,
+    /APEX MOTORS/i,
+    /APEX TOWER/i,
+    /cyan navigation beacon/i,
+  ])
+    assert.match(answer, rule);
+});
+
 test("offline fallback explains current career condition, fuel, garage, fleet, and dealer rules", async (t) => {
   const { answer } = await offlineAnswer(
     t,
