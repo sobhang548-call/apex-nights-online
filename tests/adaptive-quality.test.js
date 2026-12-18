@@ -192,7 +192,7 @@ test("performance mode slows moving daylight shadow refreshes to protect high-sp
   assert.equal(shadowInterval({ ...base, quality: "ultra" }), 1 / 30);
 });
 
-test("the renderer combines saved scale and traffic choices with the adaptive profile", async () => {
+test("renderer combines saved scale and traffic choices with the adaptive profile", async () => {
   const main = normalizeCode(await readFile(
     new URL("../src/main.js", import.meta.url),
     "utf8",
@@ -218,6 +218,10 @@ test("the renderer combines saved scale and traffic choices with the adaptive pr
     main,
     /shadowInterval\(\{[^\n]*lean: leanGpu,[^\n]*split: splitDriving,[^\n]*quality: effQuality\(\),[^\n]*relief: adaptiveQuality\.profile\.shadowRelief/,
   );
+  assert.match(main, /powerPreference: 'high-performance'/);
+  assert.match(main, /desynchronized: true/);
+  assert.match(main, /const drivingTrafficTarget = \(q, speedKmh = 0\) =>/);
+  assert.match(main, /speedKmh > 170 \? 0\.62 : speedKmh > 90 \? 0\.8 : 1/);
 });
 
 test("visible frame measurements reapply render and traffic cost when the governor changes level", async () => {
@@ -232,7 +236,7 @@ test("visible frame measurements reapply render and traffic cost when the govern
   assert.match(main, /const priorPixelRatio = pixelRatio\(\);/);
   assert.match(
     main,
-    /if \(pixelRatio\(\) !== priorPixelRatio\) applyQualityPost\(\);\s*else applyPostLook\(\);\s*traffic\.setCount\(trafficTarget\(effQuality\(\)\)\);/,
+    /if \(pixelRatio\(\) !== priorPixelRatio\) applyQualityPost\(\);\s*else applyPostLook\(\);\s*traffic\.setCount\(drivingTrafficTarget\(effQuality\(\), speedKmh\)\);/,
   );
   assert.match(main, /adaptiveQuality\.reset\(\)/);
 });

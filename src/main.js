@@ -151,6 +151,9 @@ async function boot() {
     canvas,
     antialias: false,
     powerPreference: "high-performance",
+    // Let the browser present completed frames with less compositor waiting.
+    // This is a scheduling hint, not a request to consume all CPU/GPU memory.
+    desynchronized: true,
     stencil: false,
   });
   canvas.addEventListener("webglcontextlost", (event) => {
@@ -290,6 +293,15 @@ async function boot() {
         ((save.settings.trafficDensity ?? 100) / 100),
       adaptiveQuality.profile,
     );
+  // At high speed the player covers more road per frame and distant traffic
+  // contributes little to the picture, but it still costs routing, collision
+  // and draw work. Keep normal traffic at city speeds and reserve headroom for
+  // the driving car/camera only when the car is moving fast enough to expose
+  // that work as a hitch.
+  const drivingTrafficTarget = (q, speedKmh = 0) => {
+    const reserve = speedKmh > 170 ? 0.62 : speedKmh > 90 ? 0.8 : 1;
+    return Math.max(0, Math.round(trafficTarget(q) * reserve));
+  };
   const renderScaleFactor = () =>
     effectiveRenderScale(
       save.settings.renderScale ?? 100,
@@ -1098,6 +1110,7 @@ async function boot() {
   let towerPrevYaw = game.player.yaw;
   let towerEntryLatched = false;
   let towerOnlineOpened = false;
+  let trafficSpeedTier = -1;
 
   function animate(now) {
     requestAnimationFrame(animate);
@@ -1176,6 +1189,15 @@ async function boot() {
       if (simSteps === 0) input.endFrame();
       simAcc = Math.max(0, simAcc - SIM_STEP);
       simSteps++;
+    }
+
+    // Change the pooled traffic count only when crossing a speed tier; avoiding
+    // a rebuild on every frame keeps this relief itself off the frame budget.
+    const speedKmh = game.player?.speedKmh ?? 0;
+    const nextTrafficSpeedTier = speedKmh > 170 ? 2 : speedKmh > 90 ? 1 : 0;
+    if (nextTrafficSpeedTier !== trafficSpeedTier) {
+      trafficSpeedTier = nextTrafficSpeedTier;
+      traffic.setCount(drivingTrafficTarget(effQuality(), speedKmh));
     }
 
     // Bloom is a neon tool. In daylight a 0.34-strength threshold at 0.86
@@ -1286,7 +1308,7 @@ async function boot() {
       world.performanceRelief = adaptiveQuality.profile.shadowRelief;
       if (pixelRatio() !== priorPixelRatio) applyQualityPost();
       else applyPostLook();
-      traffic.setCount(trafficTarget(effQuality()));
+      traffic.setCount(drivingTrafficTarget(effQuality(), speedKmh));
       renderer.shadowMap.needsUpdate = true;
     }
 
