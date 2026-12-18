@@ -24,6 +24,15 @@ import {
   loadActivityEvents,
   saveActivityEvent,
 } from "./persistence.mjs";
+import {
+  getParkourCourse,
+  createParkourEvent,
+  tickParkour,
+  parkourActiveAttempt,
+  recordParkourCheckpoint,
+  finishParkourAttempt,
+  rankParkourAttempts,
+} from "../src/game/parkour.js";
 
 const root = resolve(fileURLToPath(new URL("../dist/", import.meta.url)));
 const port = Number(process.env.PORT || 10000);
@@ -725,6 +734,8 @@ function createRoom(user) {
     startedAt: null,
     startAt: null,
     seed: null,
+    parkour: null,
+    parkourSignature: "",
     expiresAt: t + 1800000,
   };
   room.players.push(playerFor(user, 1, 0));
@@ -753,10 +764,42 @@ function clearRace(room) {
   room.startedAt = null;
   room.startAt = null;
   room.seed = null;
+  room.parkour = null;
+  room.parkourSignature = "";
   for (const p of room.players) {
     p.result = null;
     p.lastState = null;
   }
+}
+function parkourSignature(event) {
+  if (!event) return "none";
+  return `${event.phase}:${event.activeIndex}:${event.attempts.map((a) => `${a.status}:${a.checkpoint}:${a.timeMs ?? ""}`).join(",")}`;
+}
+function broadcastParkour(room) {
+  const event = room.parkour;
+  if (!event) return;
+  const extra = { event };
+  if (event.phase === "results")
+    extra.ranking = rankParkourAttempts(event).map((attempt) => attempt.playerId);
+  broadcast(room, "parkour", extra);
+  room.parkourSignature = parkourSignature(event);
+}
+function tickRoomParkour(room, at = now()) {
+  if (!room.parkour) return false;
+  const event = room.parkour;
+  const before = parkourSignature(event);
+  tickParkour(event, at);
+  const active = parkourActiveAttempt(event);
+  if (event.phase === "running" && active) {
+    const player = room.players.find((item) => item.id === active.playerId);
+    if (!player?.ws) finishParkourAttempt(event, active.playerId, "disconnect", at);
+  }
+  const after = parkourSignature(event);
+  if (after !== before || after !== room.parkourSignature) {
+    broadcastParkour(room);
+    return true;
+  }
+  return false;
 }
 async function api(req, res, pathname) {
   if (pathname === "/api/health")
@@ -1380,6 +1423,67 @@ wss.on("connection", (ws) => {
       clearRace(room);
       broadcast(room, "room", { room: snapshot(room) });
     } else if (
+      body.type === "parkour" &&
+      room.hostId === p.id &&
+      room.status === "roam" &&
+      !room.parkour &&
+      getParkourCourse(body.courseId) &&
+      room.players.length >= 2 &&
+      room.players.every((x) => x.ws)
+    ) {
+      room.parkour = createParkourEvent(
+        body.courseId,
+        room.players.map((item) => ({ id: item.id, number: item.number })),
+        t,
+      );
+      room.parkourSignature = "";
+      broadcastParkour(room);
+    } else if (
+      body.type === "parkourCheckpoint" &&
+      room.parkour &&
+      room.parkour.phase === "running" &&
+      parkourActiveAttempt(room.parkour)?.playerId === p.id &&
+      Number.isSafeInteger(body.index)
+    ) {
+      tickRoomParkour(room, t);
+      const event = room.parkour;
+      const active = parkourActiveAttempt(event);
+      const course = getParkourCourse(event.courseId);
+      const gate = course?.gates[body.index];
+      const state = p.lastState;
+      if (
+        active?.playerId === p.id &&
+        gate &&
+        state &&
+        (state.x - gate.x) ** 2 +
+            (state.y - gate.y) ** 2 +
+            (state.z - gate.z) ** 2 <=
+          course.gateRadius ** 2
+      ) {
+        recordParkourCheckpoint(event, p.id, body.index, t);
+        tickRoomParkour(room, t);
+        if (event.phase === "results") broadcastParkour(room);
+        else if (room.parkourSignature !== parkourSignature(event))
+          broadcastParkour(room);
+      }
+    } else if (
+      body.type === "parkourForfeit" &&
+      room.parkour &&
+      ["countdown", "running"].includes(room.parkour.phase) &&
+      parkourActiveAttempt(room.parkour)?.playerId === p.id
+    ) {
+      finishParkourAttempt(room.parkour, p.id, "forfeit", t);
+      tickRoomParkour(room, t);
+      broadcastParkour(room);
+    } else if (
+      body.type === "parkourReturn" &&
+      room.hostId === p.id &&
+      room.parkour?.phase === "results"
+    ) {
+      room.parkour = null;
+      room.parkourSignature = "";
+      broadcast(room, "parkour", { event: null });
+    } else if (
       body.type === "race" &&
       room.hostId === p.id &&
       room.status === "roam" &&
@@ -1454,6 +1558,10 @@ wss.on("connection", (ws) => {
     if (p2?.ws === ws) p2.ws = null;
   });
 });
+const parkourTicker = setInterval(() => {
+  for (const room of rooms.values()) tickRoomParkour(room);
+}, 100);
+parkourTicker.unref?.();
 server.listen(port, () =>
   console.log(`APEX NIGHTS Node server listening on ${port}`),
 );
