@@ -2,7 +2,7 @@
 // rivals and split/online sessions, and hands presentation/results to Game and HUD.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { RACES, RACE_BY_ID, CAR_BY_ID, emptyCosmetics } from "../data.js";
+import { CARS, RACES, RACE_BY_ID, CAR_BY_ID, emptyCosmetics } from "../data.js";
 import { clamp, wrapAngle, createCanvas } from "../util.js";
 import { writeSave } from "../storage.js";
 import { Vehicle } from "../car/vehicle.js";
@@ -40,6 +40,27 @@ const ROUTE_CHAMFER = 18;
 // 45° face across the outside barrier corner so a car running wide glances off
 // on a long diagonal instead of hooking the square edge.
 const CORNER_BEVEL = 5.0;
+
+function hashSeed(value) {
+  let h = 2166136261;
+  for (const ch of String(value)) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function carPerformance(car) {
+  return car.topSpeed * 0.42 + car.power * 0.11 + car.grip * 55 + car.handling * 35;
+}
 
 function barrierTexture() {
   const { canvas, ctx } = createCanvas(128, 64);
@@ -134,6 +155,7 @@ export class RaceManager {
     this.onlineSession = null;
     this.remotes = [];
     this.onlineStartAt = null;
+    this._raceStarts = 0;
   }
 
   get active() {
@@ -184,6 +206,8 @@ export class RaceManager {
     }
     this.abort();
     this.race = race;
+    this._raceStarts++;
+    this._opponentSeed = hashSeed(`${id}:${this._raceStarts}`);
     this._lastRaceId = id;
     this.lap = 1;
     this.nextIdx = 0;
@@ -1601,8 +1625,31 @@ export class RaceManager {
     const rz = -Math.sin(yaw);
     this.rivals.length = 0;
 
-    this.race.rivals.forEach((carId, i) => {
-      const def = CAR_BY_ID[carId] || CAR_BY_ID.sp320;
+    const diff = clamp(Number(this.race.difficulty) || 1, 1, 5.5);
+    const random = seededRandom(this._opponentSeed || hashSeed(this.race.id));
+    const requested = this.race.rivals.length;
+    const unlocked = CARS.filter((car) => !car.unlockWins);
+    const locked = CARS.filter((car) => car.unlockWins);
+    const ranked = [...unlocked, ...locked].sort(
+      (a, b) => carPerformance(a) - carPerformance(b),
+    );
+    // Difficulty selects a performance band rather than one fixed model. The
+    // seeded spread makes each start different while keeping progression clear.
+    const centre = (diff - 1) / 4.5;
+    const band = 0.22 + diff * 0.035;
+    const candidates = ranked.filter((car, index) => {
+      const rank = index / Math.max(1, ranked.length - 1);
+      return Math.abs(rank - centre) <= band || (diff >= 4.6 && car.unlockWins);
+    });
+    const pool = candidates.length ? candidates : ranked;
+    const chosen = [];
+    for (let i = 0; i < requested; i++) {
+      const available = pool.filter((car) => !chosen.includes(car));
+      const source = available.length ? available : pool;
+      chosen.push(source[Math.floor(random() * source.length)]);
+    }
+
+    chosen.forEach((def, i) => {
       const side = i % 2 === 0 ? -3.6 : 3.6;
       const back = 7 + i * 8;
       const x = start.x - fx * back + rx * side;
@@ -1655,6 +1702,12 @@ export class RaceManager {
         // two of them chased the same line all race and spent it leaning on
         // the separation push.
         laneBias: ((i % 3) - 1) * 2.4,
+        // Seeded driver traits create separation even for similar cars.
+        skill: clamp(0.72 + diff * 0.045 + (random() - 0.5) * 0.16, 0.68, 0.99),
+        reaction: 0.82 + random() * 0.18,
+        aggression: clamp(0.35 + diff * 0.075 + random() * 0.25, 0.35, 0.98),
+        draftTimer: 0,
+        targetLane: ((i % 3) - 1) * 2.4,
       });
     });
   }
@@ -1959,6 +2012,9 @@ export class RaceManager {
       r.aiIdx = aiP.i;
       const rivalS = r.routeS + (r.lap - 1) * this.routeTotal;
       const rubber = clamp(1 + (playerS - rivalS) * 0.0018, 0.97, 1.12);
+      const skill = r.skill || 0.82;
+      const aggression = r.aggression || 0.55;
+      r.draftTimer = Math.max(0, (r.draftTimer || 0) - dt);
       const vmax = (v.stats.topSpeed || 240) / 3.6;
       const grip = Math.max(0.35, v.gripNow || v.stats.grip || 1);
       const gripCircle = 9.81 * 1.04 * grip;
@@ -1994,7 +2050,7 @@ export class RaceManager {
       // The rubber band may only lift straight-line pace. Scaling the corner
       // limit with it put trailing cars into junctions above the grip the
       // profile was built for, and they spun on entry.
-      let target = Math.min(vmax * pace * rubber, profile);
+      let target = Math.min(vmax * pace * rubber * (0.94 + skill * 0.08), profile);
       // Only a car that is genuinely off the course gets a crawl cap. A few
       // metres of offset is normal racing width; clamping at 5 m used to
       // slam a 190 km/h car onto the pedal and pitch it into the barriers.
@@ -2011,6 +2067,11 @@ export class RaceManager {
         if (ahead > gap || ahead < -6) return;
         const side = dx * rx + dz * rz;
         if (Math.abs(side) > 3.2) return;
+        if (ahead > 5 && ahead < 18 && Math.abs(side) < 1.35 && otherSpeed > speed * 0.72) {
+          // A clean nose-to-tail line gives a short, bounded slipstream boost.
+          r.draftTimer = Math.min(1.2, r.draftTimer + dt * (0.7 + skill * 0.5));
+          target += Math.min(4.5, otherSpeed * 0.09) * (0.5 + skill * 0.5);
+        }
         // Latch the passing side until the manoeuvre clears, rather than
         // switching each time the lead car crosses our centreline.
         const want =
@@ -2029,7 +2090,7 @@ export class RaceManager {
         if (Math.abs(dodge) < push) dodge = want * push;
         if (ahead < 10 && allowFollow) {
           const follow = Math.max(5, otherSpeed + Math.max(0, ahead - 5) * 1.7);
-          target = Math.min(target, follow);
+            target = Math.min(target, follow + aggression * 1.8);
         }
       };
       if (traffic)
@@ -2064,15 +2125,19 @@ export class RaceManager {
         r.passHold = Math.max(0, (r.passHold || 0) - dt);
         if (!r.passHold) r.passSide = 0;
       }
-      const wantedBias = clamp(r.laneBias + dodge, -4.5, 4.5);
+      // Skilled, aggressive drivers defend the inside when leading and commit
+      // to a pass longer; cautious drivers leave a wider margin at corner entry.
+      const leading = rivalS > playerS + 18;
+      const defensive = leading && bend > 0.008 ? -Math.sign(r.laneBias || 1) * aggression : 0;
+      const wantedBias = clamp(r.laneBias + defensive + dodge, -4.5, 4.5);
       // Keep real lane width at speed, but slew changes slowly: fading the
       // width itself collapsed three rivals onto the same racing line.
       r.aimBias =
         (r.aimBias ?? r.laneBias) +
         clamp(
           wantedBias - (r.aimBias ?? r.laneBias),
-          -dt * (speed > 30 ? 1.4 : 3),
-          dt * (speed > 30 ? 1.4 : 3),
+          -dt * (speed > 30 ? 1.4 : 3) * (r.reaction || 0.9),
+          dt * (speed > 30 ? 1.4 : 3) * (r.reaction || 0.9),
         );
       const bias = r.aimBias;
       const aimX = aim.x + Math.cos(aim.yaw) * bias;
@@ -2163,7 +2228,8 @@ export class RaceManager {
         slipping || r.brake > 0.08
           ? 0
           : clamp((target - speed) / 3.5, 0.06, 1) *
-            clamp(1 - latUse * 0.4, 0.45, 1);
+            clamp(1 - latUse * (0.48 - skill * 0.12), 0.45, 1) *
+            (r.draftTimer > 0 ? 1.06 : 1);
       r.throttle = clamp(
         (r.throttle || 0) +
           clamp(wantThrottle - (r.throttle || 0), -5 * dt, 1.8 * dt),

@@ -17,6 +17,17 @@ const EXPECTED = [
   ["zip", "compact", "CITY COMPACT"],
 ];
 
+const ADDED_IDS = EXPECTED.map(([id]) => id);
+const LOCKED_IDS = [
+  "aero",
+  "apexr",
+  "velocita",
+  "eclipsegt",
+  "nightdrive",
+  "royalawd",
+  "monarchx",
+];
+
 test("new vehicle categories are present in the public car catalogue", () => {
   for (const [id, category, cls] of EXPECTED) {
     const car = CAR_BY_ID[id];
@@ -62,4 +73,15 @@ test("every requested category has multiple price points including affordable op
   assert.equal(CAR_BY_ID.zip.price, 12900);
   assert.equal(CAR_BY_ID.breeze.price, 28500);
   assert.equal(CAR_BY_ID.familyline.price, 24800);
+});
+
+test("added cars precede the final locked-car catalogue block", () => {
+  const positions = new Map(CARS.map((car, index) => [car.id, index]));
+  const lastAdded = Math.max(...ADDED_IDS.map((id) => positions.get(id)));
+  const firstLocked = Math.min(...LOCKED_IDS.map((id) => positions.get(id)));
+  assert.ok(lastAdded < firstLocked);
+  assert.deepEqual(
+    CARS.slice(-LOCKED_IDS.length).map((car) => car.id),
+    LOCKED_IDS,
+  );
 });
