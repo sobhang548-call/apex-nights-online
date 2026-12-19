@@ -902,7 +902,7 @@ export class LocalMulti {
           html = `<b class="count go">GO</b><span class="split-pos">${course.name}</span>`;
         } else {
           html = splitRun.active
-            ? `<b>${(splitRun.remainingMs / 1000).toFixed(1)} S</b><span class="split-pos">GATE ${splitRun.checkpoint + 1}/${splitRun.totalGates}</span>`
+            ? `<b>${(splitRun.elapsedMs / 1000).toFixed(1)} S</b><span class="split-pos">GATE ${splitRun.checkpoint + 1}/${splitRun.totalGates}</span>`
             : `<b>WAITING · P${splitRun.number}</b><span class="split-pos">TURN ${splitRun.number}/${this.players.length}</span>`;
         }
       } else if (attempt.status === "finished") {

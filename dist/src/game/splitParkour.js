@@ -165,6 +165,10 @@ export class SplitParkourCoordinator {
             )
           : 0,
       go: this.event.phase === "running" && this.clockMs < this._goUntilMs,
+      elapsedMs:
+        this.event.phase === "running" && this.event.turnStartedAt != null
+          ? Math.max(0, this.clockMs - this.event.turnStartedAt)
+          : 0,
       remainingMs:
         this.event.deadlineAt == null
           ? null

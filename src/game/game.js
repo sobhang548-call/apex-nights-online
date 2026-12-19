@@ -1014,6 +1014,11 @@ export class Game {
     this._onlineResults = null;
     this.hud.hideResults();
     this.state = "play";
+    this.toast(
+      "PARKOUR BRIEFING",
+      `${session.course.name}: drive through every gate in order`,
+      "Drivers take turns. Only the active driver moves; lowest clean time wins.",
+    );
     return true;
   }
 
@@ -1205,6 +1210,12 @@ export class Game {
     this.camera.setMode("chase");
     multi.snapCameras();
     this.audio.ui();
+    const course = multi.splitParkour.course;
+    this.toast(
+      "PARKOUR BRIEFING",
+      `${course?.name || "PARKOUR"}: drive through every gate in order`,
+      "Drivers take turns. Only the active driver moves; lowest clean time wins.",
+    );
     return true;
   }
 
