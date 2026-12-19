@@ -75,6 +75,7 @@ export class SplitParkourCoordinator {
         number: p.number || p.slot + 1,
       })),
       0,
+      { unlimited: true },
     );
     this.saved = players.map((p) => ({
       slot: p.slot,

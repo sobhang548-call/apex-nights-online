@@ -105,6 +105,7 @@ function validParkourEvent(value) {
   if (
     !exactKeys(value, [
       "courseId",
+      "unlimited",
       "phase",
       "activeIndex",
       "countdownEndsAt",
@@ -118,6 +119,7 @@ function validParkourEvent(value) {
   const course = getParkourCourse(value.courseId);
   if (
     !course ||
+    typeof value.unlimited !== "boolean" ||
     !["countdown", "running", "intermission", "results"].includes(
       value.phase,
     ) ||
@@ -159,7 +161,7 @@ function validParkourEvent(value) {
     if (attempt.status === "finished") {
       if (
         attempt.timeMs === null ||
-        attempt.timeMs > course.limitMs ||
+        (!value.unlimited && attempt.timeMs > course.limitMs) ||
         attempt.reason !== "finished" ||
         attempt.checkpoint !== course.gates.length
       )
@@ -202,7 +204,8 @@ function validParkourEvent(value) {
       value.nextTurnAt === null &&
       value.attempts.every(terminal) &&
       value.turnStartedAt !== null &&
-      value.deadlineAt !== null
+      (value.unlimited ? value.deadlineAt === null :
+        value.deadlineAt === value.turnStartedAt + course.limitMs)
     );
   }
   if (value.activeIndex >= value.attempts.length) return false;
@@ -226,7 +229,9 @@ function validParkourEvent(value) {
   }
   if (
     value.turnStartedAt === null ||
-    value.deadlineAt !== value.turnStartedAt + course.limitMs
+    (value.unlimited
+      ? value.deadlineAt !== null
+      : value.deadlineAt !== value.turnStartedAt + course.limitMs)
   )
     return false;
   if (value.phase === "running") {

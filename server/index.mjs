@@ -1435,6 +1435,7 @@ wss.on("connection", (ws) => {
         body.courseId,
         room.players.map((item) => ({ id: item.id, number: item.number })),
         t,
+        { unlimited: true },
       );
       room.parkourSignature = "";
       broadcastParkour(room);

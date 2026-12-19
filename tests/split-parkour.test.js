@@ -331,15 +331,16 @@ test("P1 gamepad reset and guest gamepad reset work on their own active turns", 
   assert.equal(coordinator.event.attempts[1].reason, "reset");
 });
 
-test("an expired active turn records timeout DNF through the portable state machine", () => {
+test("an active multiplayer turn remains running beyond the former course limit", () => {
   const { coordinator } = makeHarness([0, 1]);
   coordinator.start("stunt");
   coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
   coordinator.update(PARKOUR_BY_ID.stunt.limitMs / 1000 + 0.001);
 
-  assert.equal(coordinator.event.attempts[0].status, "dnf");
-  assert.equal(coordinator.event.attempts[0].reason, "timeout");
-  assert.equal(coordinator.event.phase, "intermission");
+  assert.equal(coordinator.event.unlimited, true);
+  assert.equal(coordinator.event.deadlineAt, null);
+  assert.equal(coordinator.event.attempts[0].status, "running");
+  assert.equal(coordinator.event.phase, "running");
 });
 
 test("results rank finish time first and break ties in favor of the lower player number", () => {

@@ -94,6 +94,27 @@ test("countdown starts the active clock at its scheduled boundary", () => {
   assert.equal(parkourActiveAttempt(value).status, "running");
 });
 
+test("unlimited multiplayer events never timeout and can finish beyond the course limit", () => {
+  const value = createParkourEvent("stunt", players, 5000, { unlimited: true });
+  assert.equal(value.unlimited, true);
+  tickParkour(value, value.countdownEndsAt);
+  assert.equal(value.deadlineAt, null);
+  const finishAt = value.turnStartedAt + PARKOUR_BY_ID.stunt.limitMs + 5000;
+  tickParkour(value, finishAt);
+  assert.equal(value.phase, "running");
+  for (let index = 0; index < PARKOUR_BY_ID.stunt.gates.length; index++) {
+    assert.equal(
+      recordParkourCheckpoint(value, "player-1", index, finishAt + index),
+      true,
+    );
+  }
+  assert.equal(value.attempts[0].status, "finished");
+  assert.equal(
+    value.attempts[0].timeMs,
+    PARKOUR_BY_ID.stunt.limitMs + 5000 + PARKOUR_BY_ID.stunt.gates.length - 1,
+  );
+});
+
 test("only the active player can advance the next ordered checkpoint", () => {
   const value = running(event(), 4000);
   assert.equal(recordParkourCheckpoint(value, "player-2", 0, 4100), false);

@@ -96,7 +96,12 @@ export function getParkourCourse(value) {
     : null;
 }
 
-export function createParkourEvent(courseId, participants, now) {
+export function createParkourEvent(
+  courseId,
+  participants,
+  now,
+  { unlimited = false } = {},
+) {
   const course = getParkourCourse(courseId);
   if (!course || !Number.isSafeInteger(now) || now < 0)
     throw new TypeError("Invalid parkour event");
@@ -105,6 +110,7 @@ export function createParkourEvent(courseId, participants, now) {
     throw new TypeError("Invalid parkour participants");
   return {
     courseId,
+    unlimited: unlimited === true,
     phase: "countdown",
     activeIndex: 0,
     countdownEndsAt: now + PARKOUR_COUNTDOWN_MS,
@@ -139,7 +145,9 @@ function startTurn(event) {
   const attempt = parkourActiveAttempt(event);
   event.phase = "running";
   event.turnStartedAt = event.countdownEndsAt;
-  event.deadlineAt = event.turnStartedAt + course.limitMs;
+  event.deadlineAt = event.unlimited
+    ? null
+    : event.turnStartedAt + course.limitMs;
   attempt.status = "running";
   attempt.reason = null;
 }
@@ -158,7 +166,11 @@ export function finishParkourAttempt(event, playerId, reason, now) {
   attempt.status = finished ? "finished" : "dnf";
   attempt.reason = finished ? "finished" : reason;
   attempt.timeMs = finished
-    ? Math.max(0, Math.min(now, event.deadlineAt) - event.turnStartedAt)
+    ? Math.max(
+        0,
+        (event.deadlineAt === null ? now : Math.min(now, event.deadlineAt)) -
+          event.turnStartedAt,
+      )
     : null;
   event.phase = "intermission";
   event.nextTurnAt = now + PARKOUR_INTERMISSION_MS;
@@ -174,7 +186,7 @@ export function recordParkourCheckpoint(event, playerId, index, now) {
     !Number.isSafeInteger(index) ||
     index !== attempt.checkpoint ||
     now < event.turnStartedAt ||
-    now >= event.deadlineAt
+    (event.deadlineAt !== null && now >= event.deadlineAt)
   )
     return false;
   const course = PARKOUR_BY_ID[event.courseId];
@@ -190,7 +202,11 @@ export function tickParkour(event, now) {
     startTurn(event);
     return true;
   }
-  if (event.phase === "running" && now >= event.deadlineAt) {
+  if (
+    event.phase === "running" &&
+    event.deadlineAt !== null &&
+    now >= event.deadlineAt
+  ) {
     finishParkourAttempt(
       event,
       parkourActiveAttempt(event).playerId,

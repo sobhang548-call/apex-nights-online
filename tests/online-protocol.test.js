@@ -527,6 +527,26 @@ test("parkour events enforce phase clocks and ordered attempt states", () => {
     );
 });
 
+test("unlimited parkour wire events allow null deadlines and long finished times", () => {
+  const event = createParkourEvent(
+    "stunt",
+    [{ id: player.id, number: 1 }],
+    4000,
+    { unlimited: true },
+  );
+  tickParkour(event, event.countdownEndsAt);
+  const finishAt = event.turnStartedAt + PARKOUR_BY_ID.stunt.limitMs + 5000;
+  event.attempts[0].checkpoint = PARKOUR_BY_ID.stunt.gates.length;
+  finishParkourAttempt(event, player.id, "finished", finishAt);
+  const packet = { type: "parkour", seq: 14, event };
+  assert.equal(event.deadlineAt, null);
+  assert.equal(event.attempts[0].timeMs, PARKOUR_BY_ID.stunt.limitMs + 5000);
+  assert.deepEqual(
+    decodeServerMessage(JSON.stringify(packet)),
+    packet,
+  );
+});
+
 test("parkour results require the exact server-issued ranking order", () => {
   const otherId = "22222222-2222-4222-8222-222222222222";
   const event = createParkourEvent(
