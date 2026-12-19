@@ -412,6 +412,42 @@ test("a faster later turn wins, while DNF rows follow finishers", () => {
   assert.equal(rows[2].status, "dnf");
 });
 
+test("all four sequential drivers appear in final rankings ordered by recorded time", () => {
+  const { coordinator, game, calls } = makeHarness([0, 1, 2, 3]);
+  coordinator.start("stunt");
+
+  coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
+  coordinator.update(3);
+  finishActive(coordinator);
+  coordinator.update(PARKOUR_INTERMISSION_MS / 1000);
+
+  coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
+  coordinator.update(1);
+  finishActive(coordinator);
+  coordinator.update(PARKOUR_INTERMISSION_MS / 1000);
+
+  coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
+  coordinator.update(2);
+  finishActive(coordinator);
+  coordinator.update(PARKOUR_INTERMISSION_MS / 1000);
+
+  coordinator.update(PARKOUR_COUNTDOWN_MS / 1000);
+  coordinator.update(0.5);
+  finishActive(coordinator);
+  coordinator.update(PARKOUR_INTERMISSION_MS / 1000);
+
+  assert.equal(coordinator.event.phase, "results");
+  const payload = calls.results.at(-1);
+  assert.deepEqual(payload.results.map((row) => row.number), [4, 2, 3, 1]);
+  assert.deepEqual(payload.results.map((row) => row.position), [1, 2, 3, 4]);
+  assert.deepEqual(
+    payload.results.map((row) => row.status),
+    ["finished", "finished", "finished", "finished"],
+  );
+  assert.equal(payload.parkour.winner.number, 4);
+  assert.equal(game.state, "splitResults");
+});
+
 test("all-DNF results do not invent a finish-time winner", () => {
   const { coordinator, calls } = makeHarness([0, 1]);
   coordinator.start("jump");
