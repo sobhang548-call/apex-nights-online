@@ -51,8 +51,11 @@ export class ChaseCamera {
   }
 
   update(dt, car, input) {
-    this.t += dt;
-    this.trauma = Math.max(0, this.trauma - dt * 1.5);
+    // Rendering may follow several fixed simulation steps. A large catch-up
+    // delta would make the chase rig jump toward its target in one frame.
+    const viewDt = clamp(Number.isFinite(dt) ? dt : 1 / 60, 0, 1 / 30);
+    this.t += viewDt;
+    this.trauma = Math.max(0, this.trauma - viewDt * 1.9);
 
     if (input && this.mode === "chase") {
       const { dx, dy } = input.consumeMouse();
@@ -63,8 +66,8 @@ export class ChaseCamera {
       }
       this.manualTimer = Math.max(0, this.manualTimer - dt);
       if (this.manualTimer <= 0 && !input.dragging) {
-        this.orbitYaw = damp(this.orbitYaw, 0, 2.2, dt);
-        this.orbitPitch = damp(this.orbitPitch, 0, 2.2, dt);
+        this.orbitYaw = damp(this.orbitYaw, 0, 2.2, viewDt);
+        this.orbitPitch = damp(this.orbitPitch, 0, 2.2, viewDt);
       }
     }
 
@@ -86,7 +89,7 @@ export class ChaseCamera {
       // are the car's own travel, but `heave` is suspension noise at wheel frequency.
       // In split only player one can reach this mode (the camera keys are bound to
       // the keyboard), so raw heave put a vibration in his view that no guest had.
-      this.pos.y = damp(this.pos.y, 1.16 + cy + car.heave * 0.5, 16, dt);
+      this.pos.y = damp(this.pos.y, 1.16 + cy + car.heave * 0.5, 16, viewDt);
       this.pos.z = car.pos.z + f.z * nose;
       // Azimuth follows the car exactly; only the horizon line gets a little
       // smoothing so bumps do not make the view strobe.
@@ -98,13 +101,13 @@ export class ChaseCamera {
       }
       this.look.x = lookX;
       this.look.z = lookZ;
-      this.look.y = damp(this.look.y, 0.98 + cy, 18, dt);
-      this.fov = damp(this.fov, 68 + Math.min(12, car.speedKmh * 0.05), 5, dt);
+      this.look.y = damp(this.look.y, 0.98 + cy, 18, viewDt);
+      this.fov = damp(this.fov, 68 + Math.min(12, car.speedKmh * 0.05), 5, viewDt);
       this.roll = damp(
         this.roll,
         clamp(-car.bodyRoll * 0.55, -0.07, 0.07),
         5,
-        dt,
+        viewDt,
       );
       this._apply();
       return;
@@ -115,18 +118,18 @@ export class ChaseCamera {
       const cy = car.y || 0;
       const eye = car.dims && car.dims.length ? car.dims.length * 0.02 : 0;
       this.pos.x = car.pos.x + f.x * eye + left.x * -0.14;
-      this.pos.y = damp(this.pos.y, 1.08 + cy + car.heave * 0.25, 15, dt);
+      this.pos.y = damp(this.pos.y, 1.08 + cy + car.heave * 0.25, 15, viewDt);
       this.pos.z = car.pos.z + f.z * eye + left.z * -0.14;
       const lookAhead = 18 + Math.min(8, car.speedKmh * 0.035);
       this.look.x = car.pos.x + f.x * lookAhead + left.x * -0.12;
-      this.look.y = damp(this.look.y, 1.13 + cy + car.bodyPitch * 0.5, 12, dt);
+      this.look.y = damp(this.look.y, 1.13 + cy + car.bodyPitch * 0.5, 12, viewDt);
       this.look.z = car.pos.z + f.z * lookAhead + left.z * -0.12;
-      this.fov = damp(this.fov, 72 + Math.min(5, car.speedKmh * 0.02), 5, dt);
+      this.fov = damp(this.fov, 72 + Math.min(5, car.speedKmh * 0.02), 5, viewDt);
       this.roll = damp(
         this.roll,
         clamp(-car.bodyRoll * 0.32, -0.045, 0.045),
         5,
-        dt,
+        viewDt,
       );
       this._apply();
       return;
@@ -153,7 +156,7 @@ export class ChaseCamera {
     const targetYaw = car.yaw + sideYaw + (sideYaw ? 0 : this.orbitYaw + drift);
     const yawFollow = sideYaw ? 7.5 : 5.4 + 2.6 * driftAmt;
     this.camYaw +=
-      wrapAngle(targetYaw - this.camYaw) * (1 - Math.exp(-yawFollow * dt));
+      wrapAngle(targetYaw - this.camYaw) * (1 - Math.exp(-yawFollow * viewDt));
 
     const dist =
       (sideYaw ? 8.2 : 6.3 + Math.min(3.4, speed * 0.018)) * this.distanceScale;
@@ -204,9 +207,9 @@ export class ChaseCamera {
     // damping visibly trailed a fast launch by several metres on low-FPS
     // frames, making steering feel delayed even when physics was current.
     const follow = smoothstep(0, 60, speed) * 6 + 10;
-    this.pos.x = damp(this.pos.x, desired.x, follow, dt);
-    this.pos.y = damp(this.pos.y, desired.y, car.airborne ? 9 : 4.5, dt);
-    this.pos.z = damp(this.pos.z, desired.z, follow, dt);
+    this.pos.x = damp(this.pos.x, desired.x, follow, viewDt);
+    this.pos.y = damp(this.pos.y, desired.y, car.airborne ? 9 : 4.5, viewDt);
+    this.pos.z = damp(this.pos.z, desired.z, follow, viewDt);
 
     const lookAhead = clamp(3 + speed * 0.055, 3, 12);
     // Rear camera sits ahead of the car and points back down the road.
@@ -221,23 +224,23 @@ export class ChaseCamera {
         f.z * lookAhead * lookDir +
         car.left().z * clamp(car.vLat * 0.25, -3, 3),
     );
-    this.look.x = damp(this.look.x, lookTarget.x, 14, dt);
-    this.look.y = damp(this.look.y, lookTarget.y, 10, dt);
-    this.look.z = damp(this.look.z, lookTarget.z, 14, dt);
+    this.look.x = damp(this.look.x, lookTarget.x, 14, viewDt);
+    this.look.y = damp(this.look.y, lookTarget.y, 10, viewDt);
+    this.look.z = damp(this.look.z, lookTarget.z, 14, viewDt);
 
     const targetFov =
       60 +
       16 * Math.pow(clamp(speed / 300, 0, 1), 0.9) +
       (car.boosting ? 4 : 0) +
       3.5 * clamp(car.driftBlend || 0, 0, 1);
-    this.fov = damp(this.fov, targetFov, 3.2, dt);
+    this.fov = damp(this.fov, targetFov, 3.2, viewDt);
 
     const targetRoll = clamp(
       -car.bodyRoll * 0.35 - car.steerAngle * 0.03,
       -0.06,
       0.06,
     );
-    this.roll = damp(this.roll, targetRoll, 4, dt);
+    this.roll = damp(this.roll, targetRoll, 4, viewDt);
 
     this._apply();
   }
