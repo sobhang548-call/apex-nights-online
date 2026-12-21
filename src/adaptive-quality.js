@@ -162,7 +162,7 @@ export function shadowInterval({
     moving && night < 0.7 && !aloft
       ? quality === "low"
         ? 1
-        : 1 / 30
+        : 1 / 15
       : aloft
         ? lean
           ? 1 / 12
