@@ -1671,14 +1671,15 @@ export class Game {
   }
 
   _parkourInspectionBayFor(course, bay, position) {
-    const start = course?.start;
+    if (course?.id !== "jump") return bay;
+    const start = course.start;
     if (!start || !position) return bay;
     const approach = 22;
     if (
       Math.hypot(position.x - start.x, position.z - start.z) > approach
     )
       return bay;
-    // The physical bay still funnels the car into the tower, but the start
+    // The physical bay still funnels the car into Skyline Tower, but the start
     // line's approach is intentionally forgiving so a driver stopped just
     // outside the painted rectangle can complete the safety check and begin.
     return {
