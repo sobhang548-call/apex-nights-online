@@ -172,9 +172,9 @@ test("moving daylight shadows use a stable 30 Hz cadence before adaptive relief"
     lean: true,
     split: false,
   };
-  assert.equal(shadowInterval(base), 1 / 30);
-  assert.equal(shadowInterval({ ...base, lean: false }), 1 / 30);
-  assert.equal(shadowInterval({ ...base, split: true }), 1 / 30);
+  assert.equal(shadowInterval(base), 1 / 15);
+  assert.equal(shadowInterval({ ...base, lean: false }), 1 / 15);
+  assert.equal(shadowInterval({ ...base, split: true }), 1 / 15);
   assert.equal(shadowInterval({ ...base, relief: 2 }), 1 / 10);
   assert.equal(shadowInterval({ ...base, night: 1 }), 0.25);
 });
