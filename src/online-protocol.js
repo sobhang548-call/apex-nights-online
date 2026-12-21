@@ -69,12 +69,16 @@ const identifier = (value, max = 128) =>
   typeof value === "string" && value.length > 0 && value.length <= max;
 const nullableTime = (value) =>
   value === null || integer(value, 0, Number.MAX_SAFE_INTEGER);
+// The fastest stock car tops out around 400 km/h and boost adds a little on
+// top. The old 200 km/h bound made every state packet above it fail encoding
+// silently, freezing that driver's ghost and checkpoint validation. Keep the
+// bound generous enough for the whole attainable speed range.
 const motion = (value) =>
   finite(value.x, -2000, 2000) &&
   finite(value.y, -100, 500) &&
   finite(value.z, -2000, 2000) &&
   finite(value.yaw, -1e6, 1e6) &&
-  finite(value.speed, 0, 200);
+  finite(value.speed, 0, 500);
 const motionKeys = ["x", "y", "z", "yaw", "speed"];
 const progressKeys = ["lap", "gateIdx"];
 const validProgress = (value) =>

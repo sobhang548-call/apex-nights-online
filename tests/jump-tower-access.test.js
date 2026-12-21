@@ -18,3 +18,14 @@ test("Skyline Tower Jump seals the approach behind the inspection bay", () => {
   assert.match(source, /tag: 'parkour-entry-wall'/);
   assert.match(source, /tz - S \/ 2/);
 });
+
+test("inspection funnel keeps a wall when the bay is wider than the tower side", () => {
+  const source = normalizeCode(readFileSync(
+    resolve(process.cwd(), "src/world/city.js"),
+    "utf8",
+  ));
+
+  // The Stunt bay starts west of the tower, so its wall pair arrives reversed.
+  assert.match(source, /const minX = Math\.min\(a, b\);/);
+  assert.match(source, /const maxX = Math\.max\(a, b\);/);
+});

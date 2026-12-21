@@ -1177,7 +1177,7 @@ function drawParkour(ctx, project, s, world, t, labels = false, rot = 0) {
       "#1b8ea6",
       "APEX PARKOUR TOWER",
       "P",
-      2,
+      4,
       false,
     );
   if (jump)
@@ -1189,7 +1189,7 @@ function drawParkour(ctx, project, s, world, t, labels = false, rot = 0) {
       "#a8791a",
       "SKYLINE TOWER JUMP",
       "J",
-      6,
+      7,
       true,
     );
   ctx.restore();

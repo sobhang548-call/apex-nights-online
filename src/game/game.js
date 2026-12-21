@@ -309,6 +309,8 @@ export class Game {
     // the world, put the career car back before the single-player run starts.
     if (this.multi?.players.length) this.multi.stop();
     this.vote?.close();
+    // Defensively start every career session without a stale tower attempt.
+    this.clearParkourRuns();
     this.state = "play";
     this.audio.stopMenuMusic();
     this.hud.show();
@@ -409,6 +411,9 @@ export class Game {
       return;
     }
     if (this.raceManager) this.raceManager.abort();
+    // A timed parkour attempt must never survive a trip to the menu: starting
+    // the career again would resume the old timer and barrier state.
+    this.clearParkourRuns();
     this.save.position = {
       x: this.player.pos.x,
       z: this.player.pos.z,
@@ -769,7 +774,19 @@ export class Game {
     this._handleCameraKeys();
     if (this.input.pressed("KeyR") && !racing) {
       if (onlineParkour) this.onlineParkour.forfeit();
-      else this.resetCar();
+      else if (this.parkourFor(0)) {
+        // Reset during a career tower run ends the attempt. Leaving the run
+        // alive kept the timer counting after the car was warped to a road.
+        this._clearParkour(0);
+        this._syncBarriers();
+        this.resetCar();
+        this.toast(
+          "RUN CANCELLED",
+          "Attempt reset",
+          "Stop in the bay to start again",
+          "",
+        );
+      } else this.resetCar();
     }
     if (this.input.pressed("KeyM") && !racing && !onlineParkour) this.openMap();
     if (this.input.pressed("Escape")) this.openPause();
@@ -2170,7 +2187,17 @@ export class Game {
     const run = this.parkourFor(slot);
     if (!run) return;
     this._pkRuns[slot] = null;
+    // Return the inspection bay to its approach state: its exit door lifts when
+    // the run starts and must be lowered again, otherwise the re-armed barrier
+    // sits behind a door mesh that still looks open.
+    const bay = run.course?.inspection;
+    if (bay) {
+      bay.exitOpen = false;
+      bay.open = false;
+    }
     if (slot === 0) {
+      this._parkourInspectionCareerStart = null;
+      this._pkReadyShown = false;
       this.hud.hideChallenge();
       this.hud.hideCountdown();
     }

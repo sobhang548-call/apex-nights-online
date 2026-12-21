@@ -923,7 +923,7 @@ export class World {
         name: "APEX PARKOUR TOWER",
         start: this.stuntStart,
         gates: this.stuntGates,
-        limit: 60,
+        limit: 90,
         tip: "Climb to the rooftop",
         hint: "Reach the roof before the clock runs out",
         reward: 20000,
@@ -6761,10 +6761,15 @@ export class World {
     ) {
       // Permanent side walls funnel the only ground-level approach through the
       // inspection bay instead of allowing a driver to bypass it at either end.
-      for (const [minX, maxX] of [
+      for (const [a, b] of [
         [towerMinX, x - half - 0.35],
         [x + half + 0.35, towerMaxX],
       ]) {
+        // The Stunt bay is wider than the tower's own west side, so the pair
+        // arrives reversed there. Sort it instead of silently dropping the
+        // wall and leaving an open drive-around on the apron.
+        const minX = Math.min(a, b);
+        const maxX = Math.max(a, b);
         if (maxX - minX < 0.4) continue;
         this.colliders.push({
           minX,

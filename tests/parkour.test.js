@@ -36,7 +36,7 @@ test("both existing parkour courses expose bounded limits and ordered checkpoint
       gates.length,
     ]),
     [
-      ["stunt", 60000, 17],
+      ["stunt", 90000, 17],
       ["jump", 130000, 12],
     ],
   );
@@ -60,6 +60,11 @@ test("both existing parkour courses expose bounded limits and ordered checkpoint
       );
     }
   }
+});
+
+test("Skyline checkpoint heights match the built tower decks", () => {
+  assert.equal(PARKOUR_BY_ID.jump.gates[4].y, 34.5);
+  assert.equal(PARKOUR_BY_ID.jump.gates[5].y, 46.5);
 });
 
 test("events snapshot participants in stable player-number order", () => {

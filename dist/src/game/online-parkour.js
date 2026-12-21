@@ -25,7 +25,7 @@ function validMotion(value, turnStartedAt, now) {
     finite(value.y, -100, 500) &&
     finite(value.z, -2000, 2000) &&
     finite(value.yaw, -1e6, 1e6) &&
-    finite(value.speed, 0, 200)
+    finite(value.speed, 0, 500)
     ? value
     : null;
 }

@@ -218,7 +218,12 @@ test("client validation rejects identity, unknown fields and out-of-range values
     null,
   );
   assert.equal(
-    encodeClientPacket("state", { x: 0, y: 0, z: 0, yaw: 0, speed: 201 }),
+    encodeClientPacket("state", { x: 0, y: 0, z: 0, yaw: 0, speed: 501 }),
+    null,
+  );
+  // Stock cars can exceed 200 km/h; those state packets must still encode.
+  assert.notEqual(
+    encodeClientPacket("state", { x: 0, y: 0, z: 0, yaw: 0, speed: 300 }),
     null,
   );
   assert.equal(
