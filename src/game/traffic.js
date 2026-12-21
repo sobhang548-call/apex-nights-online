@@ -2337,17 +2337,14 @@ export class Traffic {
     if (this.cars.length < this.count) this._spawnCars();
   }
 
-  _retire(car) {
-    car.root.visible = false;
-    this._retired.push(car);
-    if (this._retireHandle !== null) return;
-
+  _scheduleRetire() {
+    if (this._retireHandle !== null || !this._retired.length) return;
     const flush = () => {
       this._retireHandle = null;
       this._retireIdle = false;
       const batch = this._retired.splice(0, 2);
       for (const retired of batch) retired.dispose();
-      if (this._retired.length) this._retire(car);
+      this._scheduleRetire();
     };
     if (typeof requestIdleCallback === "function") {
       this._retireIdle = true;
@@ -2355,6 +2352,12 @@ export class Traffic {
     } else {
       this._retireHandle = setTimeout(flush, 0);
     }
+  }
+
+  _retire(car) {
+    car.root.visible = false;
+    this._retired.push(car);
+    this._scheduleRetire();
   }
 
   _pick(defs) {
