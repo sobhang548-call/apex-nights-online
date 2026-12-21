@@ -7036,6 +7036,16 @@ html[data-theme="light"] body.admin-page {
 .leaderboard-schedule-card .admin-refresh {
   min-height: 34px;
 }
+.leaderboard-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.leaderboard-quick-btn {
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 9px;
+}
 .leaderboard-schedule-card .admin-refresh:disabled {
   opacity: 0.4;
   cursor: default;

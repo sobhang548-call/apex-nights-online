@@ -27,3 +27,15 @@ test("race-record schedules snapshot every race and the header shows the earlies
     /nextRefreshAt: Object\.values\(schedules\)\.filter\(Boolean\)\.sort\(\)\[0\] \|\| null/,
   );
 });
+
+test("schedule form explains the midnight date trap and offers quick future presets", async () => {
+  const [admin, css] = await Promise.all([
+    read("src/admin.js"),
+    read("styles.css"),
+  ]);
+  assert.match(admin, /That time has already passed/);
+  assert.match(admin, /leaderboard-quick-btn/);
+  assert.match(admin, /\["\+1H", 3600000\]/);
+  assert.match(admin, /\["\+5H", 5 \* 3600000\]/);
+  assert.match(css, /\.leaderboard-quick-btn\s*\{/);
+});

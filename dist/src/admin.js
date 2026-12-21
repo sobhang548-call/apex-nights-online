@@ -1603,7 +1603,7 @@ function resetLeaderboardDashboard() {
   leaderboardRaceRecordsEl.classList.add("hidden");
   leaderboardRaceEmpty.classList.add("hidden");
   updateLeaderboardInputLimits();
-  leaderboardTimezoneNote.textContent = `Inputs use ${browserTimezone()} browser-local time and are converted to UTC ISO instants. Published and scheduled timestamps use UTC.`;
+  leaderboardTimezoneNote.textContent = `Inputs use ${browserTimezone()} browser-local time and are converted to UTC ISO instants. Published and scheduled timestamps use UTC. A time after midnight also needs the next day's date — or use the +1H / +5H / +1D buttons.`;
   paintLeaderboardMetadata();
   setLeaderboardStatus("Loading the publication schedules…", false, "loading");
 }
@@ -1697,9 +1697,24 @@ function saveLeaderboardCard(card) {
   }
   const at = Date.parse(refreshAt);
   const current = Date.now();
-  if (at <= current || at > current + LEADERBOARD_MAX_SCHEDULE_MS) {
+  if (at <= current) {
+    // The common case: the datetime-local picker leaves the DATE on today while
+    // the user sets a time after midnight (e.g. 21:00 + 5h = 02:00), so the
+    // chosen instant is actually in the past. Say exactly that and point at
+    // the quick-set buttons instead of a generic bounds message.
     setLeaderboardStatus(
-      "Choose a future time no more than 366 days from now.",
+      `That time has already passed — the browser clock is ${localInputValue(
+        new Date(current),
+      ).replace("T", " ")}. If you crossed midnight, also set the date to tomorrow (or use +1H / +5H / +1D below).`,
+      true,
+      "error",
+    );
+    input?.focus();
+    return;
+  }
+  if (at > current + LEADERBOARD_MAX_SCHEDULE_MS) {
+    setLeaderboardStatus(
+      "Choose a time within the next 366 days.",
       true,
       "error",
     );
@@ -1727,6 +1742,34 @@ for (const card of leaderboardCards) {
   card
     .querySelector("[data-save]")
     ?.addEventListener("click", () => saveLeaderboardCard(card));
+  // Quick-set buttons remove the midnight trap: they always compute a local
+  // datetime that is genuinely in the future, so "5 hours later" is one click.
+  const quick = document.createElement("div");
+  quick.className = "leaderboard-quick";
+  quick.setAttribute("role", "group");
+  quick.setAttribute("aria-label", "Quick schedule");
+  for (const [label, ms] of [
+    ["+1H", 3600000],
+    ["+5H", 5 * 3600000],
+    ["+1D", 86400000],
+  ]) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "admin-refresh leaderboard-quick-btn";
+    btn.textContent = label;
+    btn.title = `Set a ${label.slice(1)} schedule from now`;
+    btn.addEventListener("click", () => {
+      const input = card.querySelector("[data-refresh]");
+      if (!input) return;
+      input.value = localInputValue(new Date(Date.now() + ms));
+      leaderboardInputDirty = true;
+      setLeaderboardStatus(
+        `Set to ${input.value.replace("T", " ")} (${browserTimezone()}) — choose SAVE on this board.`,
+      );
+    });
+    quick.append(btn);
+  }
+  card.querySelector("label.ctl")?.after(quick);
   card.querySelector("[data-cancel]")?.addEventListener("click", () => {
     if (!leaderboardState?.schedules?.[card.dataset.board]) return;
     const name = card.querySelector("b")?.textContent || "this board";
