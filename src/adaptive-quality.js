@@ -153,11 +153,11 @@ export function shadowInterval({
   quality = "medium",
   relief = 0,
 }) {
-  // A moving daylight shadow map is a full depth render of the city. Thirty
-  // updates per second remains useful on quality modes, but recurring depth
-  // uploads can stall a low-end GPU while the camera is travelling. Performance
-  // mode therefore refreshes at a relaxed 1 Hz; stopping the car returns to the
-  // normal stationary cadence.
+  // A moving daylight shadow map is a full depth render of the city. Fifteen
+  // updates per second keeps the moving shadow responsive without making the
+  // depth pass compete with acceleration frames. Performance mode still
+  // refreshes at a relaxed 1 Hz; stopping the car returns to the normal
+  // stationary cadence.
   const base =
     moving && night < 0.7 && !aloft
       ? quality === "low"
