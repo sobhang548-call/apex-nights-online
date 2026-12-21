@@ -1415,7 +1415,9 @@ function normalizeLeaderboard(data, fallbackPeriods) {
   // prevents the schedule poll from displaying records from a different race.
   return {
     publishedAt: isoInstant(data.publishedAt),
-    nextRefreshAt: schedules.play_time || null,
+    // The header shows the earliest pending schedule across every board, not
+    // only Play Time's.
+    nextRefreshAt: Object.values(schedules).filter(Boolean).sort()[0] || null,
     schedules,
     periods,
     raceId: typeof data.raceId === "string" ? data.raceId : "dockside",

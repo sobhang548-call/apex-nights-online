@@ -578,10 +578,18 @@ function publicBoard(board, raceId = "dockside") {
   const key = boardKey(board, raceId);
   const state = scheduleState(key);
   const live = liveEntries(board, raceId);
-  // Do not let an empty snapshot created before any player heartbeat hide later values.
-  const snapshotEntries = state.snapshot?.entries?.slice(0, 10) || [];
+  // A race-records snapshot stores every race separately; fall back to the
+  // legacy single list only for dockside snapshots made before that change.
+  let snapshotEntries = state.snapshot?.entries?.slice(0, 10) || [];
+  if (board === "best_times" && state.snapshot?.races) {
+    snapshotEntries = (state.snapshot.races[raceId] || []).slice(0, 10);
+  }
+  // A published snapshot is the frozen public board, even when it holds fewer
+  // than ten entries. The old >=10 threshold meant small boards never froze at
+  // all - the schedule ran, but live data kept replacing the published list.
+  // Only a snapshot that captured nothing falls back to live.
   const entries =
-    snapshotEntries.length >= 10 || !live.length
+    state.snapshot && (snapshotEntries.length > 0 || live.length === 0)
       ? snapshotEntries
       : live;
   return {
@@ -611,6 +619,14 @@ function refreshBoard(key, raceId = "dockside") {
     publishedAt: publishedAt(),
     entries: liveEntries(board, raceId),
   };
+  // The race-records schedule covers every race board. Snapshot each race so
+  // one shared list (previously dockside's) cannot leak into the others.
+  if (key === "best_times") {
+    const races = {};
+    for (const id of Object.keys(raceMeta))
+      races[id] = liveEntries("best_times", id);
+    snapshot.races = races;
+  }
   saveBoardState(key, { refreshAt: null, snapshot });
   return snapshot;
 }
@@ -1316,10 +1332,15 @@ async function api(req, res, pathname) {
       const raceRecordsForOwner = raceRecords(raceId)
         .slice(0, 10)
         .map((row, index) => ({ rank: index + 1, raceId, ...row }));
+      // The header "next refresh" is the earliest pending schedule across all
+      // boards, not just Play Time's.
+      const nextRefresh = Object.values(schedules)
+        .filter(Boolean)
+        .sort()[0] || null;
       return json(res, 200, {
         ok: true,
         publishedAt: lastPublished,
-        nextRefreshAt: schedules.play_time,
+        nextRefreshAt: nextRefresh,
         schedules,
         periods: adminPeriods(),
         raceId,
@@ -1682,6 +1703,17 @@ const parkourTicker = setInterval(() => {
   for (const room of rooms.values()) tickRoomParkour(room);
 }, 100);
 parkourTicker.unref?.();
+// Scheduled leaderboard refreshes must fire on time even when nobody is
+// reading a board. maybeRefreshBoards() is also called on reads; this ticker
+// is what makes a due schedule actually settle in the background.
+const boardTicker = setInterval(() => {
+  try {
+    maybeRefreshBoards();
+  } catch {
+    // A failed board refresh must not take the server down; retry next tick.
+  }
+}, 30000);
+boardTicker.unref?.();
 server.listen(port, () =>
   console.log(`APEX NIGHTS Node server listening on ${port}`),
 );
