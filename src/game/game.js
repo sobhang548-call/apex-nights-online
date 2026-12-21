@@ -1670,9 +1670,30 @@ export class Game {
     }));
   }
 
+  _parkourInspectionBayFor(course, bay, position) {
+    const start = course?.start;
+    if (!start || !position) return bay;
+    const approach = 22;
+    if (
+      Math.hypot(position.x - start.x, position.z - start.z) > approach
+    )
+      return bay;
+    // The physical bay still funnels the car into the tower, but the start
+    // line's approach is intentionally forgiving so a driver stopped just
+    // outside the painted rectangle can complete the safety check and begin.
+    return {
+      ...bay,
+      minX: Math.min(bay.minX, start.x - approach),
+      maxX: Math.max(bay.maxX, start.x + approach),
+      minZ: Math.min(bay.minZ, start.z - approach),
+      maxZ: Math.max(bay.maxZ, start.z + approach),
+    };
+  }
+
   _updateParkourInspection(dt, course, position, speedKmh) {
     const bay = course.inspection;
     if (!bay) return "idle";
+    const activeBay = this._parkourInspectionBayFor(course, bay, position);
     let state = this._parkourInspectionStates.get(course.id);
     if (!state) {
       state = createParkourInspectionState();
@@ -1680,7 +1701,7 @@ export class Game {
     }
     const result = updateParkourInspection(
       state,
-      { ...bay, courseId: course.id },
+      { ...activeBay, courseId: course.id },
       position,
       speedKmh,
       dt,
@@ -1813,11 +1834,12 @@ export class Game {
           p,
           Math.abs(this.player.speedKmh),
         );
+        const activeBay = this._parkourInspectionBayFor(course, bay, p);
         const inside =
-          p.x >= bay.minX &&
-          p.x <= bay.maxX &&
-          p.z >= bay.minZ &&
-          p.z <= bay.maxZ;
+          p.x >= activeBay.minX &&
+          p.x <= activeBay.maxX &&
+          p.z >= activeBay.minZ &&
+          p.z <= activeBay.maxZ;
         if (!inside || (prompt && status === "idle")) continue;
         if (status === "checking") {
           const state = this._parkourInspectionStates.get(course.id);
