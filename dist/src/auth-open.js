@@ -170,6 +170,9 @@ export async function gate() {
     captcha?.classList.add("hidden");
   setMode("signin");
   const statusPromise = request("/api/status");
+  // Record this page open for the owner's visitor board. Anonymous opens count
+  // as visitors; a signed-in session counts to that player.
+  void request("/api/visit", {});
 
   for (const tab of [$("tabSignIn"), $("tabJoin"), $("tabEdit"), $("tabOwner")]) {
     tab?.addEventListener("click", () => {

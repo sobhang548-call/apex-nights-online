@@ -210,6 +210,14 @@ export function deleteSession(token) {
   );
 }
 
+// Remove one session by its stored token hash. The in-memory sessions map is
+// keyed by that hash, so admin revocation must delete by hash directly —
+// deleteSession() would hash the hash again and leave the row alive, letting
+// the old cookie come back after a server restart.
+export function deleteSessionHash(hash) {
+  db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hash);
+}
+
 export function saveCareer(playerId, save) {
   db.prepare(
     `INSERT INTO saves (player_id, revision, updated_at, payload) VALUES (?, ?, ?, ?)

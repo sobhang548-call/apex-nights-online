@@ -1260,7 +1260,10 @@ function exportChartCsv() {
 // records without changing what the public sees between publications.
 const LEADERBOARD_DAY_MS = 86_400_000;
 const LEADERBOARD_MAX_SCHEDULE_MS = 366 * LEADERBOARD_DAY_MS;
-const LEADERBOARD_USERNAME = /^[a-z0-9][a-z0-9_-]{2,23}$/;
+// Registration allows mixed-case letters (anything [A-Za-z0-9]{3,24}), so the
+// owner view must accept them too — the old lowercase-only filter silently
+// dropped half the legitimate drivers from the owner leaderboard.
+const LEADERBOARD_USERNAME = /^[A-Za-z0-9][A-Za-z0-9_-]{2,23}$/;
 const LEADERBOARD_PERIODS = Object.freeze([
   { key: "yesterday", label: "Yesterday" },
   { key: "last_week", label: "Last week" },
@@ -1592,9 +1595,11 @@ function resetLeaderboardDashboard() {
   clear(leaderboardPeriodsEl);
   clear(leaderboardRaceRecordsEl);
   leaderboardPeriodsEl.classList.add("hidden");
-  leaderboardEmpty.classList.remove("hidden");
+  // Do not claim "no records yet" while the first request is still loading;
+  // the render functions reveal the empty states once a response says so.
+  leaderboardEmpty.classList.add("hidden");
   leaderboardRaceRecordsEl.classList.add("hidden");
-  leaderboardRaceEmpty.classList.remove("hidden");
+  leaderboardRaceEmpty.classList.add("hidden");
   updateLeaderboardInputLimits();
   leaderboardTimezoneNote.textContent = `Inputs use ${browserTimezone()} browser-local time and are converted to UTC ISO instants. Published and scheduled timestamps use UTC.`;
   paintLeaderboardMetadata();
@@ -1610,6 +1615,10 @@ async function refreshLeaderboards() {
   );
   if (ticket !== leaderboardTicket || !owner) return;
   if (!out.ok) {
+    if (out.code === "login_required") {
+      showSignIn("Your session ended — sign in again.");
+      return;
+    }
     setLeaderboardStatus(out.message, true, "error");
     return;
   }
@@ -1717,12 +1726,16 @@ for (const card of leaderboardCards) {
     .querySelector("[data-save]")
     ?.addEventListener("click", () => saveLeaderboardCard(card));
   card.querySelector("[data-cancel]")?.addEventListener("click", () => {
-    if (leaderboardState?.schedules?.[card.dataset.board])
-      void writeLeaderboardSchedule(
-        card.dataset.board,
-        null,
-        `${card.querySelector("b")?.textContent || "This"} schedule cancelled.`,
-      );
+    if (!leaderboardState?.schedules?.[card.dataset.board]) return;
+    const name = card.querySelector("b")?.textContent || "this board";
+    // This is a destructive action (it removes the saved publication time),
+    // not "discard my unsaved edit". Make that explicit.
+    if (!window.confirm(`Remove the scheduled refresh for ${name}?`)) return;
+    void writeLeaderboardSchedule(
+      card.dataset.board,
+      null,
+      `${name} schedule removed.`,
+    );
   });
 }
 leaderboardRaceSelect.addEventListener("change", () => {
@@ -1756,6 +1769,13 @@ async function refresh() {
     request(`/api/admin/activity?days=${nights}`),
   ]);
   busy = false;
+
+  // An expired/revoked owner session should return to the sign-in gate rather
+  // than leave the dashboard stuck on "Your session ended" notices.
+  if ([over, players, visitors, activity].some((out) => out.code === "login_required")) {
+    showSignIn("Your session ended — sign in again.");
+    return;
+  }
 
   if (!over.ok) {
     statsEl.classList.add("hidden");
@@ -2372,6 +2392,7 @@ for (const button of sortButtons) {
     sort = button.dataset.sort === "newest" ? "newest" : "last_seen";
     for (const other of sortButtons) {
       other.classList.toggle("is-on", other === button);
+      other.setAttribute("aria-pressed", String(other === button));
     }
     refresh();
   });
@@ -2384,6 +2405,7 @@ for (const button of nightButtons) {
     pinnedAt = null;
     for (const other of nightButtons) {
       other.classList.toggle("is-on", other === button);
+      other.setAttribute("aria-pressed", String(other === button));
     }
     refreshChart();
   });

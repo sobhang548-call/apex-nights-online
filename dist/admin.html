@@ -102,7 +102,7 @@
       <div class="admin-head">
         <div>
           <div class="admin-kicker">APEX NIGHTS · PORTAL ADMIN</div>
-          <h1 class="admin-title">WHO CAME <span>TONIGHT</span></h1>
+          <h1 class="admin-title">OWNER <span>DASHBOARD</span></h1>
         </div>
         <div class="admin-head-actions">
           <span class="admin-who" id="adminWho">—</span>
@@ -126,14 +126,15 @@
       </div>
 
       <nav class="admin-nav" aria-label="Dashboard sections">
-        <a href="#secTonight">TONIGHT</a>
+        <a href="#secTonight">OVERVIEW</a>
         <a href="#secLeaderboards">LEADERBOARDS</a>
-        <a href="#secDrivers">DRIVERS</a>
-        <a href="#secVisitors">VISITORS</a>
+        <a href="#secControls">GAME SETTINGS</a>
+        <a href="#secDrivers">DRIVER ROSTER</a>
+        <a href="#secVisitors">SITE VISITORS</a>
       </nav>
 
       <div class="admin-group" id="secTonight">
-        <h2 class="admin-group-title">THE NIGHT SO FAR</h2>
+        <h2 class="admin-group-title">ACTIVITY OVERVIEW</h2>
 
         <div class="admin-grid" id="adminStats"></div>
 
@@ -145,7 +146,14 @@
               role="group"
               aria-label="Window length in days"
             >
-              <button type="button" id="chart7" class="gate-tab" data-days="7">
+              <button
+                type="button"
+                id="chart7"
+                class="gate-tab"
+                data-days="7"
+                aria-pressed="false"
+                aria-label="Show the last 7 days"
+              >
                 7
               </button>
               <button
@@ -153,6 +161,8 @@
                 id="chart14"
                 class="gate-tab is-on"
                 data-days="14"
+                aria-pressed="true"
+                aria-label="Show the last 14 days"
               >
                 14
               </button>
@@ -161,6 +171,8 @@
                 id="chart30"
                 class="gate-tab"
                 data-days="30"
+                aria-pressed="false"
+                aria-label="Show the last 30 days"
               >
                 30
               </button>
@@ -289,7 +301,7 @@
                 data-cancel
                 disabled
               >
-                CANCEL
+                REMOVE
               </button>
             </div>
             <div class="leaderboard-schedule-card" data-board="best_times">
@@ -300,7 +312,7 @@
               ><button type="button" class="admin-refresh" data-save>
                 SAVE RACE RECORDS</button
               ><button type="button" class="admin-refresh" data-cancel disabled>
-                CANCEL
+                REMOVE
               </button>
             </div>
             <div class="leaderboard-schedule-card" data-board="parkour_stunt">
@@ -311,7 +323,7 @@
               ><button type="button" class="admin-refresh" data-save>
                 SAVE APEX TOWER</button
               ><button type="button" class="admin-refresh" data-cancel disabled>
-                CANCEL
+                REMOVE
               </button>
             </div>
             <div class="leaderboard-schedule-card" data-board="parkour_jump">
@@ -322,7 +334,7 @@
               ><button type="button" class="admin-refresh" data-save>
                 SAVE SKYLINE TOWER</button
               ><button type="button" class="admin-refresh" data-cancel disabled>
-                CANCEL
+                REMOVE
               </button>
             </div>
           </div>
@@ -361,9 +373,9 @@
             class="leaderboard-dashboard-periods"
             id="leaderboardPeriods"
             role="list"
-            aria-label="Top three drivers yesterday, last week, last month, and last year"
+            aria-label="Top drivers yesterday, last week, last month, and last year"
           ></div>
-          <div class="admin-empty" id="leaderboardEmpty">
+          <div class="admin-empty hidden" id="leaderboardEmpty">
             No qualifying play-time records yet.
           </div>
           <section
@@ -467,7 +479,7 @@
       </div>
 
       <div class="admin-group" id="secDrivers">
-        <h2 class="admin-group-title">THE ROSTER</h2>
+        <h2 class="admin-group-title">DRIVER ROSTER</h2>
 
         <section class="admin-panel">
           <div class="admin-panel-head">
@@ -478,6 +490,7 @@
                 id="sortSeen"
                 class="gate-tab is-on"
                 data-sort="last_seen"
+                aria-pressed="true"
               >
                 RECENTLY SEEN
               </button>
@@ -486,6 +499,7 @@
                 id="sortNew"
                 class="gate-tab"
                 data-sort="newest"
+                aria-pressed="false"
               >
                 NEWEST
               </button>
@@ -574,7 +588,7 @@
       </div>
 
       <div class="admin-group" id="secVisitors">
-        <h2 class="admin-group-title">THE DOORWAY</h2>
+        <h2 class="admin-group-title">SITE VISITORS</h2>
 
         <section class="admin-panel">
           <div class="admin-panel-head">

@@ -6971,3 +6971,84 @@ html[data-theme="light"] body.admin-page {
   .guide-hero-copy h3 { font-size: 17px; }
   .guide-quick-grid { grid-template-columns: 1fr; }
 }
+
+/* ============ OWNER DASHBOARD · publication schedule cards ============ */
+.leaderboard-schedule-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 0;
+}
+.leaderboard-schedule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 13px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: linear-gradient(160deg, var(--card-top), var(--card-bottom));
+}
+.leaderboard-schedule-card > b {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text);
+}
+.leaderboard-schedule-card > time {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.leaderboard-schedule-card .ctl {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.leaderboard-schedule-card .ctl-name {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--muted);
+}
+.leaderboard-schedule-card input[type="datetime-local"] {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  background: var(--panel-solid);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  font-family: var(--font);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+.leaderboard-schedule-card input[type="datetime-local"]:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+.leaderboard-schedule-card input[type="datetime-local"]:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.leaderboard-schedule-card .admin-refresh {
+  min-height: 34px;
+}
+.leaderboard-schedule-card .admin-refresh:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+@media (max-width: 760px) {
+  .leaderboard-schedule-grid {
+    grid-template-columns: 1fr;
+  }
+}
+/* The game shell disables text selection globally; the owner needs to copy
+   usernames, IDs, error text and numbers out of the dashboard. */
+.admin-shell,
+.admin-signin {
+  user-select: text;
+  -webkit-user-select: text;
+}

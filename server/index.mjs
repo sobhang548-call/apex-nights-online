@@ -16,6 +16,7 @@ import {
   deleteAccount,
   saveSession,
   deleteSession,
+  deleteSessionHash,
   saveCareer,
   saveSetting,
   sessionKey,
@@ -288,6 +289,22 @@ function broadcast(room, type, extra = {}) {
 function roomFor(code) {
   return rooms.get(code);
 }
+// Signing a player out, suspending them, or a 401 from a heartbeat must also
+// close any live room socket: the WebSocket is authorised once at upgrade and
+// would otherwise keep sending and receiving after the session was revoked.
+function closePlayerSockets(userId) {
+  for (const room of rooms.values()) {
+    for (const p of room.players) {
+      if (p.id === userId && p.ws) {
+        try {
+          p.ws.close(1008, "session_ended");
+        } catch {
+          // The socket may already be closing; the close handler clears it.
+        }
+      }
+    }
+  }
+}
 function realtimeConfig() {
   const accountId = String(
     process.env.REALTIMEKIT_ACCOUNT_ID ||
@@ -389,6 +406,12 @@ function requireUser(req, res) {
     json(res, 403, { error: "account_suspended" });
     return null;
   }
+  // Maintenance closes the grid for drivers. The owner and the dashboard keep
+  // working so the switch can be turned back off.
+  if (settings.access.maintenance === true && user.admin !== true) {
+    json(res, 403, { error: "game_closed" });
+    return null;
+  }
   return user;
 }
 function requireAdmin(req, res) {
@@ -417,7 +440,8 @@ const validSchedule = (value) =>
   value === null ||
   (typeof value === "string" &&
     Number.isFinite(Date.parse(value)) &&
-    Date.parse(value) > now());
+    Date.parse(value) > now() &&
+    Date.parse(value) <= now() + 366 * 86400000);
 const scheduleState = (key) => {
   const current = settings.leaderboards[key] || {};
   return {
@@ -828,6 +852,11 @@ async function api(req, res, pathname) {
     const visitorKey = browserKey(req, res);
     const captcha = await verifyHCaptcha(body.hcaptchaToken, req);
     if (!captcha.ok) return json(res, 400, { error: captcha.error });
+    if (
+      pathname === "/api/register" &&
+      settings.access.signupsOpen === false
+    )
+      return json(res, 403, { error: "signups_closed" });
     if (!/^[A-Za-z0-9]{3,24}$/.test(username))
       return json(res, 400, { error: "invalid_username" });
     if (password.length < 8 || password.length > 64)
@@ -863,6 +892,14 @@ async function api(req, res, pathname) {
       return json(res, user?.state === "suspended" ? 403 : 401, {
         error: user?.state === "suspended" ? "account_suspended" : "invalid_credentials",
       });
+    // Maintenance closes the grid for drivers but the owner keeps access so the
+    // dashboard can switch it back off.
+    if (
+      pathname === "/api/login" &&
+      settings.access.maintenance === true &&
+      user?.admin !== true
+    )
+      return json(res, 403, { error: "game_closed" });
     if (!user) {
       user = {
         id: id(),
@@ -1020,6 +1057,23 @@ async function api(req, res, pathname) {
       message: "Race history was replaced by per-race records.",
     });
   }
+  // Visitor counting must work before sign-in: the gate screen is exactly when
+  // an anonymous visitor's first page view happens. This used to sit below the
+  // requireUser gate, so no visitor metric was ever created.
+  if (pathname === "/api/visit" || pathname === "/api/client-error") {
+    if (pathname === "/api/client-error")
+      return json(res, 200, { ok: true, rows: [] });
+    const body = await parseBody(req);
+    const visitor = identity(req);
+    const key = browserKey(req, res);
+    touchMetric(
+      visitor ? visitor.id : key,
+      visitor ? "player" : "visitor",
+      body,
+      true,
+    );
+    return json(res, 200, { ok: true });
+  }
   const user = requireUser(req, res);
   if (!user) return;
   if (pathname === "/api/parkour" && req.method === "POST") {
@@ -1117,15 +1171,6 @@ async function api(req, res, pathname) {
       ? json(res, 200, result)
       : json(res, 503, { error: result.error });
   }
-  if (pathname === "/api/visit" || pathname === "/api/client-error") {
-    if (pathname === "/api/client-error")
-      return json(res, 200, { ok: true, rows: [] });
-    const body = await parseBody(req);
-    const user = identity(req);
-    const key = browserKey(req, res);
-    touchMetric(user ? user.id : key, user ? "player" : "visitor", body, true);
-    return json(res, 200, { ok: true });
-  }
   if (pathname === "/api/ping" && req.method === "POST") {
     const user = requireUser(req, res);
     if (!user) return;
@@ -1141,11 +1186,20 @@ async function api(req, res, pathname) {
     if (!requireAdmin(req, res)) return;
     if (pathname === "/api/admin/overview") {
       const all = [...metrics.values()];
+      const seenWithin = (ms) => {
+        const cutoff = now() - ms;
+        let count = 0;
+        for (const account of accounts.values()) {
+          const seen = metrics.get(account.id)?.lastSeenAt;
+          if (seen && seen >= cutoff) count++;
+        }
+        return count;
+      };
       return json(res, 200, {
         ok: true,
         playersTotal: accounts.size,
-        playersLast24h: accounts.size,
-        playersLast7d: accounts.size,
+        playersLast24h: seenWithin(86400000),
+        playersLast7d: seenWithin(7 * 86400000),
         visitorsTotal: all.filter((m) => m.visitorKey).length,
         visitorsUnlinked: all.filter((m) => m.visitorKey && !m.playerId).length,
         visitorsUnlinkedLast24h: all.filter(
@@ -1153,11 +1207,29 @@ async function api(req, res, pathname) {
         ).length,
       });
     }
-    if (pathname === "/api/admin/players")
+    if (pathname === "/api/admin/players") {
+      const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+      const sortBy =
+        url.searchParams.get("sort") === "newest" ? "newest" : "last_seen";
+      const requested = Number(url.searchParams.get("limit"));
+      const limit = Number.isFinite(requested)
+        ? Math.min(200, Math.max(1, Math.trunc(requested)))
+        : 200;
+      const seenAt = (account) =>
+        metrics.get(account.id)?.lastSeenAt ?? account.createdAt ?? 0;
+      const sorted = [...accounts.values()].sort(
+        (a, b) =>
+          (sortBy === "newest"
+            ? (b.createdAt ?? 0) - (a.createdAt ?? 0)
+            : seenAt(b) - seenAt(a)) ||
+          String(a.username).localeCompare(String(b.username)),
+      );
       return json(res, 200, {
         ok: true,
-        items: [...accounts.values()].map((account) => {
-          const metric = metricFor(account.id);
+        items: sorted.slice(0, limit).map((account) => {
+          // Read-only: do not fabricate a metric/timestamp by opening the
+          // dashboard for an account that has never played.
+          const metric = metrics.get(account.id);
           const payload = savePayload(account);
           return {
             id: account.id,
@@ -1166,30 +1238,37 @@ async function api(req, res, pathname) {
             phone: account.phone || "",
             state: account.state === "suspended" ? "suspended" : "active",
             admin: account.admin === true,
-            visits: metric.visits,
-            races: Math.max(metric.races, Number(payload.races) || 0),
+            visits: metric?.visits ?? 0,
+            races: Math.max(metric?.races ?? 0, Number(payload.races) || 0),
             play_ms: Math.max(
-              metric.playMs,
+              metric?.playMs ?? 0,
               Number(payload.playMs) || 0,
               Number(payload.playTimeMs) || 0,
             ),
-            last_seen_at: new Date(metric.lastSeenAt).toISOString(),
+            last_seen_at: new Date(
+              metric?.lastSeenAt ?? account.createdAt ?? now(),
+            ).toISOString(),
           };
         }),
         total: accounts.size,
       });
+    }
     if (pathname === "/api/admin/visitors") {
-      const items = [...metrics.values()]
-        .filter((m) => m.visitorKey)
-        .map((m) => ({
-          visitor_key: m.visitorKey,
-          player_id: m.playerId,
-          visits: m.visits,
-          first_seen_at: new Date(m.firstSeenAt).toISOString(),
-          last_seen_at: new Date(m.lastSeenAt).toISOString(),
-          last_device: m.lastDevice,
-        }));
-      return json(res, 200, { ok: true, items, total: items.length });
+      const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+      const requested = Number(url.searchParams.get("limit"));
+      const limit = Number.isFinite(requested)
+        ? Math.min(200, Math.max(1, Math.trunc(requested)))
+        : 200;
+      const all = [...metrics.values()].filter((m) => m.visitorKey);
+      const items = all.slice(0, limit).map((m) => ({
+        visitor_key: m.visitorKey,
+        player_id: m.playerId,
+        visits: m.visits,
+        first_seen_at: new Date(m.firstSeenAt).toISOString(),
+        last_seen_at: new Date(m.lastSeenAt).toISOString(),
+        last_device: m.lastDevice,
+      }));
+      return json(res, 200, { ok: true, items, total: all.length });
     }
     if (pathname === "/api/admin/activity")
       return json(res, 200, { ok: true, ...activityData() });
@@ -1207,15 +1286,23 @@ async function api(req, res, pathname) {
         state.refreshAt = body.refreshAt || null;
         saveBoardState(key, state);
       }
+      // A due schedule is normally settled when a public board is read. The
+      // owner view has to do it too, or an expired schedule still shows as the
+      // next refresh until somebody happens to open the public leaderboard.
+      maybeRefreshBoards();
       const schedules = {};
       for (const key of BOARD_KEYS)
         schedules[key] = scheduleState(key).refreshAt;
+      const publishedStamps = BOARD_KEYS.map(
+        (key) => scheduleState(key).snapshot?.publishedAt,
+      ).filter(Boolean);
+      const lastPublished = publishedStamps.sort().at(-1) || null;
       const raceRecordsForOwner = raceRecords(raceId)
         .slice(0, 10)
         .map((row, index) => ({ rank: index + 1, raceId, ...row }));
       return json(res, 200, {
         ok: true,
-        publishedAt: publishedAt(),
+        publishedAt: lastPublished,
         nextRefreshAt: schedules.play_time,
         schedules,
         periods: adminPeriods(),
@@ -1234,9 +1321,15 @@ async function api(req, res, pathname) {
         saveSetting("access", settings.access);
       }
       if (body.tuning) {
+        // Number(...) || 1 turned a deliberate 0 into 1. Clamp to the same
+        // ranges the dashboard inputs advertise and keep a real zero.
+        const bounded = (value, min, max, fallback) => {
+          const n = Number(value);
+          return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+        };
         settings.tuning = {
-          rewardMultiplier: Number(body.tuning.rewardMultiplier) || 1,
-          trafficScale: Number(body.tuning.trafficScale) || 1,
+          rewardMultiplier: bounded(body.tuning.rewardMultiplier, 0, 5, 1),
+          trafficScale: bounded(body.tuning.trafficScale, 0, 2, 1),
           weather: ["clear", "rain", "snow"].includes(body.tuning.weather)
             ? body.tuning.weather
             : null,
@@ -1251,13 +1344,17 @@ async function api(req, res, pathname) {
     }
     if (pathname === "/api/admin/player") {
       const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-      const playerId = url.searchParams.get("playerId");
+      // The dashboard POSTs the player id in the JSON body; older direct calls
+      // put it in the query string. Accept either so the row actions work.
+      const body = req.method === "POST" ? await parseBody(req) : null;
+      const playerId =
+        (body && typeof body.playerId === "string" && body.playerId) ||
+        url.searchParams.get("playerId");
       const account = [...accounts.values()].find(
         (item) => item.id === playerId,
       );
       if (!account) return json(res, 404, { error: "player_not_found" });
       if (req.method === "POST") {
-        const body = await parseBody(req);
         const action = body.action;
         if (!["suspend", "reinstate", "signout"].includes(action))
           return json(res, 400, { error: "invalid_state" });
@@ -1267,9 +1364,10 @@ async function api(req, res, pathname) {
         for (const [key, sessionUser] of sessions) {
           if (sessionUser.id !== account.id) continue;
           sessions.delete(key);
-          deleteSession(key);
+          deleteSessionHash(key);
           sessionsRevoked++;
         }
+        if (sessionsRevoked > 0) closePlayerSockets(account.id);
         if (action === "suspend") {
           account.state = "suspended";
           account.suspendedBrowserKey = account.browserKey || "";
