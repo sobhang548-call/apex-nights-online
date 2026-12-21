@@ -50,6 +50,7 @@ import {
 } from "./world/apex-tower.js";
 import {
   gate,
+  OFFLINE_MODE,
   onSessionEnd,
   onTuningChange,
   portalTuning,
@@ -181,7 +182,7 @@ async function boot() {
       "Your career could not be stored in this browser. Cloud saving will keep trying, but this session may be lost if you leave before it syncs.",
     );
   };
-  const progress = new ProgressSync({
+  const onlineProgress = new ProgressSync({
     request,
     loadLocal: () => game?.save || save,
     persistLocal: (next) => {
@@ -194,6 +195,20 @@ async function boot() {
     createLocal: newSave,
     onRemoteRestore: () => window.location.reload(),
   });
+  const progress = OFFLINE_MODE
+    ? {
+        persistenceFailed: false,
+        initialize: async () => {},
+        changed: () => {},
+        reset: async () => {
+          const reset = newSave();
+          reset.settings = game?.save?.settings ?? save?.settings ?? reset.settings;
+          save = reset;
+          if (game) game.save = reset;
+          return writeSave(reset, { touch: false });
+        },
+      }
+    : onlineProgress;
   onSaveWritten((_save, touch, stored) => {
     if (!stored) warnStorageFailure();
     if (touch) progress.changed();
@@ -1103,7 +1118,7 @@ async function boot() {
   // slow" rather than "the game is laggy" — and a small step is also what keeps
   // a fast car from tunnelling a 0.5 m wall.
   const SIM_STEP = 1 / 60;
-  const SIM_MAX = 12;
+  const SIM_MAX = 4;
   let simAcc = 0;
   let towerPrevX = game.player.pos.x;
   let towerPrevZ = game.player.pos.z;
@@ -1362,3 +1377,4 @@ boot().catch((err) => {
   if (loading.tip)
     loading.tip.textContent = String(err && err.message ? err.message : err);
 });
+
