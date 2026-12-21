@@ -2256,6 +2256,9 @@ export class Traffic {
     this.night = 0;
     this.cars = [];
     this.parked = [];
+    this._retired = [];
+    this._retireHandle = null;
+    this._retireIdle = false;
     this.count = opts.count ?? 16;
     this._avoid = opts.avoid || null;
     // The live race course, set by the game while an event runs. Its corridor
@@ -2327,11 +2330,31 @@ export class Traffic {
       }
       if (worst < 0) break;
       const [car] = this.cars.splice(worst, 1);
-      car.dispose();
+      this._retire(car);
     }
     // Raising the target (a step up in quality) has to actually repopulate the
     // streets, not just lift the ceiling for the density recycler.
     if (this.cars.length < this.count) this._spawnCars();
+  }
+
+  _retire(car) {
+    car.root.visible = false;
+    this._retired.push(car);
+    if (this._retireHandle !== null) return;
+
+    const flush = () => {
+      this._retireHandle = null;
+      this._retireIdle = false;
+      const batch = this._retired.splice(0, 2);
+      for (const retired of batch) retired.dispose();
+      if (this._retired.length) this._retire(car);
+    };
+    if (typeof requestIdleCallback === "function") {
+      this._retireIdle = true;
+      this._retireHandle = requestIdleCallback(flush, { timeout: 1000 });
+    } else {
+      this._retireHandle = setTimeout(flush, 0);
+    }
   }
 
   _pick(defs) {
@@ -3174,10 +3197,19 @@ export class Traffic {
   }
 
   dispose() {
+    if (this._retireHandle !== null) {
+      if (this._retireIdle && typeof cancelIdleCallback === "function")
+        cancelIdleCallback(this._retireHandle);
+      else clearTimeout(this._retireHandle);
+      this._retireHandle = null;
+      this._retireIdle = false;
+    }
     for (const c of this.cars) c.dispose();
     for (const c of this.parked) c.dispose();
+    for (const c of this._retired) c.dispose();
     this._fleet?.dispose();
     this.cars.length = 0;
     this.parked.length = 0;
+    this._retired.length = 0;
   }
 }
