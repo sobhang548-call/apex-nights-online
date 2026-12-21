@@ -200,8 +200,11 @@ export async function gate() {
         }
         if (mode === "edit") {
           const nextPhone = newPhone?.value.trim() || "";
-          if (!currentReal?.value.trim() || !currentPhone?.value.trim() || !/^\+?[0-9][0-9 ()-]{6,22}$/.test(nextPhone))
-            return setMessage("Enter your current real name and phone, plus a valid new phone number.", "bad");
+          // Accounts created through the OWNER tab have no phone on file, so
+          // the current-phone field may be left empty for them. The server
+          // compares whatever is entered against the stored value.
+          if (!currentReal?.value.trim() || !/^\+?[0-9][0-9 ()-]{6,22}$/.test(nextPhone))
+            return setMessage("Enter your current real name and a valid new phone number.", "bad");
         }
         if (mode === "join" && !/^\+?[0-9][0-9 ()-]{6,22}$/.test(phoneNumber)) {
           return setMessage(

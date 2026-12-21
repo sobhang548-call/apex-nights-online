@@ -24,6 +24,8 @@ export const MESSAGES = {
     "This question has already been sent. Reopen help to check.",
   helper_conflict: "The AI helper needs attention from the site owner.",
   invalid_credentials: "Wrong driver name or password.",
+  account_details_mismatch:
+    "The current real name or phone number does not match this account. Check them and try again.",
   username_taken: "That name is already on the grid.",
   invalid_username: "Driver names are 3 to 24 letters or numbers.",
   invalid_realname: "Your real name is required — use 2 to 60 characters.",

@@ -941,10 +941,26 @@ async function api(req, res, pathname) {
     const user = accounts.get(currentUsername.toLowerCase());
     if (!user || user.state === "suspended" || !(await passwordOk(password, user.password)))
       return json(res, 401, { error: "invalid_credentials" });
+    // Compare the "current details" forgivingly: the name lookup is already
+    // case-insensitive, real-name spacing/case should not matter, and phone
+    // numbers should match on digits (people type spaces/dashes differently).
+    // Accounts created through the OWNER tab have no phone on file at all.
+    const sameText = (a, b) =>
+      String(a || "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase() ===
+      String(b || "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase();
+    const samePhone = (a, b) =>
+      String(a || "").replace(/\D/g, "") ===
+      String(b || "").replace(/\D/g, "");
     if (
-      user.username !== currentUsername ||
-      user.realName !== currentRealName ||
-      (user.phone || "") !== currentPhone
+      !sameText(user.username, currentUsername) ||
+      !sameText(user.realName, currentRealName) ||
+      !samePhone(user.phone, currentPhone)
     )
       return json(res, 401, { error: "account_details_mismatch" });
     if (!/^[A-Za-z0-9]{3,24}$/.test(nextUsername))
