@@ -50,7 +50,6 @@ import {
 } from "./world/apex-tower.js";
 import {
   gate,
-  OFFLINE_MODE,
   onSessionEnd,
   onTuningChange,
   portalTuning,
@@ -182,7 +181,7 @@ async function boot() {
       "Your career could not be stored in this browser. Cloud saving will keep trying, but this session may be lost if you leave before it syncs.",
     );
   };
-  const onlineProgress = new ProgressSync({
+  const progress = new ProgressSync({
     request,
     loadLocal: () => game?.save || save,
     persistLocal: (next) => {
@@ -195,20 +194,6 @@ async function boot() {
     createLocal: newSave,
     onRemoteRestore: () => window.location.reload(),
   });
-  const progress = OFFLINE_MODE
-    ? {
-        persistenceFailed: false,
-        initialize: async () => {},
-        changed: () => {},
-        reset: async () => {
-          const reset = newSave();
-          reset.settings = game?.save?.settings ?? save?.settings ?? reset.settings;
-          save = reset;
-          if (game) game.save = reset;
-          return writeSave(reset, { touch: false });
-        },
-      }
-    : onlineProgress;
   onSaveWritten((_save, touch, stored) => {
     if (!stored) warnStorageFailure();
     if (touch) progress.changed();
@@ -1377,4 +1362,3 @@ boot().catch((err) => {
   if (loading.tip)
     loading.tip.textContent = String(err && err.message ? err.message : err);
 });
-
