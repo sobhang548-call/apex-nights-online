@@ -1103,7 +1103,7 @@ async function boot() {
   // slow" rather than "the game is laggy" — and a small step is also what keeps
   // a fast car from tunnelling a 0.5 m wall.
   const SIM_STEP = 1 / 60;
-  const SIM_MAX = 12;
+  const SIM_MAX = 4;
   let simAcc = 0;
   let towerPrevX = game.player.pos.x;
   let towerPrevZ = game.player.pos.z;
