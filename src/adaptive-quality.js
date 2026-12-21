@@ -150,7 +150,6 @@ export function shadowInterval({
   night,
   aloft,
   lean,
-  split,
   quality = "medium",
   relief = 0,
 }) {
