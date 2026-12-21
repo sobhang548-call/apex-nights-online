@@ -1283,13 +1283,14 @@ async function boot() {
     // map at the normal cadence can monopolize the same frame the car is trying
     // to stop on the inspection line. The car's own footprint shadow remains
     // live; the landmark map can safely refresh once a second in this zone.
-    const nearChallengeTower = [world.parkourTower, world.jumpTower].some(
-      (tower) =>
-        tower &&
-        Math.hypot(game.player.pos.x - tower.x, game.player.pos.z - tower.z) <
-          tower.half + 96,
-    );
-    const shadowStep = nearChallengeTower
+    const nearSkylineTower =
+      world.jumpTower &&
+      Math.hypot(
+        game.player.pos.x - world.jumpTower.x,
+        game.player.pos.z - world.jumpTower.z,
+      ) <
+        world.jumpTower.half + 96;
+    const shadowStep = nearSkylineTower
       ? Math.max(
           1,
           shadowInterval({
