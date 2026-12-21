@@ -132,9 +132,14 @@ export function effectiveTrafficCount(base, profile) {
 
 export function msaaSamples(
   quality,
-  { lean = false, antiAliasing = "auto" } = {},
+  { lean = false, antiAliasing = "auto", relief = 0 } = {},
 ) {
   if (antiAliasing === "off" || lean) return 0;
+  // Once the governor has already reduced resolution and scene population,
+  // framebuffer MSAA is the next expensive quality knob. The post chain's
+  // sharpen pass keeps edges readable, so dropping samples here protects frame
+  // time without making the healthy/default path softer.
+  if (relief >= 2) return 0;
   if (antiAliasing === "high") return 4;
   if (quality === "low") return 0;
   return quality === "high" || quality === "ultra" ? 4 : 2;
