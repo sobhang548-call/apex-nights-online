@@ -132,9 +132,14 @@ export function effectiveTrafficCount(base, profile) {
 
 export function msaaSamples(
   quality,
-  { lean = false, antiAliasing = "auto" } = {},
+  { lean = false, antiAliasing = "auto", relief = 0 } = {},
 ) {
   if (antiAliasing === "off" || lean) return 0;
+  // Once the governor has already reduced resolution and scene population,
+  // framebuffer MSAA is the next expensive quality knob. The post chain's
+  // sharpen pass keeps edges readable, so dropping samples here protects frame
+  // time without making the healthy/default path softer.
+  if (relief >= 2) return 0;
   if (antiAliasing === "high") return 4;
   if (quality === "low") return 0;
   return quality === "high" || quality === "ultra" ? 4 : 2;
@@ -145,20 +150,19 @@ export function shadowInterval({
   night,
   aloft,
   lean,
-  split,
   quality = "medium",
   relief = 0,
 }) {
-  // A moving daylight shadow map is a full depth render of the city. Thirty
-  // updates per second remains useful on quality modes, but recurring depth
-  // uploads can stall a low-end GPU while the camera is travelling. Performance
-  // mode therefore refreshes at a relaxed 1 Hz; stopping the car returns to the
-  // normal stationary cadence.
+  // A moving daylight shadow map is a full depth render of the city. Fifteen
+  // updates per second keeps the moving shadow responsive without making the
+  // depth pass compete with acceleration frames. Performance mode still
+  // refreshes at a relaxed 1 Hz; stopping the car returns to the normal
+  // stationary cadence.
   const base =
     moving && night < 0.7 && !aloft
       ? quality === "low"
         ? 1
-        : 1 / 30
+        : 1 / 15
       : aloft
         ? lean
           ? 1 / 12

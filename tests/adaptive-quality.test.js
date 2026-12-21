@@ -164,7 +164,7 @@ test("traffic count follows the same bounded adaptive profile", () => {
   assert.equal(effectiveTrafficCount(0, { trafficScale: 0.3 }), 0);
 });
 
-test("moving daylight shadows use a stable 30 Hz cadence before adaptive relief", () => {
+test("moving daylight shadows use a stable 15 Hz cadence before adaptive relief", () => {
   const base = {
     moving: true,
     night: 0,
@@ -175,7 +175,7 @@ test("moving daylight shadows use a stable 30 Hz cadence before adaptive relief"
   assert.equal(shadowInterval(base), 1 / 15);
   assert.equal(shadowInterval({ ...base, lean: false }), 1 / 15);
   assert.equal(shadowInterval({ ...base, split: true }), 1 / 15);
-  assert.equal(shadowInterval({ ...base, relief: 2 }), 1 / 10);
+  assert.equal(shadowInterval({ ...base, relief: 2 }), 1 / 5);
   assert.equal(shadowInterval({ ...base, night: 1 }), 0.25);
 });
 
@@ -188,8 +188,8 @@ test("performance mode slows moving daylight shadow refreshes to protect high-sp
     split: false,
   };
   assert.equal(shadowInterval({ ...base, quality: "low" }), 1);
-  assert.equal(shadowInterval({ ...base, quality: "medium" }), 1 / 30);
-  assert.equal(shadowInterval({ ...base, quality: "ultra" }), 1 / 30);
+  assert.equal(shadowInterval({ ...base, quality: "medium" }), 1 / 15);
+  assert.equal(shadowInterval({ ...base, quality: "ultra" }), 1 / 15);
 });
 
 test("renderer combines saved scale and traffic choices with the adaptive profile", async () => {

@@ -1278,15 +1278,40 @@ async function boot() {
     // the map is centred on the host's car while the other drivers roll through
     // it, so a still host does not mean a still picture and the pass stays on.
     const splitDriving = !!game.multi && game.multi.active;
-    const shadowStep = shadowInterval({
-      moving,
-      night,
-      aloft,
-      lean: leanGpu,
-      split: splitDriving,
-      quality: effQuality(),
-      relief: adaptiveQuality.profile.shadowRelief,
-    });
+    // The parkour towers are dense landmarks. Their shadow casters enter the
+    // moving frustum as the driver approaches, so refreshing the full city depth
+    // map at the normal cadence can monopolize the same frame the car is trying
+    // to stop on the inspection line. The car's own footprint shadow remains
+    // live; the landmark map can safely refresh once a second in this zone.
+    const nearSkylineTower =
+      world.jumpTower &&
+      Math.hypot(
+        game.player.pos.x - world.jumpTower.x,
+        game.player.pos.z - world.jumpTower.z,
+      ) <
+        world.jumpTower.half + 96;
+    const shadowStep = nearSkylineTower
+      ? Math.max(
+          4,
+          shadowInterval({
+            moving,
+            night,
+            aloft,
+            lean: leanGpu,
+            split: splitDriving,
+            quality: effQuality(),
+            relief: adaptiveQuality.profile.shadowRelief,
+          }),
+        )
+      : shadowInterval({
+          moving,
+          night,
+          aloft,
+          lean: leanGpu,
+          split: splitDriving,
+          quality: effQuality(),
+          relief: adaptiveQuality.profile.shadowRelief,
+        });
     if (
       shadowT >= shadowStep &&
       (splitDriving || sky.shadowFocusMoved !== false || physics.hasMovingProps)

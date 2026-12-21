@@ -506,6 +506,26 @@ export class Game {
     writeSave(this.save, { touch: !this.raceManager?.online });
   }
 
+  // Run background traffic at 30 Hz while the player is creeping. This keeps
+  // the visible street alive without making every low-speed fixed step pay for
+  // routing, separation, and parked-car collision work. Once the car is moving
+  // normally, traffic returns to the simulation cadence.
+  _updateTrafficAtDrivingCadence(dt, driver, night, extra = null) {
+    if (!this.traffic || !driver) return;
+    this._trafficStep = (this._trafficStep || 0) + dt;
+    let fastest = driver.speedKmh || 0;
+    if (extra) {
+      for (const view of extra) {
+        if (view && view.speedKmh > fastest) fastest = view.speedKmh;
+      }
+    }
+    const cadence = fastest < 8 ? 1 / 30 : dt;
+    if (this._trafficStep + 1e-9 < cadence) return;
+    const step = this._trafficStep;
+    this._trafficStep = 0;
+    this.traffic.update(step, driver, night, extra);
+  }
+
   // ── main simulation ────────────────────────────────────────
   update(dt, { presentation = true, presentationDt = dt } = {}) {
     const present = presentation || this.state !== "play";
@@ -825,7 +845,8 @@ export class Game {
       if (present) this.hud.setNav(racing ? null : this.nav.hudState());
     }
 
-    if (this.traffic) this.traffic.update(dt, this.player, this.sky.night);
+    if (this.traffic)
+      this._updateTrafficAtDrivingCadence(dt, this.player, this.sky.night);
     if (this.physics) {
       const extra = racing
         ? this.raceManager.rivals.map((r) => r.vehicle)
@@ -1670,9 +1691,31 @@ export class Game {
     }));
   }
 
+  _parkourInspectionBayFor(course, bay, position) {
+    if (course?.id !== "jump") return bay;
+    const start = course.start;
+    if (!start || !position) return bay;
+    const approach = 22;
+    if (
+      Math.hypot(position.x - start.x, position.z - start.z) > approach
+    )
+      return bay;
+    // The physical bay still funnels the car into Skyline Tower, but the start
+    // line's approach is intentionally forgiving so a driver stopped just
+    // outside the painted rectangle can complete the safety check and begin.
+    return {
+      ...bay,
+      minX: Math.min(bay.minX, start.x - approach),
+      maxX: Math.max(bay.maxX, start.x + approach),
+      minZ: Math.min(bay.minZ, start.z - approach),
+      maxZ: Math.max(bay.maxZ, start.z + approach),
+    };
+  }
+
   _updateParkourInspection(dt, course, position, speedKmh) {
     const bay = course.inspection;
     if (!bay) return "idle";
+    const activeBay = this._parkourInspectionBayFor(course, bay, position);
     let state = this._parkourInspectionStates.get(course.id);
     if (!state) {
       state = createParkourInspectionState();
@@ -1680,7 +1723,7 @@ export class Game {
     }
     const result = updateParkourInspection(
       state,
-      { ...bay, courseId: course.id },
+      { ...activeBay, courseId: course.id },
       position,
       speedKmh,
       dt,
@@ -1813,11 +1856,12 @@ export class Game {
           p,
           Math.abs(this.player.speedKmh),
         );
+        const activeBay = this._parkourInspectionBayFor(course, bay, p);
         const inside =
-          p.x >= bay.minX &&
-          p.x <= bay.maxX &&
-          p.z >= bay.minZ &&
-          p.z <= bay.maxZ;
+          p.x >= activeBay.minX &&
+          p.x <= activeBay.maxX &&
+          p.z >= activeBay.minZ &&
+          p.z <= activeBay.maxZ;
         if (!inside || (prompt && status === "idle")) continue;
         if (status === "checking") {
           const state = this._parkourInspectionStates.get(course.id);

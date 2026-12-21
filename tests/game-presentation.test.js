@@ -97,7 +97,9 @@ test("catch-up steps advance driving and collider state without repeating presen
   game.update(1 / 60, { presentation: false, presentationDt: 0.2 });
 
   assert.equal(calls.filter(({ name }) => name === "player").length, 1);
-  assert.equal(calls.filter(({ name }) => name === "traffic").length, 1);
+  // Background traffic runs at 30 Hz while the car is creeping (speed 0), so a
+  // single 1/60 s catch-up step does not advance it.
+  assert.equal(calls.filter(({ name }) => name === "traffic").length, 0);
   assert.equal(
     calls.filter(({ name }) => name === "worldSimulation").length,
     1,
