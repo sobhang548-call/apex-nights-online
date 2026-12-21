@@ -211,6 +211,16 @@ export class Vehicle {
     this._skidAccum = 0;
     this._lastF = { x: 0, z: 1 };
     this._lastL = { x: 1, z: 0 };
+    // Collision probes are reused every fixed step. Creating a velocity object
+    // and two probe objects for every wheel-width query made low-speed driving
+    // generate avoidable garbage exactly when the car was moving through dense
+    // landmark colliders.
+    this._collisionVel = { x: 0, z: 0 };
+    this._collisionProbe = { x: 0, z: 0 };
+    this._collisionOffsets = [
+      this.dims.length * 0.3,
+      -this.dims.length * 0.3,
+    ];
 
     this._wheels = this.visual.wheels;
     this._brakeLights = 0;
@@ -1213,17 +1223,18 @@ export class Vehicle {
   }
 
   _collide(dt, world, f, l, atY) {
-    const vel = {
-      x: f.x * this.vLong + l.x * this.vLat,
-      z: f.z * this.vLong + l.z * this.vLat,
-    };
+    const vel = this._collisionVel;
+    vel.x = f.x * this.vLong + l.x * this.vLat;
+    vel.z = f.z * this.vLong + l.z * this.vLat;
     const r = this.halfWidth * 0.94;
     let hit = null;
     let hardest = 0;
-    for (const off of [this.dims.length * 0.3, -this.dims.length * 0.3]) {
+    const c = this._collisionProbe;
+    for (const off of this._collisionOffsets) {
       const cx = this.pos.x + f.x * off;
       const cz = this.pos.z + f.z * off;
-      const c = { x: cx, z: cz };
+      c.x = cx;
+      c.z = cz;
       const res = world.collideCircle(c, r, vel, atY);
       this.pos.x += c.x - cx;
       this.pos.z += c.z - cz;

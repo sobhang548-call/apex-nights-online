@@ -506,6 +506,26 @@ export class Game {
     writeSave(this.save, { touch: !this.raceManager?.online });
   }
 
+  // Run background traffic at 30 Hz while the player is creeping. This keeps
+  // the visible street alive without making every low-speed fixed step pay for
+  // routing, separation, and parked-car collision work. Once the car is moving
+  // normally, traffic returns to the simulation cadence.
+  _updateTrafficAtDrivingCadence(dt, driver, night, extra = null) {
+    if (!this.traffic || !driver) return;
+    this._trafficStep = (this._trafficStep || 0) + dt;
+    let fastest = driver.speedKmh || 0;
+    if (extra) {
+      for (const view of extra) {
+        if (view && view.speedKmh > fastest) fastest = view.speedKmh;
+      }
+    }
+    const cadence = fastest < 8 ? 1 / 30 : dt;
+    if (this._trafficStep + 1e-9 < cadence) return;
+    const step = this._trafficStep;
+    this._trafficStep = 0;
+    this.traffic.update(step, driver, night, extra);
+  }
+
   // ── main simulation ────────────────────────────────────────
   update(dt, { presentation = true, presentationDt = dt } = {}) {
     const present = presentation || this.state !== "play";
@@ -825,7 +845,8 @@ export class Game {
       if (present) this.hud.setNav(racing ? null : this.nav.hudState());
     }
 
-    if (this.traffic) this.traffic.update(dt, this.player, this.sky.night);
+    if (this.traffic)
+      this._updateTrafficAtDrivingCadence(dt, this.player, this.sky.night);
     if (this.physics) {
       const extra = racing
         ? this.raceManager.rivals.map((r) => r.vehicle)
