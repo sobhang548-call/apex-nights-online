@@ -2302,6 +2302,7 @@ export class Traffic {
       in: 0,
     };
     this._boardT = 1;
+    this._spawnPending = 0;
     this._spawnCars();
     this._spawnParked();
     this.world?.setDepartureBoard?.(this._boardRows(), this.busTimetable.inIn);
@@ -2332,9 +2333,24 @@ export class Traffic {
       const [car] = this.cars.splice(worst, 1);
       this._retire(car);
     }
-    // Raising the target (a step up in quality) has to actually repopulate the
-    // streets, not just lift the ceiling for the density recycler.
-    if (this.cars.length < this.count) this._spawnCars();
+    // Raising the target (a step up in quality, or braking out of a speed
+    // tier) has to actually repopulate the streets, not just lift the ceiling
+    // for the density recycler. Building six to ten vehicle models in one
+    // driving frame is a multi-millisecond hitch, so remember the deficit and
+    // let update() add one car per traffic tick instead.
+    this._spawnPending = Math.max(0, this.count - this.cars.length);
+  }
+
+  // Top the street up gradually after a runtime count increase. One new
+  // TrafficCar per fixed traffic tick spreads the model build and route search
+  // over several frames instead of concentrating them in the slow frame.
+  _topUpCars() {
+    if (!(this._spawnPending > 0) || this.cars.length >= this.count) return;
+    const before = this.cars.length;
+    this._spawnCars(1);
+    const added = this.cars.length - before;
+    if (added > 0)
+      this._spawnPending = Math.max(0, this._spawnPending - added);
   }
 
   _scheduleRetire() {
@@ -2424,10 +2440,15 @@ export class Traffic {
     return alt || from;
   }
 
-  _spawnCars() {
+  _spawnCars(limit = this.count) {
     const nodes = this.graph.list;
     let guard = 0;
-    while (this.cars.length < this.count && guard++ < this.count * 30) {
+    let added = 0;
+    while (
+      this.cars.length < this.count &&
+      added < limit &&
+      guard++ < this.count * 30
+    ) {
       const node = nodes[(this.rnd() * nodes.length) | 0];
       const edges = node.edges;
       // Only the street level takes new cars: a deck node's plan position is the
@@ -2451,6 +2472,7 @@ export class Traffic {
       car.startRoute(node, edge.node);
       car.speed = car.maxSpeed * 0.7;
       this.cars.push(car);
+      added++;
     }
   }
 
@@ -2873,6 +2895,7 @@ export class Traffic {
     this._densityDt = dt;
     this._routeBudget = 3;
     this._ensureDensity();
+    this._topUpCars();
     this._fleet.begin();
     for (const car of this.cars) {
       // Vehicles past the fog line are not drawn, so they can also be stepped

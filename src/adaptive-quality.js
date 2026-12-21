@@ -7,21 +7,21 @@ const LEVELS = Object.freeze([
     bloomScale: 1,
   }),
   Object.freeze({
-    renderScale: 1,
+    renderScale: 0.94,
     trafficScale: 0.82,
-    shadowRelief: 1,
+    shadowRelief: 2,
     bloomScale: 0.82,
   }),
   Object.freeze({
-    renderScale: 0.94,
+    renderScale: 0.84,
     trafficScale: 0.64,
-    shadowRelief: 2,
+    shadowRelief: 3,
     bloomScale: 0.64,
   }),
   Object.freeze({
-    renderScale: 0.84,
+    renderScale: 0.72,
     trafficScale: 0.46,
-    shadowRelief: 3,
+    shadowRelief: 4,
     bloomScale: 0.46,
   }),
   Object.freeze({
@@ -34,8 +34,15 @@ const LEVELS = Object.freeze([
 
 const WINDOW = 1.2;
 const WARMUP = 3;
-const SLOW_DT = 1 / 48;
-const FAST_DT = 1 / 57;
+// A 60 Hz display delivers ~16.7 ms frames. Anything slower than ~57 fps is
+// already missing frames, so it must count as slow: the old 1/48 cutoff left
+// 48-57 fps in a dead band that reset both counters and never got relief.
+// Only a full 60 Hz cadence (or a VRR panel that is faster) counts as fast
+// enough to climb back up, and a change is not reversed until it has held.
+const SLOW_DT = 1 / 57;
+const FAST_DT = 1 / 59;
+const RECOVER_WINDOWS = 5;
+const COOLDOWN = 2;
 
 export class AdaptivePerformance {
   constructor() {
@@ -61,6 +68,15 @@ export class AdaptivePerformance {
     this.frames = 0;
   }
 
+  // Forget the current measurement window without throwing away the achieved
+  // relief. A quick tab switch should not restart the full-cost ramp.
+  resetWindow() {
+    this._resetWindow();
+    this.slowWindows = 0;
+    this.fastWindows = 0;
+    this.cooldown = 0;
+  }
+
   observe(dt, { active = true } = {}) {
     if (!active || !Number.isFinite(dt) || dt <= 0 || dt > 0.25) {
       this._resetWindow();
@@ -69,7 +85,10 @@ export class AdaptivePerformance {
       return false;
     }
 
-    dt = Math.min(dt, 0.1);
+    // Use the real frame time (already bounded to 0.25 s by the caller). The
+    // old 0.1 s clamp also scaled down the window, warmup and cooldown clock,
+    // so at 5 fps every phase ran at half wall-clock speed and the average
+    // reported 10 fps instead of 5 fps - exactly when relief was most needed.
     this.warm += dt;
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.total += dt;
@@ -97,8 +116,17 @@ export class AdaptivePerformance {
       this.fastWindows = 0;
     }
 
-    if (this.cooldown > 0) return false;
-    const urgent = avg > 0.045 && this.warm > 9;
+    // Fast windows accumulated during the cooldown would immediately undo the
+    // step we just took, producing an endless quality oscillation on devices
+    // that sit right on a level boundary. Keep counting slow windows (the
+    // device is still late) but do not bank recovery credit yet.
+    if (this.cooldown > 0) {
+      this.fastWindows = 0;
+      return false;
+    }
+    // A device that is far below budget needs relief now rather than after the
+    // fixed warm-up; the relative threshold leaves healthy 60 Hz play alone.
+    const urgent = avg > SLOW_DT * 1.5;
     let changed = false;
     if (
       this.slowWindows >= (urgent ? 1 : 2) &&
@@ -106,12 +134,12 @@ export class AdaptivePerformance {
     ) {
       this.level++;
       changed = true;
-    } else if (this.fastWindows >= 5 && this.level > 0) {
+    } else if (this.fastWindows >= RECOVER_WINDOWS && this.level > 0) {
       this.level--;
       changed = true;
     }
     if (changed) {
-      this.cooldown = 4;
+      this.cooldown = COOLDOWN;
       this.slowWindows = 0;
       this.fastWindows = 0;
     }
@@ -128,6 +156,19 @@ export function effectiveRenderScale(savedScale, profile) {
 
 export function effectiveTrafficCount(base, profile) {
   return Math.max(0, Math.round(base * profile.trafficScale));
+}
+
+// Compose the display pixel budget with the adaptive render-scale factor.
+// Capping the already-scaled ratio (the old order) made every governor level a
+// no-op once the cap kicked in: on 4K / high-DPI ultra screens levels 0-3 all
+// returned the same clamped ratio, so the framebuffer never shrank. Cap the
+// unscaled ratio first and apply the adaptive factor to the capped value. When
+// the raw ratio is already under the cap it already contains the adaptive
+// factor, so leave it alone.
+export function budgetPixelRatio(raw, adaptive, cap) {
+  if (!Number.isFinite(raw) || raw <= 0) return raw;
+  if (!(raw > cap)) return raw;
+  return cap * adaptive;
 }
 
 export function msaaSamples(
@@ -159,14 +200,14 @@ export function shadowInterval({
   // refreshes at a relaxed 1 Hz; stopping the car returns to the normal
   // stationary cadence.
   const base =
-    moving && night < 0.7 && !aloft
+    moving && night < 0.7
       ? quality === "low"
         ? 1
-        : 1 / 15
-      : aloft
-        ? lean
-          ? 1 / 12
+        : aloft
+          ? lean
+            ? 1 / 12
+            : 1 / 15
           : 1 / 15
-        : 0.25;
+      : 0.25;
   return base * (1 + relief);
 }

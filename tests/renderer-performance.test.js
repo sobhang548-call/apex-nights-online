@@ -192,6 +192,12 @@ test("adaptive relief lowers shadow cost and restores detail without reducing th
   assert.equal(lean.key.shadow.mapSize.x, 1792);
 });
 
+test("sky dome draws after the opaque city so hidden cloud fragments are rejected", async () => {
+  const sky = await read("src/world/sky.js");
+  assert.match(sky, /this\.skyMesh\.renderOrder = 1000;/);
+  assert.match(sky, /depthWrite: false/);
+});
+
 test("saved shadow detail is applied at boot and before quality or adaptive resolution work", async () => {
   const main = await readCode("src/main.js");
   assert.match(

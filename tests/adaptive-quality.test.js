@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   AdaptivePerformance,
+  budgetPixelRatio,
   effectiveRenderScale,
   effectiveTrafficCount,
   shadowInterval,
@@ -62,10 +63,12 @@ test("two sustained slow windows reduce traffic, shadows and effects before reso
   observeFor(perf, 6.2, 1 / 60);
   assert.equal(observeFor(perf, 2.5, 1 / 40), true);
   assert.equal(perf.level, 1);
+  // The first relief step must cut real pixel cost: drop MSAA (relief 2) and
+  // lower the render scale, not just trim traffic.
   assert.deepEqual(perf.profile, {
-    renderScale: 1,
+    renderScale: 0.94,
     trafficScale: 0.82,
-    shadowRelief: 1,
+    shadowRelief: 2,
     bloomScale: 0.82,
   });
 });
@@ -99,7 +102,7 @@ test("sustained fast frames recover one quality level at a time", () => {
   assert.equal(perf.level, 4);
   assert.equal(observeFor(perf, 10, 1 / 60), true);
   assert.equal(perf.level, 3);
-  assert.equal(perf.profile.renderScale, 0.84);
+  assert.equal(perf.profile.renderScale, 0.72);
 });
 
 test("a sustained metronomic 30 FPS still receives adaptive relief", () => {
@@ -145,9 +148,10 @@ test("saved render scale multiplies the adaptive factor instead of being overwri
   observeFor(perf, 9.6, 1 / 60);
   observeFor(perf, 1.3, 1 / 20);
   assert.equal(perf.level, 1);
-  assert.equal(effectiveRenderScale(100, perf.profile), 1);
-  assert.equal(effectiveRenderScale(70, perf.profile), 0.7);
-  assert.equal(effectiveRenderScale(125, perf.profile), 1.25);
+  const full = { ...perf.profile, renderScale: 1 };
+  assert.equal(effectiveRenderScale(100, full), 1);
+  assert.equal(effectiveRenderScale(70, full), 0.7);
+  assert.equal(effectiveRenderScale(125, full), 1.25);
   assert.equal(
     effectiveRenderScale(70, { ...perf.profile, renderScale: 0.72 }),
     0.7,
@@ -239,6 +243,52 @@ test("visible frame measurements reapply render and traffic cost when the govern
     /if \(pixelRatio\(\) !== priorPixelRatio\) applyQualityPost\(\);\s*else applyPostLook\(\);\s*traffic\.setCount\(drivingTrafficTarget\(effQuality\(\), speedKmh\)\);/,
   );
   assert.match(main, /adaptiveQuality\.reset\(\)/);
+});
+
+test("a steady 50 FPS drive still receives adaptive relief", () => {
+  const perf = new AdaptivePerformance();
+  observeFor(perf, 3.6, 1 / 60);
+  assert.equal(observeFor(perf, 3, 0.02), true);
+  assert.ok(perf.level > 0);
+});
+
+test("single-digit frame times are measured in real elapsed time, not a 0.1 s clamp", () => {
+  const perf = new AdaptivePerformance();
+  observeFor(perf, 3.6, 1 / 60);
+  observeFor(perf, 6, 0.2); // thirty 5 FPS frames = six seconds of wall time
+  assert.ok(perf.level >= 2);
+});
+
+test("pixel budget is capped before the adaptive render-scale factor", () => {
+  const cap = Math.sqrt((3200 * 1800) / (3840 * 2160));
+  assert.equal(budgetPixelRatio(1, 0.72, cap), cap * 0.72);
+  assert.equal(budgetPixelRatio(0.7, 0.72, cap), 0.7);
+  assert.equal(budgetPixelRatio(0, 0.72, cap), 0);
+});
+
+test("aloft shadow cadence no longer overrides night, standstill or low quality", () => {
+  const base = {
+    moving: true,
+    night: 0,
+    aloft: true,
+    lean: true,
+    split: false,
+  };
+  assert.equal(shadowInterval(base), 1 / 12);
+  assert.equal(shadowInterval({ ...base, lean: false }), 1 / 15);
+  assert.equal(shadowInterval({ ...base, night: 1 }), 0.25);
+  assert.equal(shadowInterval({ ...base, moving: false }), 0.25);
+  assert.equal(shadowInterval({ ...base, quality: "low" }), 1);
+});
+
+test("a short tab switch keeps achieved relief instead of restarting the ramp", () => {
+  const perf = new AdaptivePerformance();
+  observeFor(perf, 9.6, 1 / 60);
+  observeFor(perf, 1.3, 1 / 20);
+  assert.equal(perf.level, 1);
+  perf.resetWindow();
+  assert.equal(perf.level, 1);
+  assert.equal(perf.profile.renderScale, 0.94);
 });
 
 test("quality settings show the live adaptive factor without replacing the saved render scale", async () => {

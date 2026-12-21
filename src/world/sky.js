@@ -436,6 +436,11 @@ export class SkySystem {
     });
     this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
     this.skyMesh.frustumCulled = false;
+    // Draw the dome after the opaque city. Its material is created before every
+    // city material, so without this the BackSide sphere sorted first and its
+    // expensive cloud fbm ran for every covered pixel before buildings overwrote
+    // it. depthWrite stays false, so the depth buffer now rejects hidden sky.
+    this.skyMesh.renderOrder = 1000;
     this.group.add(this.skyMesh);
 
     this._buildStars();

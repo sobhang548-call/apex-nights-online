@@ -62,7 +62,7 @@ import {
   effectiveTrafficCount,
   shadowInterval,
 } from "./adaptive-quality.js";
-import { msaaSamples } from "./adaptive-quality.js";
+import { budgetPixelRatio, msaaSamples } from "./adaptive-quality.js";
 import { LeaderboardDialog } from "./leaderboard-ui.js";
 import { toggleHelper } from "./helper.js";
 
@@ -368,7 +368,6 @@ async function boot() {
   };
   const pixelRatio = () => {
     const raw = baseRatio();
-    const px = window.innerWidth * window.innerHeight * raw * raw;
     // Performance mode is a frame-rate preset, not merely a lower shadow
     // preset. On a 2x-DPR laptop the old path still rendered the full city and
     // all post passes at up to 1.5x DPR, which could push 4K-sized buffers
@@ -377,9 +376,11 @@ async function boot() {
     // larger display budget, while software rendering keeps its stricter cap.
     const budget =
       softwareGL ? 1600 * 900 : effQuality() === "low" ? 1920 * 1080 : MAX_PIXELS;
-    return px > budget
-      ? Math.sqrt(budget / (window.innerWidth * window.innerHeight))
-      : raw;
+    const cap = Math.sqrt(budget / (window.innerWidth * window.innerHeight));
+    // Cap the *base* ratio first, then apply the adaptive render-scale factor,
+    // so every governor level actually shrinks the framebuffer even when the
+    // display budget already clipped it (4K / high-DPI / ultra).
+    return budgetPixelRatio(raw, adaptiveQuality.profile.renderScale, cap);
   };
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1081,12 +1082,22 @@ async function boot() {
 
   // Coming back from sleep or a long tab switch can leave the frame budget stale
   // even though the machine is healthy again. Reset the shadow ladder to native.
+  let hiddenAt = 0;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       // Saves are handed to idle time while the car is moving, so a tab that is
       // closed or frozen mid-drive would otherwise lose the last payout. Hidden
       // is the last moment the page is guaranteed to get work done.
+      hiddenAt = performance.now();
       game._flushSave();
+      return;
+    }
+    const hiddenFor = hiddenAt ? performance.now() - hiddenAt : 0;
+    hiddenAt = 0;
+    if (hiddenFor < 30000) {
+      // A quick alt-tab must not throw away the relief the machine earned.
+      // Keep the level and only restart the measurement window.
+      adaptiveQuality.resetWindow();
       return;
     }
     adaptiveQuality.reset();

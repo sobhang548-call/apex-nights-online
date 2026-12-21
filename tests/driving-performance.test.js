@@ -31,3 +31,26 @@ test("driving keeps real time and sheds only background work at crawl speed", as
     /for \(const off of \[this\.dims\.length \* 0\.3, -this\.dims\.length \* 0\.3\]\)/,
   );
 });
+
+test("runtime traffic increases are staged across ticks instead of built in one frame", async () => {
+  const traffic = await read("src/game/traffic.js");
+  assert.match(
+    traffic,
+    /this\._spawnPending = Math\.max\(0, this\.count - this\.cars\.length\);/,
+  );
+  assert.match(traffic, /this\._spawnCars\(1\);/);
+  assert.match(traffic, /this\._topUpCars\(\);/);
+  assert.doesNotMatch(
+    traffic,
+    /if \(this\.cars\.length < this\.count\) this\._spawnCars\(\);/,
+  );
+});
+
+test("display pixel budget is composed with the adaptive render scale", async () => {
+  const main = await read("src/main.js");
+  assert.match(
+    main,
+    /return budgetPixelRatio\(raw, adaptiveQuality\.profile\.renderScale, cap\);/,
+  );
+  assert.match(main, /import \{ budgetPixelRatio, msaaSamples \} from "\.\/adaptive-quality\.js";/);
+});
