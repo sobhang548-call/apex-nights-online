@@ -29,3 +29,18 @@ test("inspection funnel keeps a wall when the bay is wider than the tower side",
   assert.match(source, /const minX = Math\.min\(a, b\);/);
   assert.match(source, /const maxX = Math\.max\(a, b\);/);
 });
+
+test("Skyline crown is cut back over the final arrival flight and guarded", () => {
+  const source = normalizeCode(readFileSync(
+    resolve(process.cwd(), "src/world/city.js"),
+    "utf8",
+  ));
+
+  assert.match(source, /minZ: bz - ch2,\s*maxZ: bz \+ out2,\s*y: TOP2\s*}/);
+  assert.match(source, /new THREE\.PlaneGeometry\(out2 \* 2, out2 \+ ch2\)/);
+  assert.match(source, /y1: TOP2 - 0\.3,/);
+  assert.match(
+    source,
+    /roofWall\(bx - ch2, bx \+ out2, bz - ch2 - 0\.5, bz - ch2, TOP2\)/,
+  );
+});

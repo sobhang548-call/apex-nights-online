@@ -7894,7 +7894,11 @@ export class World {
       minZ: bz - ch2,
       maxZ: bz + ch2,
       y0: TOP - 0.8,
-      y1: TOP2 - 0.8,
+      // Raised from TOP2 - 0.8 so the core still guards the final ramp's inner
+      // edge all the way up to the trimmed crown (the crown deck is now open
+      // over that ramp). At crown height the probe is y+0.6 > this, so the
+      // finish centre stays drivable.
+      y1: TOP2 - 0.3,
       tag: "parkour-core",
     });
     spiral(TOP, ch2, BAND2, FL2, RISE2, LAPS2);
@@ -7903,25 +7907,33 @@ export class World {
     // the last spiral corner drives onto a continuous floor. Walled on the core
     // alone — walls on the crown rim instead of the terrace made the top of the
     // building unreachable from the flight that ends there.
+    // The crown slab is cut back so it no longer overhangs the final arriving
+    // flight (x [bx-ch2, bx+ch2], z [bz-out2, bz-ch2], rising 118.5 -> 122.5).
+    // Covering that ramp meant groundHeightAt saw the higher deck as soon as
+    // refY + 0.95 reached TOP2 and popped the car up through the floor. The
+    // spiral's top corner deck (x [bx-out2, bx-ch2], z [bz-out2, bz-ch2]) is
+    // already at TOP2 and now joins the trimmed crown flush along z = bz-ch2.
     this.decks.push({
       minX: bx - out2,
       maxX: bx + out2,
-      minZ: bz - out2,
+      minZ: bz - ch2,
       maxZ: bz + out2,
       y: TOP2,
     });
-    const crown = new THREE.PlaneGeometry(out2 * 2, out2 * 2);
+    const crown = new THREE.PlaneGeometry(out2 * 2, out2 + ch2);
     crown.rotateX(-Math.PI / 2);
-    crown.translate(bx, TOP2 + 0.02, bz);
+    crown.translate(bx, TOP2 + 0.02, bz + (out2 - ch2) / 2);
     add("concrete", crown, false, true);
     const hpad = new THREE.RingGeometry(5.1, 6.0, 48);
     hpad.rotateX(-Math.PI / 2);
     hpad.translate(bx, TOP2 + 0.05, bz);
     add("neonAmber", hpad, false, false);
-    // rim rails keep drivers on the helipad; the arrival quadrant stays open
-    roofWall(bx - out2, bx - out2 + 0.5, bz - out2, bz + out2, TOP2);
-    roofWall(bx + out2 - 0.5, bx + out2, bz - out2, bz + out2, TOP2);
+    // rim rails follow the trimmed crown; the south rail guards its new edge
+    // over the last flight and leaves the x [bx-out2, bx-ch2] arrival corner open
+    roofWall(bx - out2, bx - out2 + 0.5, bz - ch2, bz + out2, TOP2);
+    roofWall(bx + out2 - 0.5, bx + out2, bz - ch2, bz + out2, TOP2);
     roofWall(bx - out2, bx + out2, bz + out2 - 0.5, bz + out2, TOP2);
+    roofWall(bx - ch2, bx + out2, bz - ch2 - 0.5, bz - ch2, TOP2);
     add(
       "metalDark",
       new THREE.CylinderGeometry(0.22, 0.42, 12, 6).translate(bx, TOP2 + 6, bz),

@@ -96,6 +96,25 @@ export function getParkourCourse(value) {
     : null;
 }
 
+// Checkpoint acceptance used by every mode. Ordinary gates are a 3D sphere.
+// The FINAL gate is the finish deck: a full sphere would reach one radius below
+// the floor and award the win from the spiral underneath the crown, so the
+// horizontal radius is kept but the car must actually be at deck height (a
+// small suspension drop and a short hop are allowed).
+export function parkourGateReached(course, index, x, y, z, radius) {
+  const gate = course?.gates?.[index];
+  if (!gate) return false;
+  const dx = x - gate.x;
+  const dz = z - gate.z;
+  const dy = y - gate.y;
+  if (index === course.gates.length - 1) {
+    return (
+      dx * dx + dz * dz <= radius * radius && dy >= -0.25 && dy <= 1.5
+    );
+  }
+  return dx * dx + dy * dy + dz * dz <= radius * radius;
+}
+
 export function createParkourEvent(
   courseId,
   participants,

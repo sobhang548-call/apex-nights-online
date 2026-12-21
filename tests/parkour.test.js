@@ -8,6 +8,7 @@ import {
   createParkourEvent,
   finishParkourAttempt,
   parkourActiveAttempt,
+  parkourGateReached,
   rankParkourAttempts,
   recordParkourCheckpoint,
   tickParkour,
@@ -65,6 +66,35 @@ test("both existing parkour courses expose bounded limits and ordered checkpoint
 test("Skyline checkpoint heights match the built tower decks", () => {
   assert.equal(PARKOUR_BY_ID.jump.gates[4].y, 34.5);
   assert.equal(PARKOUR_BY_ID.jump.gates[5].y, 46.5);
+});
+
+test("the finish gate requires crown altitude, not a sphere through the floor", () => {
+  const jump = PARKOUR_BY_ID.jump;
+  const last = jump.gates.length - 1;
+  const finish = jump.finish;
+  assert.equal(
+    parkourGateReached(jump, last, finish.x, finish.y, finish.z, 12),
+    true,
+  );
+  assert.equal(
+    parkourGateReached(jump, last, finish.x, finish.y, finish.z - 6, 12),
+    true,
+  );
+  // The old 12 m 3D sphere first fired here, 3.44 m under the crown ramp.
+  assert.equal(
+    parkourGateReached(jump, last, 339.04, 119.06, 346.83, 12),
+    false,
+  );
+  // Ordinary gates keep the 3D sphere.
+  const gate = jump.gates[10];
+  assert.equal(
+    parkourGateReached(jump, 10, gate.x, gate.y, gate.z, 12),
+    true,
+  );
+  assert.equal(
+    parkourGateReached(jump, 10, gate.x, gate.y + 11, gate.z, 12),
+    true,
+  );
 });
 
 test("events snapshot participants in stable player-number order", () => {

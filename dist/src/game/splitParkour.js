@@ -6,6 +6,7 @@ import {
   parkourActiveAttempt,
   recordParkourCheckpoint,
   finishParkourAttempt,
+  parkourGateReached,
   rankParkourAttempts,
 } from "./parkour.js";
 
@@ -286,12 +287,15 @@ export class SplitParkourCoordinator {
     const vehicle = this.activeVehicle;
     const gate = this.course.gates[attempt.checkpoint];
     if (!vehicle || !gate) return;
-    const dx = vehicle.pos.x - gate.x;
-    const dy = vehicle.y - gate.y;
-    const dz = vehicle.pos.z - gate.z;
     if (
-      dx * dx + dy * dy + dz * dz >
-      this.course.gateRadius * this.course.gateRadius
+      !parkourGateReached(
+        this.course,
+        attempt.checkpoint,
+        vehicle.pos.x,
+        vehicle.y,
+        vehicle.pos.z,
+        this.course.gateRadius,
+      )
     )
       return;
     recordParkourCheckpoint(

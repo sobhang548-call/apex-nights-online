@@ -17,6 +17,7 @@ import { keyTip } from "../ui/padLabels.js";
 import { RaceManager } from "./race.js";
 import { OnlineRoam, onlinePauseBlocked } from "./online-roam.js";
 import { OnlineParkour } from "./online-parkour.js";
+import { parkourGateReached } from "./parkour.js";
 import {
   createParkourInspectionState,
   updateParkourInspection,
@@ -2402,7 +2403,7 @@ export class Game {
       alt - (goal.y || 0),
       pos.z - goal.z,
     );
-    if (toGoal < 12) {
+    if (parkourGateReached(c, gates.length - 1, pos.x, alt, pos.z, 12)) {
       const time = run.t;
       const prev = this.save[c.bestKey] || 0;
       const record = !prev || time < prev;

@@ -1,7 +1,11 @@
 // Module responsibility: online parkour session coordination.
 import { CAR_BY_ID, purchasedCosmetics } from "../data.js";
 import { applyRemotePose } from "./online-collision.js";
-import { getParkourCourse, parkourActiveAttempt } from "./parkour.js";
+import {
+  getParkourCourse,
+  parkourActiveAttempt,
+  parkourGateReached,
+} from "./parkour.js";
 
 const emptyInput = () => ({
   throttle: 0,
@@ -378,11 +382,16 @@ export class OnlineParkour {
     const gate = this.course.gates[index];
     if (!gate) return;
     const player = this.game.player;
-    const distanceSquared =
-      (player.pos.x - gate.x) ** 2 +
-      (player.y - gate.y) ** 2 +
-      (player.pos.z - gate.z) ** 2;
-    if (distanceSquared > (this.course.gateRadius * 0.8) ** 2) {
+    if (
+      !parkourGateReached(
+        this.course,
+        index,
+        player.pos.x,
+        player.y,
+        player.pos.z,
+        this.course.gateRadius * 0.8,
+      )
+    ) {
       this._pendingCheckpoint = null;
       return;
     }

@@ -31,6 +31,7 @@ import {
   parkourActiveAttempt,
   recordParkourCheckpoint,
   finishParkourAttempt,
+  parkourGateReached,
   rankParkourAttempts,
 } from "../src/game/parkour.js";
 
@@ -1456,10 +1457,14 @@ wss.on("connection", (ws) => {
         active?.playerId === p.id &&
         gate &&
         state &&
-        (state.x - gate.x) ** 2 +
-            (state.y - gate.y) ** 2 +
-            (state.z - gate.z) ** 2 <=
-          course.gateRadius ** 2
+        parkourGateReached(
+          course,
+          body.index,
+          state.x,
+          state.y,
+          state.z,
+          course.gateRadius,
+        )
       ) {
         recordParkourCheckpoint(event, p.id, body.index, t);
         tickRoomParkour(room, t);
