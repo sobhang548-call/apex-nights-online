@@ -512,11 +512,17 @@ export class Game {
     writeSave(this.save, { touch: !this.raceManager?.online });
   }
 
-  // Run background traffic at 30 Hz while the player is creeping. This keeps
-  // the visible street alive without making every low-speed fixed step pay for
-  // routing, separation, and parked-car collision work. Once the car is moving
-  // normally, traffic returns to the simulation cadence.
-  _updateTrafficAtDrivingCadence(dt, driver, night, extra = null) {
+  // Background traffic is allowed to catch up once per rendered play frame.
+  // Player physics still runs on every fixed step, but steering, routing and
+  // separation for the street fleet do not repeat six or twelve times after one
+  // late frame. This removes catch-up spikes without changing traffic density.
+  _updateTrafficAtDrivingCadence(
+    dt,
+    driver,
+    night,
+    extra = null,
+    presentation = true,
+  ) {
     if (!this.traffic || !driver) return;
     this._trafficStep = (this._trafficStep || 0) + dt;
     let fastest = driver.speedKmh || 0;
@@ -526,6 +532,9 @@ export class Game {
       }
     }
     const cadence = fastest < 8 ? 1 / 30 : dt;
+    // Intermediate fixed steps are simulation-only. Holding traffic until the
+    // presentation step collapses catch-up work into one bounded fleet update.
+    if (!presentation) return;
     if (this._trafficStep + 1e-9 < cadence) return;
     const step = this._trafficStep;
     this._trafficStep = 0;
@@ -864,7 +873,13 @@ export class Game {
     }
 
     if (this.traffic)
-      this._updateTrafficAtDrivingCadence(dt, this.player, this.sky.night);
+      this._updateTrafficAtDrivingCadence(
+        dt,
+        this.player,
+        this.sky.night,
+        null,
+        present,
+      );
     if (this.physics) {
       const extra = racing
         ? this.raceManager.rivals.map((r) => r.vehicle)
