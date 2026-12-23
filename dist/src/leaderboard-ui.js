@@ -6,6 +6,7 @@ const BOARDS = Object.freeze(["play_time", "best_times", "parkour"]);
 const VALID_BOARDS = new Set(BOARDS);
 const GENERIC_ERROR =
   "The leaderboard returned an unexpected result. Try again.";
+const POLL_INTERVAL_MS = 30_000;
 
 export function formatLeaderboardTime(ms) {
   if (!Number.isSafeInteger(ms) || ms < 0 || ms > 3600000) return "--:--.---";
@@ -99,9 +100,10 @@ export function normalizeLeaderboard(data, board) {
 }
 
 export class LeaderboardDialog {
-  constructor({ request, document }) {
+  constructor({ request, document, pollIntervalMs = POLL_INTERVAL_MS }) {
     this.request = request;
     this.document = document;
+    this.pollIntervalMs = pollIntervalMs;
     this.root = document.getElementById("leaderboardScreen");
     this.rows = document.getElementById("leaderboardRows");
     this.columns = document.getElementById("leaderboardColumns");
@@ -136,6 +138,7 @@ export class LeaderboardDialog {
     this.generation = 0;
     this.returnFocus = null;
     this.background = null;
+    this.pollTimer = null;
 
     this.raceSelect?.replaceChildren(
       ...RACES.map((race) => {
@@ -186,12 +189,24 @@ export class LeaderboardDialog {
     this._boardCopy();
     this.root.classList.remove("hidden");
     this.document.getElementById("leaderboardClose")?.focus();
+    this.pollTimer = setInterval(() => {
+      if (
+        this.root?.classList.contains("hidden") ||
+        this.document.hidden ||
+        !this.loading?.classList.contains("hidden")
+      )
+        return;
+      void this.load();
+    }, this.pollIntervalMs);
+    this.pollTimer?.unref?.();
     await this.load();
   }
 
   close() {
     if (!this.root || this.root.classList.contains("hidden")) return;
     this.generation += 1;
+    clearInterval(this.pollTimer);
+    this.pollTimer = null;
     this.root.classList.add("hidden");
     if (this.background) this.background.inert = false;
     this.background = null;

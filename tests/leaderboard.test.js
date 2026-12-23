@@ -214,7 +214,7 @@ class FakeElement {
     return null;
   }
 }
-function dialogFixture(handler) {
+function dialogFixture(handler, pollIntervalMs) {
   const elements = new Map();
   const make = (id, tag = "div", cls = "") => {
     const e = new FakeElement(tag);
@@ -278,6 +278,7 @@ function dialogFixture(handler) {
   const calls = [];
   const dialog = new LeaderboardDialog({
     document: doc,
+    pollIntervalMs,
     request: async (path) => {
       calls.push(path);
       return handler(path, calls.length);
@@ -329,6 +330,51 @@ test("selecting a street race requests that race and reloads without closing", a
     f.elements.get("leaderboardScreen").classList.contains("hidden"),
     false,
   );
+});
+
+test("the sign-in gate and in-game menu both fetch the newest board on open", async () => {
+  let version = 0;
+  const f = dialogFixture(() => {
+    version += 1;
+    return playResponse([
+      { rank: 1, username: `Driver${version}`, playMs: version * 1000 },
+    ]);
+  });
+
+  await f.dialog.open(f.authButton);
+  assert.equal(f.rows.children[0].children[1].textContent, "Driver1");
+
+  f.dialog.close();
+  await f.dialog.open(f.menuButton);
+  assert.equal(f.rows.children[0].children[1].textContent, "Driver2");
+  assert.equal(f.calls.length, 2);
+
+  f.dialog.close();
+});
+
+test("an open leaderboard reloads after the scheduled board changes", async () => {
+  let version = 0;
+  const f = dialogFixture(
+    () => {
+      version += 1;
+      return playResponse([
+        { rank: 1, username: `Driver${version}`, playMs: version * 1000 },
+      ]);
+    },
+    5,
+  );
+  await f.dialog.open(f.authButton);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(version >= 2);
+  assert.equal(
+    f.rows.children[0].children[1].textContent,
+    `Driver${version}`,
+  );
+
+  f.dialog.close();
+  const callsAtClose = f.calls.length;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(f.calls.length, callsAtClose);
 });
 
 test("parkour board selects each tower separately and supports keyboard tab navigation", async () => {

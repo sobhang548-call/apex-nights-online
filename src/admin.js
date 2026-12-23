@@ -1641,6 +1641,7 @@ async function refreshLeaderboards() {
 async function writeLeaderboardSchedule(board, refreshAt, successMessage) {
   if (!owner || leaderboardWriteBusy) return;
   const ticket = ++leaderboardTicket;
+  let saved = false;
   leaderboardWriteBusy = true;
   paintLeaderboardBusy();
   setLeaderboardStatus(
@@ -1675,10 +1676,12 @@ async function writeLeaderboardSchedule(board, refreshAt, successMessage) {
     leaderboardInputDirty = false;
     paintLeaderboardMetadata();
     setLeaderboardStatus(successMessage);
-    void refreshLeaderboards();
+    saved = true;
   } finally {
     leaderboardWriteBusy = false;
     paintLeaderboardBusy();
+    if (saved && ticket === leaderboardTicket && owner)
+      void refreshLeaderboards();
   }
 }
 

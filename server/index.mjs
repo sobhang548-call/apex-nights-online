@@ -1709,8 +1709,9 @@ parkourTicker.unref?.();
 const boardTicker = setInterval(() => {
   try {
     maybeRefreshBoards();
-  } catch {
+  } catch (error) {
     // A failed board refresh must not take the server down; retry next tick.
+    console.error("Scheduled leaderboard refresh failed", error);
   }
 }, 30000);
 boardTicker.unref?.();

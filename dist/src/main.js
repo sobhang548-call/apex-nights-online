@@ -1202,6 +1202,13 @@ async function boot() {
       simSteps++;
     }
 
+    // High-refresh displays can have a render frame between fixed simulation
+    // ticks. Let the chase rig follow the current car on that frame so camera
+    // damping and mouse look stay responsive instead of waiting for 60 Hz.
+    if (plannedSteps === 0 && game.state === "play" && game.player) {
+      game.camera.update(rawDt, game.player, input);
+    }
+
     // Change the pooled traffic count only when crossing a speed tier; avoiding
     // a rebuild on every frame keeps this relief itself off the frame budget.
     const speedKmh = game.player?.speedKmh ?? 0;

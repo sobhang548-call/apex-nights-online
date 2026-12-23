@@ -39,3 +39,11 @@ test("schedule form explains the midnight date trap and offers quick future pres
   assert.match(admin, /\["\+5H", 5 \* 3600000\]/);
   assert.match(css, /\.leaderboard-quick-btn\s*\{/);
 });
+
+test("saving a schedule reloads owner data after releasing the write lock", async () => {
+  const admin = await read("src/admin.js");
+  const start = admin.indexOf("async function writeLeaderboardSchedule(");
+  const end = admin.indexOf("\nfunction saveLeaderboardCard(", start);
+  const write = admin.slice(start, end);
+  assert.match(write, /finally\s*\{\s*leaderboardWriteBusy = false;[\s\S]*?if \(saved[\s\S]*?void refreshLeaderboards\(\);/);
+});
