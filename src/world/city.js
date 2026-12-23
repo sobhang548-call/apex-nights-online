@@ -11096,9 +11096,9 @@ export class World {
       this._glowTimer = 0;
     }
 
-    // Selection is a city-wide scan, not a per-frame task. Ten hertz keeps a
-    // moving driver's nearest fixtures fresh; low quality and adaptive relief
-    // spend that CPU work less often before any render-scale reduction is needed.
+    // Selection is a local grid query, not a city-wide scan. Ten hertz keeps
+    // a moving driver's nearest fixtures fresh; low quality and adaptive relief
+    // spend that small local query less often before any render-scale reduction.
     const step = Number.isFinite(dt) ? Math.max(0, dt) : 1 / 60;
     this._glowTimer -= step;
     if (!focus || on <= 0.02) {
