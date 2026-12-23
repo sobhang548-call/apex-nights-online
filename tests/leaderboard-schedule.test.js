@@ -67,3 +67,37 @@ test("owner leaderboard loads once and stays outside dashboard polling and sched
   );
   assert.doesNotMatch(ownerRoute, /maybeRefreshBoards\(\)/);
 });
+
+test("manual owner publication updates a public snapshot without redrawing live owner records", async () => {
+  const [admin, server] = await Promise.all([
+    read("src/admin.js"),
+    read("server/index.mjs"),
+  ]);
+  const publishStart = admin.indexOf("async function publishLeaderboardNow(");
+  const publishEnd = admin.indexOf(
+    "\nasync function writeLeaderboardSchedule(",
+    publishStart,
+  );
+  const publishAction = admin.slice(publishStart, publishEnd);
+  const routeStart = server.indexOf('if (pathname === "/api/admin/leaderboard")');
+  const routeEnd = server.indexOf(
+    'if (pathname === "/api/admin/settings"',
+    routeStart,
+  );
+  const ownerRoute = server.slice(routeStart, routeEnd);
+  const html = await read("admin.html");
+
+  assert.match(
+    server,
+    /if \(pathname\.startsWith\("\/api\/admin\/"\)\) \{\s*if \(!requireAdmin\(req, res\)\) return;/,
+  );
+  assert.match(ownerRoute, /body\.action === "publish"/);
+  assert.match(ownerRoute, /refreshBoard\(key,/);
+  assert.match(publishAction, /action: "publish", board/);
+  assert.match(publishAction, /paintLeaderboardMetadata\(\)/);
+  assert.doesNotMatch(
+    publishAction,
+    /renderLeaderboardPeriods|renderLeaderboardRace/,
+  );
+  assert.equal((html.match(/data-publish-now/g) || []).length, 4);
+});

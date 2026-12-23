@@ -139,6 +139,38 @@ test("scheduling one board resets its published records at the scheduled time", 
   ).then((response) => response.json());
   assert.equal(ownerBefore.raceRecords[0].username, "Owner");
 
+  const deniedPublish = await fetch(`${origin}/api/admin/leaderboard`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "publish", board: "play_time" }),
+  });
+  assert.equal(deniedPublish.status, 401);
+
+  const manualPublish = await fetch(`${origin}/api/admin/leaderboard`, {
+    method: "POST",
+    headers: {
+      cookie: `apex_session=${token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ action: "publish", board: "play_time" }),
+  }).then((response) => response.json());
+  assert.equal(manualPublish.ok, true);
+  assert.equal(manualPublish.schedules.play_time, null);
+  const publishedBoard = await fetch(
+    `${origin}/api/leaderboard?board=play_time`,
+  ).then((response) => response.json());
+  assert.equal(publishedBoard.data.entries[0].username, "Owner");
+  assert.equal(publishedBoard.data.entries[0].playMs, 120_000);
+  assert.equal(
+    publishedBoard.data.publishedAt,
+    manualPublish.publishedAt,
+  );
+  const ownerAfterManualPublish = await fetch(
+    `${origin}/api/admin/leaderboard?raceId=dockside`,
+    { headers: { cookie: `apex_session=${token}` } },
+  ).then((response) => response.json());
+  assert.deepEqual(ownerAfterManualPublish.raceRecords, ownerBefore.raceRecords);
+
   const scheduled = await fetch(`${origin}/api/admin/leaderboard`, {
     method: "POST",
     headers: {
@@ -181,7 +213,7 @@ test("scheduling one board resets its published records at the scheduled time", 
   const unchanged = await fetch(
     `${origin}/api/leaderboard?board=play_time`,
   ).then((response) => response.json());
-  assert.equal(unchanged.data.entries[0].username, "PreviousDriver");
+  assert.equal(unchanged.data.entries[0].username, "Owner");
 
   const db = new DatabaseSync(dataFile);
   const save = JSON.parse(

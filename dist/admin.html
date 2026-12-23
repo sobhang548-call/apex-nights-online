@@ -263,7 +263,7 @@
           <div class="admin-panel-head leaderboard-dashboard-head">
             <h3 id="leaderboardScheduleTitle">PUBLICATION SCHEDULES</h3>
             <span class="admin-panel-note"
-              >Each public board refreshes independently.</span
+              >Publish any public board now or schedule a one-time refresh.</span
             >
           </div>
           <p class="admin-panel-note" id="leaderboardTimezoneNote">
@@ -287,6 +287,9 @@
                   type="datetime-local"
                   data-refresh
                   step="60" /></label
+              ><button type="button" class="admin-refresh" data-publish-now>
+                PUBLISH PLAY TIME NOW
+              </button
               ><button
                 id="leaderboardSave"
                 type="button"
@@ -309,6 +312,9 @@
               ><label class="ctl"
                 ><span class="ctl-name">NEXT REFRESH · LOCAL</span
                 ><input type="datetime-local" data-refresh step="60" /></label
+              ><button type="button" class="admin-refresh" data-publish-now>
+                PUBLISH RACE RECORDS NOW
+              </button
               ><button type="button" class="admin-refresh" data-save>
                 SAVE RACE RECORDS</button
               ><button type="button" class="admin-refresh" data-cancel disabled>
@@ -320,6 +326,9 @@
               ><label class="ctl"
                 ><span class="ctl-name">NEXT REFRESH · LOCAL</span
                 ><input type="datetime-local" data-refresh step="60" /></label
+              ><button type="button" class="admin-refresh" data-publish-now>
+                PUBLISH APEX TOWER NOW
+              </button
               ><button type="button" class="admin-refresh" data-save>
                 SAVE APEX TOWER</button
               ><button type="button" class="admin-refresh" data-cancel disabled>
@@ -331,6 +340,9 @@
               ><label class="ctl"
                 ><span class="ctl-name">NEXT REFRESH · LOCAL</span
                 ><input type="datetime-local" data-refresh step="60" /></label
+              ><button type="button" class="admin-refresh" data-publish-now>
+                PUBLISH SKYLINE TOWER NOW
+              </button
               ><button type="button" class="admin-refresh" data-save>
                 SAVE SKYLINE TOWER</button
               ><button type="button" class="admin-refresh" data-cancel disabled>

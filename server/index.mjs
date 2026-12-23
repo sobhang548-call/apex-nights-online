@@ -1312,11 +1312,19 @@ async function api(req, res, pathname) {
       if (req.method === "POST") {
         const body = await parseBody(req);
         const key = BOARD_KEYS.includes(body.board) ? body.board : "";
-        if (!key || !validSchedule(body.refreshAt ?? null))
-          return json(res, 400, { error: "invalid_input" });
-        const state = scheduleState(key);
-        state.refreshAt = body.refreshAt || null;
-        saveBoardState(key, state);
+        if (!key) return json(res, 400, { error: "invalid_input" });
+        if (body.action === "publish") {
+          refreshBoard(key, key === "parkour_jump" ? "jump" : "dockside");
+        } else {
+          if (
+            (body.action !== undefined && body.action !== "schedule") ||
+            !validSchedule(body.refreshAt ?? null)
+          )
+            return json(res, 400, { error: "invalid_input" });
+          const state = scheduleState(key);
+          state.refreshAt = body.refreshAt || null;
+          saveBoardState(key, state);
+        }
       }
       const schedules = {};
       for (const key of BOARD_KEYS)

@@ -1438,6 +1438,9 @@ function paintLeaderboardBusy() {
     card
       .querySelector("[data-save]")
       ?.toggleAttribute("disabled", leaderboardWriteBusy);
+    card
+      .querySelector("[data-publish-now]")
+      ?.toggleAttribute("disabled", leaderboardWriteBusy);
     const cancel = card.querySelector("[data-cancel]");
     if (cancel)
       cancel.disabled =
@@ -1638,6 +1641,44 @@ async function refreshLeaderboards() {
   }
 }
 
+async function publishLeaderboardNow(board) {
+  if (!owner || leaderboardWriteBusy) return;
+  const ticket = ++leaderboardTicket;
+  const card = leaderboardCards.find((item) => item.dataset.board === board);
+  const name = card?.querySelector("b")?.textContent || "This";
+  leaderboardWriteBusy = true;
+  paintLeaderboardBusy();
+  setLeaderboardStatus(
+    `Publishing ${name} to the public leaderboard…`,
+    false,
+    "loading",
+  );
+  try {
+    const out = await request(
+      `/api/admin/leaderboard?raceId=${encodeURIComponent(leaderboardRaceSelect.value || "dockside")}`,
+      { action: "publish", board },
+    );
+    if (ticket !== leaderboardTicket || !owner) return;
+    if (!out.ok) {
+      setLeaderboardStatus(out.message, true, "error");
+      return;
+    }
+    const next = normalizeLeaderboard(out.data, leaderboardState?.periods);
+    if (!next) {
+      setLeaderboardStatus(MESSAGES.server, true, "error");
+      return;
+    }
+    leaderboardState = next;
+    paintLeaderboardMetadata();
+    setLeaderboardStatus(
+      `${name} is published to the public leaderboard. Owner live records were not changed.`,
+    );
+  } finally {
+    leaderboardWriteBusy = false;
+    paintLeaderboardBusy();
+  }
+}
+
 async function writeLeaderboardSchedule(board, refreshAt, successMessage) {
   if (!owner || leaderboardWriteBusy) return;
   const ticket = ++leaderboardTicket;
@@ -1728,6 +1769,11 @@ function saveLeaderboardCard(card) {
 }
 
 for (const card of leaderboardCards) {
+  card
+    .querySelector("[data-publish-now]")
+    ?.addEventListener("click", () => {
+      void publishLeaderboardNow(card.dataset.board);
+    });
   card.querySelector("[data-refresh]")?.addEventListener("input", () => {
     leaderboardInputDirty = true;
     if (leaderboardScheduleStatus.dataset.state !== "loading")
