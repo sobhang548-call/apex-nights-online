@@ -32,6 +32,20 @@ test("driving keeps real time and sheds only background work at crawl speed", as
   );
 });
 
+test("night lighting work uses a local landmark index and relaxed shadow cadence", async () => {
+  const [city, adaptive] = await Promise.all([
+    read("src/world/city.js"),
+    read("src/adaptive-quality.js"),
+  ]);
+  assert.match(city, /this\._glowGrid = new Map\(\)/);
+  assert.match(city, /for \(let ix = cx - 3; ix <= cx \+ 3; ix\+\+\)/);
+  assert.doesNotMatch(
+    city,
+    /for \(let i = 0; i < spots\.length; i\+\+\) \{\s*const e = spots\[i\];/,
+  );
+  assert.match(adaptive, /night >= 0\.7\s*\?\s*1/);
+});
+
 test("runtime traffic increases are staged across ticks instead of built in one frame", async () => {
   const traffic = await read("src/game/traffic.js");
   assert.match(
