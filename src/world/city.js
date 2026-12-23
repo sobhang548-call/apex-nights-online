@@ -11070,6 +11070,23 @@ export class World {
       this._glowNear = null;
       this._glowTimer = 0;
     }
+    // Landmark lights are static, so index them once and query only the cells
+    // around the driver. The old night path scanned every fixture every 100 ms;
+    // that periodic city-wide scan was a visible CPU hitch on slower machines.
+    if (!this._glowGrid || this._glowGridSource !== spots) {
+      this._glowGrid = new Map();
+      for (const e of spots) {
+        const p = e.light.position;
+        const key = lampCellKey(
+          Math.floor(p.x / LAMP_CELL),
+          Math.floor(p.z / LAMP_CELL),
+        );
+        const cell = this._glowGrid.get(key);
+        if (cell) cell.push(e);
+        else this._glowGrid.set(key, [e]);
+      }
+      this._glowGridSource = spots;
+    }
     const on = clamp(night * 1.15, 0, 1);
     const n = pool.length;
     let near = this._glowNear;
@@ -11099,24 +11116,33 @@ export class World {
         near[i].e = null;
         near[i].base = 0;
       }
-      for (let i = 0; i < spots.length; i++) {
-        const e = spots[i];
-        const p = e.light.position;
-        const dx = p.x - focus.x;
-        const dz = p.z - focus.z;
-        const dy = p.y - 8;
-        const d2 = dx * dx + dz * dz + dy * dy;
-        if (d2 > 25600 || d2 >= near[n - 1].d2) continue;
-        let k = n - 1;
-        while (k > 0 && near[k - 1].d2 > d2) k--;
-        for (let j = n - 1; j > k; j--) {
-          near[j].d2 = near[j - 1].d2;
-          near[j].e = near[j - 1].e;
-          near[j].base = near[j - 1].base;
+      const cx = Math.floor(focus.x / LAMP_CELL);
+      const cz = Math.floor(focus.z / LAMP_CELL);
+      // 160 m selection radius over 60 m cells: seven cells in each direction
+      // fully cover the same radius without touching distant fixtures.
+      for (let ix = cx - 3; ix <= cx + 3; ix++) {
+        for (let iz = cz - 3; iz <= cz + 3; iz++) {
+          const cell = this._glowGrid.get(lampCellKey(ix, iz));
+          if (!cell) continue;
+          for (const e of cell) {
+            const p = e.light.position;
+            const dx = p.x - focus.x;
+            const dz = p.z - focus.z;
+            const dy = p.y - 8;
+            const d2 = dx * dx + dz * dz + dy * dy;
+            if (d2 > 25600 || d2 >= near[n - 1].d2) continue;
+            let k = n - 1;
+            while (k > 0 && near[k - 1].d2 > d2) k--;
+            for (let j = n - 1; j > k; j--) {
+              near[j].d2 = near[j - 1].d2;
+              near[j].e = e;
+              near[j].base = e.base;
+            }
+            near[k].d2 = d2;
+            near[k].e = e;
+            near[k].base = e.base;
+          }
         }
-        near[k].d2 = d2;
-        near[k].e = e;
-        near[k].base = e.base;
       }
     }
 
