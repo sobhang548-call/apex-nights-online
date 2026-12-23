@@ -541,24 +541,28 @@ async function boot() {
         // 1.5 texels rather than 1: a one-texel mask only touches the very
         // finest structure and rings on it, while this radius lifts the edges
         // that read as detail — kerbs, mullions, panel gaps, lane paint.
-        vec2 r = 1.5 / resolution;
         vec3 c = texture2D(tDiffuse, vUv).rgb;
-        vec3 blur = (
-          texture2D(tDiffuse, vUv + vec2(0.0, r.y)).rgb +
-          texture2D(tDiffuse, vUv - vec2(0.0, r.y)).rgb +
-          texture2D(tDiffuse, vUv + vec2(r.x, 0.0)).rgb +
-          texture2D(tDiffuse, vUv - vec2(r.x, 0.0)).rgb
-        ) * 0.25;
-        // A flat gain on the detail term is what makes a strong unsharp mask
-        // ring: the brightest edges already sit near clipping, so adding to them
-        // paints a white halo into the neighbour pixel. Taper the detail as it
-        // grows instead — mid-strength structure (kerbs, mullions, lane paint,
-        // tarmac grain) gets the full extra bite and only the extreme edges are
-        // held back. Same five taps, so none of this is on the frame budget.
-        vec3 detail = c - blur;
-        float dm = max(max(abs(detail.r), abs(detail.g)), abs(detail.b));
-        detail *= mix(1.0, 0.42 / (0.30 + dm), smoothstep(0.05, 0.26, dm));
-        c += detail * amount;
+        // Downscaled Performance mode disables sharpening. Avoid four full-screen
+        // texture reads in that path; the remaining grade is unchanged.
+        if (amount > 0.0) {
+          vec2 r = 1.5 / resolution;
+          vec3 blur = (
+            texture2D(tDiffuse, vUv + vec2(0.0, r.y)).rgb +
+            texture2D(tDiffuse, vUv - vec2(0.0, r.y)).rgb +
+            texture2D(tDiffuse, vUv + vec2(r.x, 0.0)).rgb +
+            texture2D(tDiffuse, vUv - vec2(r.x, 0.0)).rgb
+          ) * 0.25;
+          // A flat gain on the detail term is what makes a strong unsharp mask
+          // ring: the brightest edges already sit near clipping, so adding to them
+          // paints a white halo into the neighbour pixel. Taper the detail as it
+          // grows instead — mid-strength structure (kerbs, mullions, lane paint,
+          // tarmac grain) gets the full extra bite and only the extreme edges are
+          // held back.
+          vec3 detail = c - blur;
+          float dm = max(max(abs(detail.r), abs(detail.g)), abs(detail.b));
+          detail *= mix(1.0, 0.42 / (0.30 + dm), smoothstep(0.05, 0.26, dm));
+          c += detail * amount;
+        }
         // Brightness compensation only. The old second encode lifted mid grey by
         // roughly this much, but it did it with a fixed 2.2 curve that flattened
         // every edge on the way up. A single pow at 1.45 puts the exposure back

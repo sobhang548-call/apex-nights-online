@@ -47,6 +47,15 @@ test("software renderers use a bounded boot target and recover from context loss
   assert.match(main, /GRAPHICS CONTEXT LOST — reload to retry/);
 });
 
+test("disabled sharpening skips its four neighboring full-screen texture reads", async () => {
+  const main = await read("src/main.js");
+  assert.match(
+    main,
+    /if \(amount > 0\.0\) \{\s*vec2 r = 1\.5 \/ resolution;\s*vec3 blur = \([\s\S]*?texture2D\(tDiffuse, vUv \+ vec2\(r\.x, 0\.0\)\)\.rgb[\s\S]*?texture2D\(tDiffuse, vUv - vec2\(r\.x, 0\.0\)\)\.rgb[\s\S]*?\) \* 0\.25;/,
+  );
+  assert.match(main, /sharpenBase\s*=\s*upscaled\s*\?\s*0\s*:/);
+});
+
 test("graphics controls reapply only the setting that changed", async () => {
   const [main, settings] = await Promise.all([
     readCode("src/main.js"),
@@ -345,9 +354,11 @@ test("landmark glow reselection is throttled while pooled light identities stay 
   const near = world._glowNear;
   assert.equal(pool[0].position.x, 0);
 
-  world.landmarkLights[0] = fixtureAt(1000, 20);
-  world.landmarkLights[1] = fixtureAt(1000, 30);
-  world.landmarkLights[2] = fixtureAt(5, 40);
+  world.landmarkLights = [
+    fixtureAt(1000, 20),
+    fixtureAt(1000, 30),
+    fixtureAt(5, 40),
+  ];
   world._fillGlowPool(1, focus, 0.05);
   assert.equal(pool[0].position.x, 0);
   world._fillGlowPool(1, focus, 0.06);
@@ -379,9 +390,11 @@ test("low quality and adaptive relief slow landmark scans before render scale ch
     world.performanceRelief = fixture.relief;
     const focus = { x: 0, z: 0 };
     world._fillGlowPool(1, focus, 1 / 60);
-    world.landmarkLights[0] = fixtureAt(1000, 20);
-    world.landmarkLights[1] = fixtureAt(1000, 30);
-    world.landmarkLights[2] = fixtureAt(5, 40);
+    world.landmarkLights = [
+      fixtureAt(1000, 20),
+      fixtureAt(1000, 30),
+      fixtureAt(5, 40),
+    ];
     world._fillGlowPool(1, focus, 0.11);
     assert.equal(world.glowLights[0].position.x, 0);
     world._fillGlowPool(1, focus, fixture.extra);
