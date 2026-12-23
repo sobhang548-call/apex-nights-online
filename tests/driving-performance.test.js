@@ -28,6 +28,10 @@ test("driving keeps real time and sheds only background work at crawl speed", as
     game,
     /this\._updateTrafficAtDrivingCadence\(\s*dt,\s*this\.player,\s*this\.sky\.night,\s*null,\s*present,\s*\)/,
   );
+  assert.match(
+    main,
+    /if \(plannedSteps === 0 && game\.state === "play" && game\.player\) \{\s*game\.camera\.update\(rawDt, game\.player, input\);/,
+  );
   assert.match(vehicle, /this\._collisionVel = \{ x: 0, z: 0 \};/);
   assert.match(vehicle, /for \(const off of this\._collisionOffsets\)/);
   assert.doesNotMatch(
