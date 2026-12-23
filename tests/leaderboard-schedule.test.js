@@ -40,10 +40,30 @@ test("schedule form explains the midnight date trap and offers quick future pres
   assert.match(css, /\.leaderboard-quick-btn\s*\{/);
 });
 
-test("saving a schedule reloads owner data after releasing the write lock", async () => {
-  const admin = await read("src/admin.js");
-  const start = admin.indexOf("async function writeLeaderboardSchedule(");
-  const end = admin.indexOf("\nfunction saveLeaderboardCard(", start);
-  const write = admin.slice(start, end);
-  assert.match(write, /finally\s*\{\s*leaderboardWriteBusy = false;[\s\S]*?if \(saved[\s\S]*?void refreshLeaderboards\(\);/);
+test("owner leaderboard loads once and stays outside dashboard polling and schedule writes", async () => {
+  const [admin, server] = await Promise.all([
+    read("src/admin.js"),
+    read("server/index.mjs"),
+  ]);
+  const dashboardRefresh = admin.match(
+    /async function refresh\(\) \{([\s\S]*?)\n\}/,
+  )?.[1];
+  const showDashboard = admin.match(
+    /function showDashboard\(user\) \{([\s\S]*?)\n\}/,
+  )?.[1];
+  const writeStart = admin.indexOf("async function writeLeaderboardSchedule(");
+  const writeEnd = admin.indexOf("\nfunction saveLeaderboardCard(", writeStart);
+  const writeSchedule = admin.slice(writeStart, writeEnd);
+  const ownerRoute = server.match(
+    /if \(pathname === "\/api\/admin\/leaderboard"\) \{([\s\S]*?)\n    if \(pathname === "\/api\/admin\/settings"/,
+  )?.[1];
+
+  assert.ok(dashboardRefresh && showDashboard && ownerRoute);
+  assert.doesNotMatch(dashboardRefresh, /refreshLeaderboards/);
+  assert.match(showDashboard, /void refreshLeaderboards\(\);\s*refresh\(\);/);
+  assert.doesNotMatch(
+    writeSchedule,
+    /refreshLeaderboards|renderLeaderboardPeriods|renderLeaderboardRace/,
+  );
+  assert.doesNotMatch(ownerRoute, /maybeRefreshBoards\(\)/);
 });

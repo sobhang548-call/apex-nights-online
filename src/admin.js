@@ -1641,7 +1641,6 @@ async function refreshLeaderboards() {
 async function writeLeaderboardSchedule(board, refreshAt, successMessage) {
   if (!owner || leaderboardWriteBusy) return;
   const ticket = ++leaderboardTicket;
-  let saved = false;
   leaderboardWriteBusy = true;
   paintLeaderboardBusy();
   setLeaderboardStatus(
@@ -1676,12 +1675,9 @@ async function writeLeaderboardSchedule(board, refreshAt, successMessage) {
     leaderboardInputDirty = false;
     paintLeaderboardMetadata();
     setLeaderboardStatus(successMessage);
-    saved = true;
   } finally {
     leaderboardWriteBusy = false;
     paintLeaderboardBusy();
-    if (saved && ticket === leaderboardTicket && owner)
-      void refreshLeaderboards();
   }
 }
 
@@ -1807,9 +1803,6 @@ async function refreshChart() {
 async function refresh() {
   if (busy) return;
   busy = true;
-  // Independent so a slow leaderboard comparison cannot hold up the roster,
-  // visitors, activity chart or live controls.
-  void refreshLeaderboards();
   const [over, players, visitors, activity] = await Promise.all([
     request("/api/admin/overview"),
     request(`/api/admin/players?sort=${sort}&limit=${PAGE}`),
@@ -2240,6 +2233,7 @@ function showDashboard(user) {
   adminWho.textContent = `Signed in as ${user.username}`;
   clearBadge();
   startAutoRefresh();
+  void refreshLeaderboards();
   refresh();
   loadControls();
 }

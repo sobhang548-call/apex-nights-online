@@ -54,7 +54,11 @@ function seedDatabase(file) {
     userId,
     Date.now() + 60_000,
   );
-  const career = { playMs: 120_000 };
+  const career = {
+    playMs: 120_000,
+    best: { dockside: 42 },
+    raceWins: { dockside: true },
+  };
   db.prepare(
     "INSERT INTO saves (player_id, revision, updated_at, payload) VALUES (?, 1, ?, ?)",
   ).run(userId, Date.now(), JSON.stringify(career));
@@ -129,6 +133,12 @@ test("scheduling one board resets its published records at the scheduled time", 
   assert.equal(ready, true, `Test server did not start: ${stderr}`);
 
   const scheduleAt = new Date(Date.now() + 1200).toISOString();
+  const ownerBefore = await fetch(
+    `${origin}/api/admin/leaderboard?raceId=dockside`,
+    { headers: { cookie: `apex_session=${token}` } },
+  ).then((response) => response.json());
+  assert.equal(ownerBefore.raceRecords[0].username, "Owner");
+
   const scheduled = await fetch(`${origin}/api/admin/leaderboard`, {
     method: "POST",
     headers: {
@@ -149,11 +159,24 @@ test("scheduling one board resets its published records at the scheduled time", 
   assert.equal(before.data.entries[0].username, "OldTowerDriver");
 
   await delay(Math.max(0, Date.parse(scheduleAt) - Date.now() + 100));
+  const ownerBeforePublicRead = await fetch(
+    `${origin}/api/admin/leaderboard?raceId=dockside`,
+    { headers: { cookie: `apex_session=${token}` } },
+  ).then((response) => response.json());
+  assert.equal(ownerBeforePublicRead.schedules.parkour_stunt, scheduleAt);
+  assert.deepEqual(ownerBeforePublicRead.raceRecords, ownerBefore.raceRecords);
+
   const reset = await fetch(
     `${origin}/api/leaderboard?board=parkour&course=stunt`,
   ).then((response) => response.json());
   assert.deepEqual(reset.data.entries, []);
   assert.ok(Date.parse(reset.data.publishedAt) >= Date.parse(scheduleAt));
+
+  const ownerAfterPublicRead = await fetch(
+    `${origin}/api/admin/leaderboard?raceId=dockside`,
+    { headers: { cookie: `apex_session=${token}` } },
+  ).then((response) => response.json());
+  assert.deepEqual(ownerAfterPublicRead.raceRecords, ownerBefore.raceRecords);
 
   const unchanged = await fetch(
     `${origin}/api/leaderboard?board=play_time`,
@@ -165,6 +188,10 @@ test("scheduling one board resets its published records at the scheduled time", 
     db.prepare("SELECT payload FROM saves WHERE player_id = ?").get("owner-test-id")
       .payload,
   );
-  assert.deepEqual(save, { playMs: 120_000 });
+  assert.deepEqual(save, {
+    playMs: 120_000,
+    best: { dockside: 42 },
+    raceWins: { dockside: true },
+  });
   db.close();
 });

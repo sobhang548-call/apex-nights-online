@@ -1318,10 +1318,6 @@ async function api(req, res, pathname) {
         state.refreshAt = body.refreshAt || null;
         saveBoardState(key, state);
       }
-      // A due schedule is normally settled when a public board is read. The
-      // owner view has to do it too, or an expired schedule still shows as the
-      // next refresh until somebody happens to open the public leaderboard.
-      maybeRefreshBoards();
       const schedules = {};
       for (const key of BOARD_KEYS)
         schedules[key] = scheduleState(key).refreshAt;
