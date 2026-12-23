@@ -200,14 +200,16 @@ export function shadowInterval({
   // refreshes at a relaxed 1 Hz; stopping the car returns to the normal
   // stationary cadence.
   const base =
-    moving && night < 0.7
-      ? quality === "low"
-        ? 1
-        : aloft
-          ? lean
-            ? 1 / 12
+    night >= 0.7
+      ? 1
+      : moving
+        ? quality === "low"
+          ? 1
+          : aloft
+            ? lean
+              ? 1 / 12
+              : 1 / 15
             : 1 / 15
-          : 1 / 15
-      : 0.25;
+        : 0.25;
   return base * (1 + relief);
 }
