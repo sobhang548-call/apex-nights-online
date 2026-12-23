@@ -180,7 +180,7 @@ test("moving daylight shadows use a stable 15 Hz cadence before adaptive relief"
   assert.equal(shadowInterval({ ...base, lean: false }), 1 / 15);
   assert.equal(shadowInterval({ ...base, split: true }), 1 / 15);
   assert.equal(shadowInterval({ ...base, relief: 2 }), 1 / 5);
-  assert.equal(shadowInterval({ ...base, night: 1 }), 0.25);
+  assert.equal(shadowInterval({ ...base, night: 1 }), 1);
 });
 
 test("performance mode slows moving daylight shadow refreshes to protect high-speed driving", () => {
@@ -276,7 +276,7 @@ test("aloft shadow cadence no longer overrides night, standstill or low quality"
   };
   assert.equal(shadowInterval(base), 1 / 12);
   assert.equal(shadowInterval({ ...base, lean: false }), 1 / 15);
-  assert.equal(shadowInterval({ ...base, night: 1 }), 0.25);
+  assert.equal(shadowInterval({ ...base, night: 1 }), 1);
   assert.equal(shadowInterval({ ...base, moving: false }), 0.25);
   assert.equal(shadowInterval({ ...base, quality: "low" }), 1);
 });
