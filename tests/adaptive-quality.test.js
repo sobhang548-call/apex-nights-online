@@ -124,6 +124,31 @@ test("an isolated long hitch does not trigger quality reductions", () => {
   assert.equal(perf.level, 0);
 });
 
+test("an isolated long frame inside a window does not drop quality", () => {
+  const perf = new AdaptivePerformance();
+  observeFor(perf, 3.6, 1 / 60);
+  let changed = false;
+  for (let i = 0; i < 68; i++) changed = perf.observe(1 / 60) || changed;
+  changed = perf.observe(0.2) || changed;
+  assert.equal(changed, false);
+  assert.equal(perf.level, 0);
+  // The same device with every frame at 25 FPS is still recognised as slow.
+  assert.equal(observeFor(perf, 2.5, 1 / 40), true);
+  assert.equal(perf.level, 1);
+});
+
+test("recovered quality needs a long clean run before it drops again", () => {
+  const perf = new AdaptivePerformance();
+  observeFor(perf, 6.2, 1 / 60);
+  assert.equal(observeFor(perf, 2.5, 1 / 40), true);
+  assert.equal(perf.level, 1);
+  // Eight seconds of clean frames is not yet enough to climb back up.
+  observeFor(perf, 8, 1 / 60);
+  assert.equal(perf.level, 1);
+  assert.equal(observeFor(perf, 2.5, 1 / 60), true);
+  assert.equal(perf.level, 0);
+});
+
 test("sustained single-digit frame rates still receive emergency relief", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 9.6, 1 / 60);

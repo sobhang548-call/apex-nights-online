@@ -41,11 +41,24 @@ const WARMUP = 3;
 // enough to climb back up, and a change is not reversed until it has held.
 const SLOW_DT = 1 / 57;
 const FAST_DT = 1 / 59;
-const RECOVER_WINDOWS = 5;
+// Recovery takes longer than reduction: a device that just needed relief must
+// prove it can hold a perfect cadence for several seconds before the quality
+// climbs back. Five windows flipped levels every few seconds on a machine that
+// sat right on the 60 Hz edge, and each flip resized the post buffers and the
+// shadow map — a visible stutter in the middle of a drive.
+const RECOVER_WINDOWS = 7;
 const COOLDOWN = 2;
+// A single slow frame (a texture upload, a garbage collection, a shadow map
+// rebuild) says nothing about the device's steady frame budget. Average the
+// middle of the window and drop the top and bottom tenth so an isolated 100 ms
+// stall cannot look like sustained 25 FPS and push the quality down for no
+// reason.
+const TRIM = 0.1;
 
 export class AdaptivePerformance {
   constructor() {
+    this.samples = [];
+    this.total = 0;
     this.reset();
   }
 
@@ -65,7 +78,17 @@ export class AdaptivePerformance {
 
   _resetWindow() {
     this.total = 0;
-    this.frames = 0;
+    this.samples.length = 0;
+  }
+
+  _windowAverage() {
+    const n = this.samples.length;
+    if (n < 8) return this.total / Math.max(1, n);
+    const sorted = this.samples.slice().sort((a, b) => a - b);
+    const drop = Math.floor(n * TRIM);
+    let sum = 0;
+    for (let i = drop; i < n - drop; i++) sum += sorted[i];
+    return sum / (n - drop * 2);
   }
 
   // Forget the current measurement window without throwing away the achieved
@@ -92,10 +115,10 @@ export class AdaptivePerformance {
     this.warm += dt;
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.total += dt;
-    this.frames++;
+    this.samples.push(dt);
     if (this.total + 1e-9 < WINDOW) return false;
 
-    const avg = this.total / this.frames;
+    const avg = this._windowAverage();
     this.lastAvg = avg;
     this._resetWindow();
 
