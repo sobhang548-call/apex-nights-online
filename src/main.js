@@ -843,14 +843,32 @@ async function boot() {
   // which is where the remaining quarter-second stalls were coming from.
   setLoading(90, "Warming shaders…");
   await nextFrame();
+  // The light set the first rendered frame will see has to exist before the
+  // programs are linked. world.update() parks the landmark fixtures on its
+  // first call; a program compiled while they still count as visible carries a
+  // different light count, so the first frames of play relinked a dozen
+  // programs in one frame — a multi-second freeze on slow GPUs.
+  if (game.world && game.sky && game.player)
+    game.world.primeLightState(game.sky.night, game.player.pos);
   renderer.setRenderTarget(composer.renderTarget1);
   await renderer.compileAsync(scene, camera);
   renderer.setRenderTarget(null);
   await renderer.compileAsync(scene, camera);
   // One real frame through the post chain, behind the loading panel: the shadow
   // depth passes and the bloom mips are their own programs and nothing else
-  // asks for them.
+  // asks for them. Frustum culling is skipped for that single draw so every
+  // vertex buffer of the city reaches the GPU here: the rest uploaded the
+  // first time a district came into view, a half-second stall on the opening
+  // drive out of the garage.
+  const unculled = [];
+  scene.traverse((o) => {
+    if (o.frustumCulled) {
+      o.frustumCulled = false;
+      unculled.push(o);
+    }
+  });
   composer.render();
+  for (const o of unculled) o.frustumCulled = true;
   // Both showrooms are their own WebGL context, so neither shares a program with
   // the city. Building and linking them here is what keeps the click that opens
   // them from freezing the menu.

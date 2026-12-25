@@ -369,6 +369,38 @@ test("landmark glow reselection is throttled while pooled light identities stay 
   assert.equal(world._glowNear, near);
 });
 
+test("the boot warm-up parks landmark lights before compiling programs", async () => {
+  const world = glowFixture();
+  const pool = world.glowLights;
+  const poolPos = pool.map((l) => l.position.clone());
+  assert.equal(world.landmarkLights.every((e) => e.light.visible), true);
+  world.primeLightState(0.8, { x: 0, z: 0 });
+  assert.equal(world.landmarkLights.every((e) => !e.light.visible), true);
+  assert.equal(world.glowLights, pool);
+  assert.equal(pool.every((l) => l.visible), true);
+  for (let i = 0; i < pool.length; i++)
+    assert.equal(pool[i].position.equals(poolPos[i]), true);
+  // A following frame keeps the same visible light count.
+  world._fillGlowPool(0.8, { x: 0, z: 0 }, 0.05);
+  assert.equal(world.landmarkLights.every((e) => !e.light.visible), true);
+  assert.equal(pool.every((l) => l.visible), true);
+
+  const main = await readCode("src/main.js");
+  const prime = main.indexOf("primeLightState(");
+  const warm = main.indexOf("renderer.compileAsync(scene, camera)");
+  assert.ok(prime > 0 && warm > 0);
+  assert.ok(prime < warm, "light state must settle before warm-up compiles");
+});
+
+test("the boot warm-up draws an unculled frame and restores frustum culling", async () => {
+  const main = await readCode("src/main.js");
+  const flag = main.indexOf("o.frustumCulled = false");
+  const warm = main.indexOf("composer.render()", main.indexOf("compileAsync(scene, camera)"));
+  const restore = main.indexOf("o.frustumCulled = true", flag);
+  assert.ok(flag > 0 && warm > 0 && restore > 0);
+  assert.ok(flag < warm && warm < restore, "culling off only around the warm draw");
+});
+
 test("pooled landmark intensity eases toward its selected target", () => {
   const world = glowFixture();
   const focus = { x: 0, z: 0 };

@@ -11054,6 +11054,16 @@ export class World {
     }
   }
 
+  // Settle the visible light set before the boot shader warm-up. three.js keys
+  // every material program by the number of visible lights, and the landmark
+  // fixtures are only parked (made invisible) by the first _fillGlowPool call
+  // inside update(). Compiling while they still counted as visible linked the
+  // parked light count nowhere, so the first rendered frame had to link every
+  // lit material again — a multi-second freeze on slow GPUs.
+  primeLightState(night, focus) {
+    this._fillGlowPool(night, focus, 0);
+  }
+
   // Landmark fixtures no longer switch on at dusk. Their own lights stay parked
   // out of the render list for the whole session and the pooled glow lights — a
   // constant count, so no shader rebuild — stand in for the nearest ones.
