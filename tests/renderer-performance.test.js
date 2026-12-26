@@ -135,7 +135,11 @@ test("timetable boards repaint only while the driver is close enough to read the
   world._focusZ = -570; // standing at the hall face
   world.setDepartureBoard(rows, 30);
   assert.equal(draws, 1);
+  // The paint is deferred onto the GPU for the next frame.
+  assert.equal(world.departureBoard.pendingUpload, true);
+  world._flushBoardUploads();
   assert.equal(world.departureBoard.tex.needsUpdate, true);
+  assert.equal(world.departureBoard.pendingUpload, false);
   world.setDepartureBoard([{ ...rows[0], due: 9 }], 29);
   assert.equal(draws, 2);
   // Out of range again: nothing is painted until the car comes back.
@@ -143,6 +147,50 @@ test("timetable boards repaint only while the driver is close enough to read the
   world._focusZ = -900;
   world.setDepartureBoard([{ ...rows[0], due: 8 }], 28);
   assert.equal(draws, 2);
+});
+
+test("the departures board paints its fixed half once and only the live window each tick", async () => {
+  const world = Object.create(World.prototype);
+  const ctx = {
+    fillStyle: "",
+    font: "",
+    textAlign: "",
+    textBaseline: "",
+    setTransform() {},
+    fillRect() {},
+    clearRect() {},
+    fillText() {},
+  };
+  const b = {
+    ctx,
+    baseTex: { needsUpdate: false },
+    liveCtx: ctx,
+    liveCanvas: { width: 519, height: 510 },
+    live: { x: 660, y: 10 },
+    baseKey: "",
+    key: "",
+  };
+  const rows = [
+    { bay: 1, route: "42", dest: "NORTHGATE", due: 10, status: "BOARDING" },
+    { bay: 2, route: "15", dest: "OLD TOWN", due: 900, status: "ON TIME" },
+  ];
+  world._drawDepartureBase(b, rows);
+  assert.equal(b.baseTex.needsUpdate, true);
+  b.baseTex.needsUpdate = false;
+  world._drawDepartureBase(b, rows);
+  assert.equal(b.baseTex.needsUpdate, false, "fixed half is not repainted");
+  const before = b.baseKey;
+  world._drawDepartureBase(b, [{ ...rows[0], dest: "COASTLINE" }, rows[1]]);
+  assert.notEqual(b.baseKey, before, "a new destination repaints it");
+});
+
+test("timetable board canvases stay small enough to upload in one frame", async () => {
+  const city = await readCode("src/world/city.js");
+  assert.match(city, /createCanvas\(1536, 576\)/);
+  assert.match(city, /createCanvas\(1536, 768\)/);
+  assert.match(city, /ctx\.setTransform\(1\.5, 0, 0, 1\.5, 0, 0\)/);
+  assert.match(city, /b\.pendingUpload = true;/);
+  assert.match(city, /this\._flushBoardUploads\(\);/);
 });
 
 test("flight boards skip the tick while their airport is far away", async () => {

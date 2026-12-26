@@ -5172,7 +5172,11 @@ export class World {
     // traffic layer pushes its live cadence into `setDepartureBoard` once a
     // second, so the countdowns on this panel are the ones the buses run to.
     this.departureBoard = (() => {
-      const { canvas, ctx } = createCanvas(2048, 768);
+      // The painted board is 22 m wide and read from at least a few metres
+      // away, so 1536×576 (1.5 px per logical unit) is still crisp at the hall
+      // face, and it rasterises and uploads 2.25× lighter than the old
+      // 2048×768 canvas. Its live columns use the smaller canvas below.
+      const { canvas, ctx } = createCanvas(1536, 576);
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       // This panel repaints every second (live countdowns). Regenerating a mip
@@ -5203,7 +5207,55 @@ export class World {
         leg.position.set(cx - 44 + s * 10.4, 4.4, cz - 32.2);
         this.group.add(leg);
       }
-      return { canvas, ctx, tex, key: "", x: cx - 44, z: cz - 30.15 };
+      // Only the arrivals countdown and the two right-hand columns change every
+      // second. They sit on their own small transparent canvas in front of the
+      // painted board, so a one-second tick rasterises ~0.26 MP and uploads
+      // ~1 MB instead of repainting and pushing the whole 1536×576 board.
+      const live = { x: 660, y: 10, w: 346, h: 340 };
+      live.u0 = live.x / 1024;
+      live.u1 = (live.x + live.w) / 1024;
+      live.v0 = 1 - (live.y + live.h) / 384;
+      live.v1 = 1 - live.y / 384;
+      const liveC = createCanvas(
+        Math.round(live.w * 1.5),
+        Math.round(live.h * 1.5),
+      );
+      const liveTex = new THREE.CanvasTexture(liveC.canvas);
+      liveTex.colorSpace = THREE.SRGBColorSpace;
+      liveTex.generateMipmaps = false;
+      liveTex.minFilter = THREE.LinearFilter;
+      liveTex.magFilter = THREE.LinearFilter;
+      const liveFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(
+          22 * (live.u1 - live.u0),
+          8.25 * (live.v1 - live.v0),
+        ),
+        new THREE.MeshBasicMaterial({
+          map: liveTex,
+          transparent: true,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+      );
+      liveFace.position.set(
+        cx - 44 + ((live.u0 + live.u1) / 2 - 0.5) * 22,
+        4.4 + ((live.v0 + live.v1) / 2 - 0.5) * 8.25,
+        cz - 30.15 + 0.02,
+      );
+      this.group.add(liveFace);
+      return {
+        canvas,
+        ctx,
+        tex: liveTex,
+        baseTex: tex,
+        baseKey: "",
+        live,
+        liveCanvas: liveC.canvas,
+        liveCtx: liveC.ctx,
+        key: "",
+        x: cx - 44,
+        z: cz - 30.15,
+      };
     })();
     this._drawDepartureBoard(
       [
@@ -5329,32 +5381,31 @@ export class World {
     if (key === b.key) return;
     b.key = key;
     this._drawDepartureBoard(rows, nextIn);
-    b.tex.needsUpdate = true;
+    // The canvas paint and the texture upload are two separate costs; pushing
+    // the upload into the next frame keeps a single frame from paying both.
+    b.pendingUpload = true;
   }
 
-  // Whether a timetable board at this spot is close enough to the driver to be
-  // worth repainting. Until the first world update has reported a focus, let
-  // the board paint as before.
-  _boardReadable(x, z) {
-    if (!Number.isFinite(x) || !Number.isFinite(z)) return true;
-    const fx = this._focusX;
-    const fz = this._focusZ;
-    if (!Number.isFinite(fx) || !Number.isFinite(fz)) return true;
-    const dx = x - fx;
-    const dz = z - fz;
-    return dx * dx + dz * dz <= BOARD_READ_RANGE * BOARD_READ_RANGE;
-  }
-
-  _drawDepartureBoard(rows, nextIn) {
+  // Moves a board painted last frame onto the GPU now. Splitting this from the
+  // repaint keeps one good frame between the canvas work and the transfer.
+  _flushBoardUploads() {
     const b = this.departureBoard;
-    if (!b) return;
+    if (b && b.pendingUpload) {
+      b.pendingUpload = false;
+      b.tex.needsUpdate = true;
+    }
+  }
+
+  // The painted half of the departures board: frame, title, column labels,
+  // stands, rows and the fixed columns. It only changes when a row's bay,
+  // route or destination changes, so it is pushed to the GPU once.
+  _drawDepartureBase(b, rows) {
+    const key = rows.map((r) => `${r.bay}${r.route}${r.dest}`).join("|");
+    if (key === b.baseKey) return;
+    b.baseKey = key;
     const { ctx } = b;
-    const mmss = (s) => {
-      const t = Math.max(0, Math.round(s));
-      return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
-    };
-    // 1024×384 logical on a 2048×768 canvas for crisp type at the hall face.
-    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    // 1024×384 logical on a 1536×576 canvas for crisp type at the hall face.
+    ctx.setTransform(1.5, 0, 0, 1.5, 0, 0);
     ctx.fillStyle = "#07090b";
     ctx.fillRect(0, 0, 1024, 384);
     ctx.fillStyle = "#111820";
@@ -5364,11 +5415,6 @@ export class World {
     ctx.fillStyle = "#ffb020";
     ctx.font = '700 34px Bahnschrift, "Segoe UI", sans-serif';
     ctx.fillText("APEX CENTRAL  ·  DEPARTURES", 24, 32);
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#7cd6ff";
-    ctx.font = '600 28px Bahnschrift, "Segoe UI", sans-serif';
-    ctx.fillText(`ARRIVALS IN ${mmss(nextIn)}`, 1000, 32);
-    ctx.textAlign = "left";
     ctx.fillStyle = "#6d7c8a";
     ctx.font = '600 22px Bahnschrift, "Segoe UI", sans-serif';
     ctx.fillText("BAY", 24, 92);
@@ -5398,7 +5444,33 @@ export class World {
       ctx.fillStyle = "#e8eef3";
       ctx.font = '600 30px Bahnschrift, "Segoe UI", sans-serif';
       ctx.fillText(r.dest, 240, y, 420);
-      ctx.textAlign = "right";
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    b.baseTex.needsUpdate = true;
+  }
+
+  // The live half: arrivals countdown, departure times and statuses. It draws
+  // onto a small transparent canvas that sits in front of the base board, so a
+  // one-second tick only rasterises and uploads this window.
+  _drawDepartureLive(b, rows, nextIn) {
+    const ctx = b.liveCtx;
+    const live = b.live;
+    const mmss = (s) => {
+      const t = Math.max(0, Math.round(s));
+      return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+    };
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, b.liveCanvas.width, b.liveCanvas.height);
+    // Draw in the board's own 1024×384 coordinates, offset onto the window.
+    ctx.setTransform(1.5, 0, 0, 1.5, -live.x * 1.5, -live.y * 1.5);
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#7cd6ff";
+    ctx.font = '600 28px Bahnschrift, "Segoe UI", sans-serif';
+    ctx.fillText(`ARRIVALS IN ${mmss(nextIn)}`, 1000, 32);
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const y = 152 + i * 58;
       ctx.fillStyle = i === 0 ? "#ffb020" : "#9fb0bd";
       ctx.font = '700 38px Bahnschrift, "Segoe UI", sans-serif';
       ctx.fillText(mmss(r.due), 800, y);
@@ -5407,6 +5479,26 @@ export class World {
       ctx.fillText(r.status, 998, y);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // Whether a timetable board at this spot is close enough to the driver to be
+  // worth repainting. Until the first world update has reported a focus, let
+  // the board paint as before.
+  _boardReadable(x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return true;
+    const fx = this._focusX;
+    const fz = this._focusZ;
+    if (!Number.isFinite(fx) || !Number.isFinite(fz)) return true;
+    const dx = x - fx;
+    const dz = z - fz;
+    return dx * dx + dz * dz <= BOARD_READ_RANGE * BOARD_READ_RANGE;
+  }
+
+  _drawDepartureBoard(rows, nextIn) {
+    const b = this.departureBoard;
+    if (!b) return;
+    this._drawDepartureBase(b, rows);
+    this._drawDepartureLive(b, rows, nextIn);
   }
 
   _buildMarket() {
@@ -10552,7 +10644,7 @@ export class World {
   _makeFlightBoard(f, at, yaw) {
     // 2× pixel density so the type stays crisp when a driver pulls up close; the
     // logical layout below is still authored in 1024×512 space.
-    const { canvas, ctx } = createCanvas(2048, 1024);
+    const { canvas, ctx } = createCanvas(1536, 768);
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     // Same reasoning as the bus board: a once-a-second repaint must not rebuild
@@ -10660,9 +10752,10 @@ export class World {
 
   _drawFlightBoard(f, b, rows) {
     const { ctx } = b;
-    // Authored in 1024×512 logical space on a 2048×1024 canvas: double pixel
-    // density keeps the type crisp at reading distance without changing layout.
-    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    // Authored in 1024×512 logical space on a 1536×768 canvas: 1.5 px per
+    // logical unit keeps the type crisp at reading distance, and the upload is
+    // 2.25× smaller than the old 2048×1024 canvas.
+    ctx.setTransform(1.5, 0, 0, 1.5, 0, 0);
     ctx.fillStyle = "#07090b";
     ctx.fillRect(0, 0, 1024, 512);
     ctx.fillStyle = "#111820";
@@ -10961,6 +11054,7 @@ export class World {
     this._updateSignals(visualDt);
     this._updatePlanes(visualDt, focus);
     this._updateFlightBoards();
+    this._flushBoardUploads();
     const night = sky.night;
     this.night = night;
 
