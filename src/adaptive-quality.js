@@ -54,6 +54,19 @@ const COOLDOWN = 2;
 // stall cannot look like sustained 25 FPS and push the quality down for no
 // reason.
 const TRIM = 0.1;
+// A single slow frame is noise, but a window that keeps dropping frames (even
+// when the trimmed average still reads 60 fps) is lag the player sees. Count
+// any frame over HITCH_DT as a dropped frame; three or more in a window, or
+// 4% of its frames, mark the window as slow so the governor steps down until
+// frames stop dropping.
+const HITCH_DT = 1 / 45;
+const HITCH_SHARE = 0.04;
+const HITCH_MIN = 3;
+// A level that was climbed back into and then failed again is not retried on
+// the same short timer: each failed climb doubles the clean proof needed, up
+// to four times. A level that holds clean for a while clears its penalty.
+const RETRY_CAP = 4;
+const HOLD_WINDOWS = 30;
 
 export class AdaptivePerformance {
   constructor() {
@@ -69,6 +82,9 @@ export class AdaptivePerformance {
     this.slowWindows = 0;
     this.fastWindows = 0;
     this.lastAvg = 0;
+    this.retryMul = 1;
+    this.pendingClimb = false;
+    this.holdWindows = 0;
     this._resetWindow();
   }
 
@@ -120,6 +136,12 @@ export class AdaptivePerformance {
 
     const avg = this._windowAverage();
     this.lastAvg = avg;
+    const n = this.samples.length;
+    let hitches = 0;
+    for (let i = 0; i < n; i++) if (this.samples[i] > HITCH_DT) hitches++;
+    const hitchShare = n ? hitches / n : 0;
+    const hitchy =
+      n >= 12 && hitches >= HITCH_MIN && hitchShare >= HITCH_SHARE;
     this._resetWindow();
 
     if (this.warm + 1e-9 < WARMUP) {
@@ -131,6 +153,11 @@ export class AdaptivePerformance {
     if (avg > SLOW_DT) {
       this.slowWindows++;
       this.fastWindows = 0;
+    } else if (hitchy) {
+      // Fast on average but dropping frames: count it with the slow windows,
+      // and do not reset the clean-window proof (a single hitchy window should
+      // not restart a climb that is making progress).
+      this.slowWindows++;
     } else if (avg < FAST_DT) {
       this.fastWindows++;
       this.slowWindows = 0;
@@ -157,9 +184,27 @@ export class AdaptivePerformance {
     ) {
       this.level++;
       changed = true;
-    } else if (this.fastWindows >= RECOVER_WINDOWS && this.level > 0) {
+      // A level that was regained and failed again is expensive to retry:
+      // every flip resizes the post buffers, which is a stutter of its own.
+      if (this.pendingClimb) {
+        this.pendingClimb = false;
+        this.retryMul = Math.min(RETRY_CAP, this.retryMul * 2);
+      }
+      this.holdWindows = 0;
+    } else if (
+      this.fastWindows >= RECOVER_WINDOWS * this.retryMul &&
+      this.level > 0
+    ) {
       this.level--;
       changed = true;
+      this.pendingClimb = true;
+      this.holdWindows = 0;
+    } else if (this.pendingClimb) {
+      this.holdWindows++;
+      if (this.holdWindows >= HOLD_WINDOWS) {
+        this.pendingClimb = false;
+        this.retryMul = 1;
+      }
     }
     if (changed) {
       this.cooldown = COOLDOWN;
@@ -199,11 +244,12 @@ export function msaaSamples(
   { lean = false, antiAliasing = "auto", relief = 0 } = {},
 ) {
   if (antiAliasing === "off" || lean) return 0;
-  // Once the governor has already reduced resolution and scene population,
-  // framebuffer MSAA is the next expensive quality knob. The post chain's
-  // sharpen pass keeps edges readable, so dropping samples here protects frame
-  // time without making the healthy/default path softer.
-  if (relief >= 2) return 0;
+  // Framebuffer MSAA is the most expensive single knob on a GPU that is short
+  // of fill rate, so it is the first thing the governor gives up: waiting for
+  // relief 2 left a whole level in which the game still paid for multisampling
+  // at a reduced resolution. The post chain's sharpen pass keeps edges
+  // readable, and full quality (relief 0) still restores MSAA.
+  if (relief >= 1) return 0;
   if (antiAliasing === "high") return 4;
   if (quality === "low") return 0;
   return quality === "high" || quality === "ultra" ? 4 : 2;

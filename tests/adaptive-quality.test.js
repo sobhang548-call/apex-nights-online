@@ -49,8 +49,61 @@ test("integrated GPUs skip MSAA from the first frame while discrete GPUs keep it
   assert.equal(msaaSamples("medium", { lean: true, relief: 0 }), 0);
   assert.equal(msaaSamples("medium", { lean: true, relief: 1 }), 0);
   assert.equal(msaaSamples("low", { lean: true, relief: 0 }), 0);
-  assert.equal(msaaSamples("high", { lean: false, relief: 1 }), 4);
-  assert.equal(msaaSamples("medium", { lean: false, relief: 1 }), 2);
+  assert.equal(msaaSamples("high", { lean: false, relief: 0 }), 4);
+  assert.equal(msaaSamples("medium", { lean: false, relief: 0 }), 2);
+  // The first relief step is what gives MSAA up again.
+  assert.equal(msaaSamples("high", { lean: false, relief: 1 }), 0);
+  assert.equal(msaaSamples("medium", { lean: false, relief: 1 }), 0);
+});
+
+test("windows that keep dropping frames count as slow even when their average is fast", () => {
+  const perf = new AdaptivePerformance();
+  observeFor(perf, 3.6, 0.01);
+  // A 1.2 s window at ~100 fps where every twentieth frame arrives a slot
+  // late. Trimming hides those from the average, so only the dropped-frame
+  // count can see the lag.
+  const feedWindow = (late) => {
+    let i = 0;
+    while (perf.total > 0 || i === 0) {
+      perf.observe(i % 20 === 19 ? late : 0.01);
+      i++;
+      if (i > 500) break;
+    }
+  };
+  feedWindow(0.01); // finish any partial window cleanly
+  feedWindow(0.03);
+  assert.equal(perf.slowWindows, 1);
+  feedWindow(0.03);
+  assert.equal(perf.level, 1);
+});
+
+test("one or two dropped frames in a window do not pull quality down", () => {
+  const perf = new AdaptivePerformance();
+  observeFor(perf, 3.6, 1 / 60);
+  for (let w = 0; w < 3; w++) {
+    for (let i = 0; i < 68; i++) perf.observe(1 / 60);
+    perf.observe(1 / 30);
+    perf.observe(1 / 30);
+  }
+  assert.equal(perf.level, 0);
+  assert.ok(perf.fastWindows > 0);
+});
+
+test("a recovered level that fails again waits longer before the next climb", () => {
+  const perf = new AdaptivePerformance();
+  observeFor(perf, 6.2, 1 / 60);
+  observeFor(perf, 2.5, 1 / 40);
+  assert.equal(perf.level, 1);
+  observeFor(perf, 10, 1 / 60);
+  assert.equal(perf.level, 0);
+  observeFor(perf, 2.5, 1 / 40);
+  assert.equal(perf.level, 1);
+  assert.equal(perf.retryMul, 2);
+  // Ten clean seconds used to be enough to climb; now it is not.
+  observeFor(perf, 10, 1 / 60);
+  assert.equal(perf.level, 1);
+  observeFor(perf, 12, 1 / 60);
+  assert.equal(perf.level, 0);
 });
 
 test("anti-aliasing can be disabled or raised independently of the quality preset", async () => {
