@@ -118,6 +118,40 @@ test("moving street props force a fresh shadow even when the shadow focus is sta
   );
 });
 
+test("timetable boards repaint only while the driver is close enough to read them", async () => {
+  const world = Object.create(World.prototype);
+  let draws = 0;
+  world._drawDepartureBoard = () => {
+    draws++;
+  };
+  world.departureBoard = { x: -568, z: -575, key: "", tex: {} };
+  const rows = [{ bay: 1, route: "42", dest: "NORTHGATE", due: 10, status: "BOARDING" }];
+  world._focusX = -880;
+  world._focusZ = -900; // the ring road, a few hundred metres away
+  world.setDepartureBoard(rows, 30);
+  assert.equal(draws, 0);
+  assert.equal(world.departureBoard.key, "");
+  world._focusX = -560;
+  world._focusZ = -570; // standing at the hall face
+  world.setDepartureBoard(rows, 30);
+  assert.equal(draws, 1);
+  assert.equal(world.departureBoard.tex.needsUpdate, true);
+  world.setDepartureBoard([{ ...rows[0], due: 9 }], 29);
+  assert.equal(draws, 2);
+  // Out of range again: nothing is painted until the car comes back.
+  world._focusX = -880;
+  world._focusZ = -900;
+  world.setDepartureBoard([{ ...rows[0], due: 8 }], 28);
+  assert.equal(draws, 2);
+});
+
+test("flight boards skip the tick while their airport is far away", async () => {
+  const city = await readCode("src/world/city.js");
+  assert.match(city, /if \(!this\._boardReadable\(f\.x, f\.z\)\) return;/);
+  assert.match(city, /if \(!this\._boardReadable\(b\.x, b\.z\)\) return;/);
+  assert.match(city, /this\._focusX = focus\.x;/);
+});
+
 test("flight-board texture uploads are staggered instead of batched on a one-second tick", async () => {
   const city = await readCode("src/world/city.js");
   assert.match(city, /this\._boardCursor = 0/);

@@ -37,6 +37,11 @@ const N_BLOCKS = 11;
 // strings, which is garbage the collector has to clear eventually, in a pause
 // nobody can explain.
 const cellKey = (ix, iz) => (ix + 512) * 1024 + (iz + 512);
+// A timetable board is a 2048-pixel canvas repainted once a second while the
+// live countdowns run. Past this distance the type is smaller than a readable
+// glyph on screen, so the repaint and its texture upload wait until the driver
+// is close enough to read the board.
+const BOARD_READ_RANGE = 190;
 
 // Flatten the avenue polylines once: everything that has to know whether a
 // point is on a boulevard (surface grip, kerb trimming, building pruning)
@@ -5198,7 +5203,7 @@ export class World {
         leg.position.set(cx - 44 + s * 10.4, 4.4, cz - 32.2);
         this.group.add(leg);
       }
-      return { canvas, ctx, tex, key: "" };
+      return { canvas, ctx, tex, key: "", x: cx - 44, z: cz - 30.15 };
     })();
     this._drawDepartureBoard(
       [
@@ -5319,11 +5324,25 @@ export class World {
   setDepartureBoard(rows, nextIn) {
     const b = this.departureBoard;
     if (!b || !rows || !rows.length) return;
+    if (!this._boardReadable(b.x, b.z)) return;
     const key = `${rows.map((r) => `${r.bay}${r.route}${r.dest}${r.status}${Math.round(r.due)}`).join(",")}|${Math.round(nextIn)}`;
     if (key === b.key) return;
     b.key = key;
     this._drawDepartureBoard(rows, nextIn);
     b.tex.needsUpdate = true;
+  }
+
+  // Whether a timetable board at this spot is close enough to the driver to be
+  // worth repainting. Until the first world update has reported a focus, let
+  // the board paint as before.
+  _boardReadable(x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return true;
+    const fx = this._focusX;
+    const fz = this._focusZ;
+    if (!Number.isFinite(fx) || !Number.isFinite(fz)) return true;
+    const dx = x - fx;
+    const dz = z - fz;
+    return dx * dx + dz * dz <= BOARD_READ_RANGE * BOARD_READ_RANGE;
   }
 
   _drawDepartureBoard(rows, nextIn) {
@@ -10444,6 +10463,10 @@ export class World {
     const f = fields[start];
     const b = f.board;
     if (!b) return;
+    // Same rule as the departures board: no repaint or upload from an airport
+    // the driver is nowhere near. The key stays stale, so the first tick inside
+    // range paints the live timetable.
+    if (!this._boardReadable(f.x, f.z)) return;
     const rows = this._flightRows(f, clock);
     const key =
       this._flightClock(clock) +
@@ -10930,6 +10953,10 @@ export class World {
 
   update(dt, focus, sky, visualDt = dt) {
     this.updateSimulation(dt);
+    if (focus) {
+      this._focusX = focus.x;
+      this._focusZ = focus.z;
+    }
     this._time += visualDt;
     this._updateSignals(visualDt);
     this._updatePlanes(visualDt, focus);
