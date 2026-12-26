@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   AdaptivePerformance,
+  ShadowPacer,
   budgetPixelRatio,
   effectiveRenderScale,
   effectiveTrafficCount,
   shadowInterval,
 } from "../src/adaptive-quality.js";
+import { shadowMapConfig, shadowSnapCell } from "../src/world/lighting.js";
 
 function normalizeCode(text) {
   return text.replace(/["']/g, "'").replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").replace(/,\s*([)\]])/g, "$1").replace(/,(\s*})/g, "$1");
@@ -228,7 +230,7 @@ test("renderer combines saved scale and traffic choices with the adaptive profil
   ));
   assert.match(
     main,
-    /import \{ AdaptivePerformance, effectiveRenderScale, effectiveTrafficCount, shadowInterval \} from '\.\/adaptive-quality\.js'/,
+    /import \{ AdaptivePerformance, ShadowPacer, effectiveRenderScale, effectiveTrafficCount, shadowInterval \} from '\.\/adaptive-quality\.js'/,
   );
   assert.match(main, /const adaptiveQuality = new AdaptivePerformance\(\)/);
   assert.match(
@@ -268,6 +270,42 @@ test("visible frame measurements reapply render and traffic cost when the govern
     /if \(pixelRatio\(\) !== priorPixelRatio\) applyQualityPost\(\);\s*else applyPostLook\(\);\s*traffic\.setCount\(drivingTrafficTarget\(effQuality\(\), speedKmh\)\);/,
   );
   assert.match(main, /adaptiveQuality\.reset\(\)/);
+});
+
+test("a shadow refresh that overruns the frame budget stretches the cadence and earns it back", () => {
+  const pacer = new ShadowPacer();
+  assert.equal(pacer.scale, 1);
+  assert.equal(pacer.observe(1 / 60), 1);
+  for (let i = 0; i < 20; i++) pacer.observe(1 / 20);
+  assert.equal(pacer.scale, 4);
+  // A frame that was already late before the pass teaches nothing.
+  assert.equal(pacer.observe(0.2, false), 4);
+  assert.equal(pacer.observe(1 / 60, false), 4);
+  for (let i = 0; i < 40; i++) pacer.observe(1 / 60);
+  assert.equal(pacer.scale, 1);
+});
+
+test("the shadow focus snaps in whole-texel anchor steps a few metres wide at every relief", () => {
+  for (const relief of [0, 2, 4]) {
+    const cfg = shadowMapConfig("medium", "auto", false, relief);
+    const texel = (2 * cfg.span) / cfg.size;
+    const cell = shadowSnapCell(texel);
+    const steps = cell / texel;
+    assert.ok(Math.abs(steps - Math.round(steps)) < 1e-9);
+    assert.ok(cell >= 5 && cell <= 8, `cell ${cell}`);
+  }
+  assert.equal(shadowSnapCell(0), 0);
+});
+
+test("main loop snapshots shadows on an anchor step and never stacks a pass on a late frame", async () => {
+  const [main, sky] = await Promise.all([
+    readFile(new URL("../src/main.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/world/sky.js", import.meta.url), "utf8"),
+  ]);
+  assert.match(sky, /const cell = shadowSnapCell\(texel\);/);
+  assert.match(main, /const shadowOverdue = shadowT >= shadowPaced \* 2;/);
+  assert.match(main, /shadowOverdue \|\| onTimeFrame/);
+  assert.match(main, /shadowPace\.observe\(rawDt, shadowPendingClean\)/);
 });
 
 test("a steady 50 FPS drive still receives adaptive relief", () => {

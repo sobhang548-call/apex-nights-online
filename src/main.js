@@ -58,6 +58,7 @@ import {
 } from "./auth-open.js?v=mainauth2";
 import {
   AdaptivePerformance,
+  ShadowPacer,
   effectiveRenderScale,
   effectiveTrafficCount,
   shadowInterval,
@@ -1100,6 +1101,13 @@ async function boot() {
   let last = performance.now();
   let rawDt = 1 / 60;
   let shadowT = 0;
+  // A shadow refresh is a full depth render of the city. Starting one on a
+  // frame that already missed its slot turns a late frame into a 50-70 ms drop,
+  // so a refresh only starts on an on-time frame unless the map is overdue. The
+  // pacer stretches the cadence on GPUs where a refresh keeps overrunning.
+  let shadowPace = new ShadowPacer();
+  let shadowPending = false;
+  let shadowPendingClean = false;
   let cellView = false;
 
   // Coming back from sleep or a long tab switch can leave the frame budget stale
@@ -1150,6 +1158,10 @@ async function boot() {
     rawDt = Math.min(0.25, (now - last) / 1000 || 0.016);
     const dt = Math.min(0.05, rawDt);
     last = now;
+    if (shadowPending) {
+      shadowPending = false;
+      shadowPace.observe(rawDt, shadowPendingClean);
+    }
 
     input.setMenuMode(game.state !== "play" && game.state !== "split");
     input.pollGamepad();
@@ -1352,12 +1364,18 @@ async function boot() {
           quality: effQuality(),
           relief: adaptiveQuality.profile.shadowRelief,
         });
+    const shadowPaced = shadowStep * shadowPace.scale;
+    const onTimeFrame = rawDt <= 1 / 55;
+    const shadowOverdue = shadowT >= shadowPaced * 2;
     if (
-      shadowT >= shadowStep &&
+      shadowT >= shadowPaced &&
+      (shadowOverdue || onTimeFrame) &&
       (splitDriving || sky.shadowFocusMoved !== false || physics.hasMovingProps)
     ) {
       renderer.shadowMap.needsUpdate = true;
       shadowT = 0;
+      shadowPending = true;
+      shadowPendingClean = onTimeFrame;
     }
 
     // Shops use their own renderers over opaque screens; the hidden city needs no GPU work.

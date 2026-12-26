@@ -1,7 +1,7 @@
 // Module responsibility: sky, sun, fog, and shadow presentation.
 import * as THREE from "three";
 import { clamp, lerp, smoothstep, createCanvas, mulberry32 } from "../util.js";
-import { shadowMapConfig } from "./lighting.js";
+import { shadowMapConfig, shadowSnapCell } from "./lighting.js";
 
 // Warm, photographic palette. Greys are deliberately tinted (cool in shadow,
 // amber in the highlight) so the city reads as sunlight instead of studio light.
@@ -1027,7 +1027,9 @@ export class SkySystem {
     // Snap the shadow camera's focus to its own texel grid. Moving the light
     // by a fraction of a texel every frame made building shadows crawl and
     // shimmer at speed; a snapped focus keeps each texel on the same patch of
-    // world until the car has actually travelled one full texel.
+    // world. The snap step is a whole number of texels about 6.5 m wide: with a
+    // one-texel step the map was rebuilt almost every frame at speed, and that
+    // depth pass is the biggest cost in a moving frame.
     const ox = this.lightDir.x * 180;
     const oy = this.lightDir.y * 200 + 40;
     const oz = this.lightDir.z * 180;
@@ -1044,11 +1046,12 @@ export class SkySystem {
     const cam = this.key.shadow.camera;
     const mapSize = this.key.shadow.mapSize.x || 1024;
     const texel = (cam.right - cam.left) / mapSize;
+    const cell = shadowSnapCell(texel);
     const su =
-      Math.round((focus.x * rx + focus.z * rz) / texel) * texel -
+      Math.round((focus.x * rx + focus.z * rz) / cell) * cell -
       (focus.x * rx + focus.z * rz);
     const sv =
-      Math.round((focus.x * ux + focus.z * uz) / texel) * texel -
+      Math.round((focus.x * ux + focus.z * uz) / cell) * cell -
       (focus.x * ux + focus.z * uz);
     const fx = focus.x + rx * su + ux * sv;
     const fy = uy * sv;
@@ -1057,8 +1060,9 @@ export class SkySystem {
     this.key.target.position.set(fx, fy, fz);
     this.key.target.updateMatrixWorld();
     // Whether the depth pass would actually draw a different picture this frame.
-    // The focus is texel-snapped, so a car crawling along is re-rendering the
-    // same shadows into the same map; the caller uses this to skip that pass.
+    // The focus is snapped to the anchor grid, so a car within the same anchor
+    // cell is re-rendering the same shadows into the same map; the caller uses
+    // this to skip that pass.
     const prev =
       this._focusPose || (this._focusPose = [NaN, NaN, NaN, NaN, NaN, NaN]);
     this.shadowFocusMoved =

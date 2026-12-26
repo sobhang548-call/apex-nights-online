@@ -236,3 +236,28 @@ export function shadowInterval({
         : 0.25;
   return base * (1 + relief);
 }
+
+// Learns what a shadow depth pass costs on this GPU. A refresh that ran on an
+// otherwise on-time frame and still overran the frame budget is a pass the
+// machine cannot afford at the base cadence, so the cadence stretches; a
+// refresh that fits earns the rate back. A refresh forced out by the overdue
+// guard does not teach the pacer anything because the frame was already late
+// when it started.
+export class ShadowPacer {
+  constructor() {
+    this.scale = 1;
+  }
+
+  observe(dt, cleanStart = true) {
+    if (!cleanStart || !Number.isFinite(dt) || dt <= 0) return this.scale;
+    this.scale =
+      dt > 1 / 55
+        ? Math.min(4, this.scale * 1.35)
+        : Math.max(1, this.scale * 0.85);
+    return this.scale;
+  }
+
+  reset() {
+    this.scale = 1;
+  }
+}

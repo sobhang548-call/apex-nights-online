@@ -1736,8 +1736,14 @@ function drawSecurityGates(ctx, toX, toY, s, walls) {
 }
 
 // The stretches of one street a map is allowed to draw. `axis` is 'v' for a line
-// of constant x, 'h' for a line of constant z.
+// of constant x, 'h' for a line of constant z. Streets and airfields never move,
+// so each result is built once and shared; the minimap redraws the whole city
+// twenty times a second and used to allocate fresh span arrays every time.
+const roadSpanCache = new Map();
 function roadSpans(l, axis) {
+  const key = axis + ":" + l;
+  const cached = roadSpanCache.get(key);
+  if (cached) return cached;
   let spans = [[-CITY_EXT, CITY_EXT]];
   for (const r of AIRFIELD_RECTS) {
     const [lo, hi] = axis === "v" ? [r.minZ, r.maxZ] : [r.minX, r.maxX];
@@ -1752,6 +1758,7 @@ function roadSpans(l, axis) {
       return out;
     }, []);
   }
+  roadSpanCache.set(key, spans);
   return spans;
 }
 

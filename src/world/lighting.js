@@ -6,6 +6,20 @@ const SPANS = { low: 46, medium: 62, high: 96, ultra: 112 };
 const LEAN_ULTRA_SIZES = { low: 1024, auto: 1792, high: 2048 };
 const RELIEF_SCALE = [1, 0.875, 0.75, 0.625, 0.5];
 
+// Size in metres of one shadow-focus anchor step, rounded to a whole number of
+// shadow texels so every step lands on the same texel grid. The frustum only
+// needs a new depth pass when the focus crosses an anchor: below that distance
+// the new map would draw the same shadows shifted by a texel or two, which is
+// the shimmer the single-texel snap was added to avoid. A few metres of lag at
+// the edge of a 46-112 m shadow frustum is invisible, while the depth pass is
+// the largest single cost in a moving daylight frame.
+export const SHADOW_SNAP_METRES = 6.5;
+
+export function shadowSnapCell(texel, metres = SHADOW_SNAP_METRES) {
+  if (!(texel > 0)) return 0;
+  return Math.max(1, Math.round(metres / texel)) * texel;
+}
+
 export function shadowMapConfig(
   quality = "medium",
   detail = "auto",
