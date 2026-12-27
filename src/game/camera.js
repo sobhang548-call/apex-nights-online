@@ -16,7 +16,6 @@ export class ChaseCamera {
     this.orbitPitch = 0;
     this.manualTimer = 0;
     this.fov = 62;
-    this.trauma = 0;
     this.roll = 0;
     this.t = 0;
     this.distanceScale = 1;
@@ -28,10 +27,6 @@ export class ChaseCamera {
     this.mode = mode;
   }
 
-  addShake(amount) {
-    this.trauma = Math.min(1, this.trauma + amount);
-  }
-
   snap(car) {
     const f = car.forward();
     const cy = car.y || 0;
@@ -40,9 +35,8 @@ export class ChaseCamera {
     this.camYaw = car.yaw;
     // A camera re-used by a new session inherits the last one's residue, and the
     // host cell is the only view that gets handed an already-used object. An
-    // uncleared trauma offset or mouse-orbit angle starts the session with a lean
-    // that the damping then spends seconds fighting — which reads as shaking.
-    this.trauma = 0;
+    // uncleared mouse-orbit angle starts the session with a lean that the
+    // damping then spends seconds fighting — which reads as shaking.
     this.orbitYaw = 0;
     this.orbitPitch = 0;
     this.t = 0;
@@ -55,7 +49,6 @@ export class ChaseCamera {
     // delta would make the chase rig jump toward its target in one frame.
     const viewDt = clamp(Number.isFinite(dt) ? dt : 1 / 60, 0, 1 / 30);
     this.t += viewDt;
-    this.trauma = Math.max(0, this.trauma - viewDt * 1.9);
 
     if (input && this.mode === "chase") {
       const { dx, dy } = input.consumeMouse();
@@ -292,26 +285,13 @@ export class ChaseCamera {
   _apply() {
     const cam = this.camera;
     cam.up.copy(UP);
-    if (this.trauma > 0.001) {
-      // Re-based from `this.pos` every shaken frame. Comparing the shaken camera
-      // back against the target let a sub-centimetre wobble survive the guard and
-      // seed the next frame, which is a drift no other viewport can get.
-      cam.position.copy(this.pos);
-      const s = this.trauma * this.trauma;
-      const t = this.t * 42;
-      cam.position.x += Math.sin(t * 1.7) * 0.12 * s;
-      cam.position.y += Math.sin(t * 2.3 + 1.1) * 0.09 * s;
-      cam.position.z += Math.cos(t * 1.9) * 0.12 * s;
-    } else {
-      // Unconditional. This used to be gated on the gap exceeding 2 cm, which
-      // froze the eye whenever the damped target crept closer than that and then
-      // let it jump the whole band in one step — a freeze-pop-freeze cycle, while
-      // the lookAt below kept swinging the view around the stale position. The
-      // measurement that caught it: player one's eye sat 1.9 cm from its target,
-      // pressed against the guard, every single substep. Three float writes are
-      // not worth a band of visible jitter.
-      cam.position.copy(this.pos);
-    }
+    // The eye is placed unconditionally. Gating the copy on the gap exceeding a
+    // band froze the eye when the damped target crept closer, then let it jump
+    // the whole band in one step — a freeze-pop-freeze cycle, while the lookAt
+    // below kept swinging the view around the stale position. Impact shake used
+    // to offset this copy, which stacked into a constant vibration whenever the
+    // car stayed in contact with a wall, so the view now only follows the rig.
+    cam.position.copy(this.pos);
     cam.lookAt(this.look);
     if (Math.abs(this.roll) > 0.0004) cam.rotateZ(this.roll);
 

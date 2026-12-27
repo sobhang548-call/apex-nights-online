@@ -804,9 +804,9 @@ export class Game {
     const hit = this.player.update(dt, ctrl, this.world);
     this._lastImpact = hit && hit.impact ? hit.impact : 0;
     if (hit && hit.impact > 5.5) {
-      // Small repeated scrapes are normal street driving and used to stack into
-      // a constant vibration. Reserve camera trauma for a decisive impact.
-      this.camera.addShake(clamp((hit.impact - 5.5) / 48, 0.015, 0.28));
+      // The view no longer shakes on impact: repeated scrapes stacked into a
+      // constant vibration, and the driver asked for a steady camera. The pad
+      // still rumbles on a decisive hit.
       if (this.input.padConnected)
         this.input.rumble(
           clamp(hit.impact / 12, 0.3, 1),
