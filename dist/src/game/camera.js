@@ -182,9 +182,10 @@ export class ChaseCamera {
       const p = { x: desired.x, z: desired.z };
       const hit = this.world.collideCircle(p, 0.85, null, carY + height);
       if (hit) {
+        // Only push the rig sideways out of a wall. Lifting it on every clip
+        // made the view jump up and down in a dense city, which read as shake.
         desired.x = p.x;
         desired.z = p.z;
-        desired.y = Math.max(desired.y, height + carY + 0.4);
       }
       desired.x = clamp(desired.x, -1260, 1100);
       desired.z = clamp(desired.z, -1260, 1260);
@@ -212,7 +213,7 @@ export class ChaseCamera {
       car.pos.x +
         f.x * lookAhead * lookDir +
         car.left().x * clamp(car.vLat * 0.25, -3, 3),
-      1.05 + carY + car.bodyPitch * 2,
+      1.05 + carY + car.bodyPitch,
       car.pos.z +
         f.z * lookAhead * lookDir +
         car.left().z * clamp(car.vLat * 0.25, -3, 3),

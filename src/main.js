@@ -223,11 +223,17 @@ async function boot() {
     !softwareGL &&
     !/radeon rx|radeon pro|geforce|nvidia|apple m\d|arc a\d/i.test(gpu) &&
     /amd radeon|intel.*(hd|uhd|iris)|uhd graphics|hd graphics/i.test(gpu);
+  // Mid-range mobile discrete parts (Radeon RX 5xxx/6xxx, GeForce MX/GT, low
+  // RTX) share the integrated story: small dies, shared memory bandwidth and
+  // no headroom for soft shadows or supersampling. Treating them as lean keeps
+  // the drive smooth instead of thrashing the adaptive governor mid-race.
+  const weakDiscrete =
+    /radeon rx [56]\d{3}|geforce (mx|gt)|mx \d/i.test(gpu);
   // The line the 4K preset draws itself along. A GPU with its own memory can be
   // asked for more pixels, more bodies and more shadow depth; an integrated one
   // shares system memory and lives on fill bandwidth, so for it the preset may
   // only change what happens *inside* the pixels already being drawn.
-  const leanGpu = integrated || softwareGL;
+  const leanGpu = integrated || softwareGL || weakDiscrete;
   const adaptiveQuality = new AdaptivePerformance();
   // A software rasteriser on a cold boot is a per-session accident, not a
   // preference, so it parks in a runtime flag instead of the save. Writing the
