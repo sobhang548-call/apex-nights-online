@@ -132,21 +132,15 @@ kbd {
   pointer-events: none;
   z-index: 5;
   opacity: 0;
-  background: repeating-conic-gradient(
-    from 0deg at 50% 55%,
-    rgba(255, 255, 255, 0) 0deg 3deg,
-    rgba(255, 255, 255, 0.05) 3deg 3.4deg
-  );
-  -webkit-mask-image: radial-gradient(
-    circle at 50% 55%,
-    transparent 38%,
-    #000 82%
-  );
-  mask-image: radial-gradient(circle at 50% 55%, transparent 38%, #000 82%);
+  /* The streaks and their radial fade are painted once into a small bitmap by
+     HUD.paintSpeedlines(). A CSS conic gradient plus mask had to be built by
+     the compositor the first time the overlay appeared, and that GPU shader
+     froze the first flat-out frame for about a third of a second. */
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
   transition: opacity 0.4s ease;
-  /* The drift below is a transform, so the gradient and its mask are rasterised
-     once and only moved afterwards. Without the hint the whole masked overlay
-     was re-painted every frame, at full screen, while flat-out. */
+  /* The drift below is a transform, so the bitmap is uploaded once and only
+     moved afterwards. */
   will-change: transform, opacity;
 }
 #speedlines.on {

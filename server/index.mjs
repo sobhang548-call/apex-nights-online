@@ -2,6 +2,7 @@
 import http from "node:http";
 import crypto from "node:crypto";
 import { createReadStream } from "node:fs";
+import { createGzip, gzipSync } from "node:zlib";
 import { stat, readFile } from "node:fs/promises";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -147,6 +148,10 @@ const mime = {
   ".svg": "image/svg+xml",
   ".json": "application/json",
 };
+// Text the game can wait for over a slow link without losing anything when it
+// is compressed. The page pulls dozens of source modules, so the raw bytes
+// were a large share of the time between opening the address and driving.
+const compressible = new Set([".html", ".js", ".css", ".svg", ".json"]);
 const json = (res, status, body, extra = {}) => {
   const text = JSON.stringify(body);
   res.writeHead(status, {
@@ -1468,25 +1473,56 @@ const server = http.createServer(async (req, res) => {
     const file = join(root, path);
     const info = await stat(file);
     if (!info.isFile()) throw new Error("not_found");
-    res.writeHead(200, {
-      "content-type": mime[extname(file)] || "application/octet-stream",
-    });
-    if (extname(file) === ".html") {
-      const html = await readFile(file, "utf8");
+    const ext = extname(file);
+    const etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
+    const acceptsGzip = /\bgzip\b/.test(
+      String(req.headers["accept-encoding"] || ""),
+    );
+    const compress = compressible.has(ext);
+    const headers = {
+      "content-type": mime[ext] || "application/octet-stream",
+      etag,
+      // The browser keeps the file but asks once per load: an unchanged file
+      // answers 304 with no body, and a new deploy is seen at once.
+      "cache-control": "no-cache",
+    };
+    if (compress) headers.vary = "Accept-Encoding";
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
+    if (ext === ".html") {
+      let html = await readFile(file, "utf8");
       const siteKey = String(process.env.HCAPTCHA_SITE_KEY || "").trim();
-      return res.end(
-        html.replaceAll(
+      html = html
+        .replaceAll(
           "__HCAPTCHA_SITE_KEY__",
           siteKey,
-        ).replace(
+        )
+        .replace(
           /\s*<script async defer src="https:\/\/js\.hcaptcha\.com\/1\/api\.js"><\/script>/,
           siteKey
             ? '\n    <script async defer src="https://js.hcaptcha.com/1/api.js"></script>'
             : "",
-        ),
-      );
+        );
+      if (acceptsGzip) {
+        headers["content-encoding"] = "gzip";
+        res.writeHead(200, headers);
+        return res.end(gzipSync(html));
+      }
+      res.writeHead(200, headers);
+      return res.end(html);
     }
-    createReadStream(file).pipe(res);
+    const stream = createReadStream(file);
+    stream.on("error", () => res.destroy());
+    if (compress && acceptsGzip) {
+      headers["content-encoding"] = "gzip";
+      res.writeHead(200, headers);
+      stream.pipe(createGzip()).pipe(res);
+      return;
+    }
+    res.writeHead(200, headers);
+    stream.pipe(res);
   } catch {
     json(res, 404, { error: "not_found" });
   }

@@ -72,6 +72,7 @@ export class Hud {
     this.needle = $("gaugeNeedle");
     this.gaugeTicks = $("gaugeTicks");
     this.speedlines = $("speedlines");
+    this.paintSpeedlines();
     this.prompt = $("prompt");
     this.promptText = $("promptText");
     this.challenge = $("challengeHud");
@@ -284,6 +285,51 @@ export class Hud {
       this.prompt.classList.add("hidden");
       this._promptShown = false;
     }
+  }
+
+  // The speed-line overlay used to be a full-screen CSS conic gradient with a
+  // radial mask. The first time the car passed about 145 km/h the compositor
+  // had to build that masked, rotating layer, and the GPU work for it froze
+  // the frame for roughly a third of a second — a stutter every fresh profile
+  // hit on its first flat-out run. Paint the same radial streaks once into a
+  // small bitmap at boot, so showing the overlay is a plain texture blit.
+  paintSpeedlines() {
+    const el = this.speedlines;
+    if (!el || typeof document === "undefined") return;
+    if (typeof document.createElement !== "function") return;
+    const canvas = document.createElement("canvas");
+    const viewW = (typeof window !== "undefined" && window.innerWidth) || 1280;
+    const viewH = (typeof window !== "undefined" && window.innerHeight) || 720;
+    const w = Math.max(160, Math.round(viewW / 2));
+    const h = Math.max(90, Math.round(viewH / 2));
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext && canvas.getContext("2d");
+    if (!ctx || typeof canvas.toDataURL !== "function") return;
+    const cx = w / 2;
+    const cy = h * 0.55;
+    const radius = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
+    // White streaks every 3.4 degrees, 0.4 degrees wide at 5% opacity.
+    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+    ctx.lineWidth = Math.max(1, radius * 0.007);
+    const spokes = 106;
+    for (let i = 0; i < spokes; i++) {
+      const angle = (i / spokes) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.sin(angle) * radius, cy - Math.cos(angle) * radius);
+      ctx.stroke();
+    }
+    // Radial fade: clear near the middle, solid from 82% of the way out.
+    ctx.globalCompositeOperation = "destination-in";
+    const fade = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+    fade.addColorStop(0, "rgba(0,0,0,0)");
+    fade.addColorStop(0.38, "rgba(0,0,0,0)");
+    fade.addColorStop(0.82, "rgba(0,0,0,1)");
+    fade.addColorStop(1, "rgba(0,0,0,1)");
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, w, h);
+    el.style.backgroundImage = `url(${canvas.toDataURL("image/png")})`;
   }
 
   update(dt, vehicle, opts = {}) {
