@@ -80,6 +80,31 @@ export function fleetTireAssets(torusR, tube, seg, spec) {
   return { geo, mat };
 }
 
+// Fleet wheel rims repeat the same way tyres do: the traffic cars all wear one
+// rim style, so every rim is an instance of a geometry cached per size and one
+// shared silver material. The fleet draws them instanced exactly like the tyres.
+const FLEET_RIM_GEO = new Map();
+let FLEET_RIM_MAT = null;
+function fleetRimGeometry(style, rimR) {
+  const key = `${style}|${rimR.toFixed(4)}`;
+  let geo = FLEET_RIM_GEO.get(key);
+  if (!geo) {
+    geo = wheelRimGeometry(style, rimR);
+    FLEET_RIM_GEO.set(key, geo);
+  }
+  return geo;
+}
+function fleetRimMaterial() {
+  if (!FLEET_RIM_MAT) {
+    FLEET_RIM_MAT = new THREE.MeshStandardMaterial({
+      color: 0x9aa2ab,
+      metalness: 0.9,
+      roughness: 0.3,
+    });
+  }
+  return FLEET_RIM_MAT;
+}
+
 function paintMaterial(color, finish) {
   const c = new THREE.Color(color);
   const m = new THREE.MeshPhysicalMaterial({
@@ -283,8 +308,10 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
   });
   const rimData =
     RIMS.find((r) => r.id === (cosmetic.rimStyle || "sport")) || RIMS[0];
-  const rim = new THREE.MeshStandardMaterial({
-    color: cosmetic.rimColor || rimData.color,
+  const rim = fleet
+    ? fleetRimMaterial()
+    : new THREE.MeshStandardMaterial({
+        color: cosmetic.rimColor || rimData.color,
     metalness: 1,
     roughness: 0.24,
     envMapIntensity: 1.4,
@@ -382,6 +409,19 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
 
   const batches = new Map();
   const add = (key, geo) => {
+    // A fleet body (traffic) draws one mesh per material. Carbon, plate and
+    // indicator parts are small accents whose exact tint is a few pixels at
+    // street distance, so on a fleet car they ride in the nearest material and
+    // every traffic car costs three fewer draw calls.
+    if (fleet)
+      key =
+        key === "carbon"
+          ? "trim"
+          : key === "plate"
+            ? "chrome"
+            : key === "signal"
+              ? "tail"
+              : key;
     let arr = batches.get(key);
     if (!arr) {
       arr = [];
@@ -1480,6 +1520,7 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
     if (!merged) continue;
     merged.translate(0, -0.5 - rideHeight, 0);
     const mesh = new THREE.Mesh(merged, mat);
+    mesh.userData.bodyPart = key;
     mesh.castShadow = !simple;
     mesh.receiveShadow = false;
     bodyPivot.add(mesh);
@@ -1549,7 +1590,9 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
 
   // wheels
   const wheels = [];
-  const rimGeo = wheelRimGeometry(rimData.id, wheelR * 0.69);
+  const rimGeo = fleet
+    ? fleetRimGeometry(rimData.id, wheelR * 0.69)
+    : wheelRimGeometry(rimData.id, wheelR * 0.69);
   const tireAssets = fleet
     ? fleetTireAssets(wheelR - 0.09, 0.095, 22, {
         color: 0x08090a,
@@ -1615,8 +1658,10 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
         spin.add(tire);
       }
 
-      const rimMesh = new THREE.Mesh(rimGeo, rim);
-      spin.add(rimMesh);
+      // A fleet rim is instanced by the traffic system like the tyres, so it
+      // keeps no mesh on the car at all.
+      const rimMesh = fleet ? null : new THREE.Mesh(rimGeo, rim);
+      if (rimMesh) spin.add(rimMesh);
 
       if (!simple) {
         const disc = new THREE.Mesh(front ? discFront : discRear, brakeMat);
@@ -1646,6 +1691,7 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
         x: front ? wb / 2 : -wb / 2,
         z: side * (W / 2 - 0.1),
         rim: rimMesh,
+        rimAssets: fleet ? { geo: rimGeo, mat: rim } : null,
         tire: tireAssets,
       });
     }

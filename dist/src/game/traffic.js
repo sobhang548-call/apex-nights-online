@@ -229,7 +229,10 @@ export function obbNormal(ax, az, ayaw, ahl, ahw, bx, bz, byaw, bhl, bhw) {
 
 function mergeParts(parts, materials, parent) {
   const byKey = new Map();
-  for (const [key, geo] of parts) {
+  for (const [rawKey, geo] of parts) {
+    // Bus mirror arms and wipers share the dark trim colour closely enough to
+    // ride in its mesh, which keeps one draw off every bus body.
+    const key = rawKey === "rubber" ? "trim" : rawKey;
     let arr = byKey.get(key);
     if (!arr) {
       arr = [];
@@ -240,6 +243,7 @@ function mergeParts(parts, materials, parent) {
   for (const [key, geos] of byKey) {
     const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
     const mesh = new THREE.Mesh(merged, materials[key]);
+    mesh.userData.bodyPart = key;
     // Not a depth-map caster: that map is refreshed on a cadence to keep the
     // shadow pass off the frame budget, so a moving body would cast from wherever
     // it last was — six metres adrift for a bus at speed. The welded footprint
@@ -287,10 +291,28 @@ function contactShadowSpec(L, W) {
 // draw per tyre size, one per shadow opacity.
 const FLEET_TIRE_SPEC = { color: 0x08090a, roughness: 0.95 };
 
+// Fleet rim meshes repeat the same way: a shared geometry per rim size and one
+// silver material, drawn instanced by FleetInstances beside the tyres.
+const FLEET_RIM_GEOS = new Map();
+const FLEET_RIM_MAT = new THREE.MeshStandardMaterial({
+  color: 0x9aa2ab,
+  metalness: 0.9,
+  roughness: 0.3,
+});
+function fleetRimGeo(key, make) {
+  let geo = FLEET_RIM_GEOS.get(key);
+  if (!geo) {
+    geo = make();
+    FLEET_RIM_GEOS.set(key, geo);
+  }
+  return geo;
+}
+
 class FleetInstances {
   constructor(scene, cars) {
     this.scene = scene;
     this.tires = new Map();
+    this.rims = new Map();
     this.blobs = new Map();
     this.cap = Math.max(64, cars * 4);
     this.blobGeo = new THREE.PlaneGeometry(1, 1);
@@ -327,6 +349,16 @@ class FleetInstances {
     if (!g) {
       g = this._mkInstanced(assets.geo, assets.mat, 0);
       this.tires.set(assets.geo.uuid, g);
+    }
+    return g;
+  }
+
+  _rimGroup(assets) {
+    const key = `${assets.geo.uuid}|${assets.mat.uuid}`;
+    let g = this.rims.get(key);
+    if (!g) {
+      g = this._mkInstanced(assets.geo, assets.mat, 0);
+      this.rims.set(key, g);
     }
     return g;
   }
@@ -373,6 +405,7 @@ class FleetInstances {
   begin() {
     this.queue.length = 0;
     for (const g of this.tires.values()) g.n = 0;
+    for (const g of this.rims.values()) g.n = 0;
     for (const g of this.blobs.values()) g.n = 0;
   }
 
@@ -385,6 +418,11 @@ class FleetInstances {
       const g = this._tireGroup(w.tire);
       if (g.n >= g.cap) this._grow(g);
       g.inst.setMatrixAt(g.n++, w.spin.matrixWorld);
+      if (w.rimAssets && car.rimVisible) {
+        const rg = this._rimGroup(w.rimAssets);
+        if (rg.n >= rg.cap) this._grow(rg);
+        rg.inst.setMatrixAt(rg.n++, w.spin.matrixWorld);
+      }
     }
     const spec = car.visual.blobSpec;
     if (!spec) return;
@@ -404,6 +442,10 @@ class FleetInstances {
       g.inst.count = g.n;
       g.inst.instanceMatrix.needsUpdate = true;
     }
+    for (const g of this.rims.values()) {
+      g.inst.count = g.n;
+      g.inst.instanceMatrix.needsUpdate = true;
+    }
     for (const g of this.blobs.values()) {
       g.inst.count = g.n;
       g.inst.instanceMatrix.needsUpdate = true;
@@ -411,9 +453,13 @@ class FleetInstances {
   }
 
   dispose() {
-    // Tyre geometry and material are shared across every traffic system that is
-    // ever built, so they outlive this one; the shadow quad belongs to it.
+    // Tyre and rim geometry and materials are shared across every traffic system
+    // that is ever built, so they outlive this one; the shadow quad belongs to it.
     for (const g of this.tires.values()) {
+      this.scene.remove(g.inst);
+      g.inst.dispose();
+    }
+    for (const g of this.rims.values()) {
       this.scene.remove(g.inst);
       g.inst.dispose();
     }
@@ -423,6 +469,7 @@ class FleetInstances {
       g.inst.material.dispose();
     }
     this.tires.clear();
+    this.rims.clear();
     this.blobs.clear();
     this.blobGeo.dispose();
   }
@@ -739,12 +786,18 @@ export function buildBusModel(def, cosmetic, opts) {
   const tireGeo = tireAssets
     ? tireAssets.geo
     : new THREE.TorusGeometry(wr - 0.07, 0.115, 8, 18);
-  const rimGeo = new THREE.CylinderGeometry(
-    wr * 0.5,
-    wr * 0.5,
-    0.18,
-    12,
-  ).rotateX(Math.PI / 2);
+  const rimGeo = fleet
+    ? fleetRimGeo(
+        `bus|${wr.toFixed(3)}`,
+        () =>
+          new THREE.CylinderGeometry(wr * 0.5, wr * 0.5, 0.18, 12).rotateX(
+            Math.PI / 2,
+          ),
+      )
+    : new THREE.CylinderGeometry(wr * 0.5, wr * 0.5, 0.18, 12).rotateX(
+        Math.PI / 2,
+      );
+  const rimMat = fleet ? FLEET_RIM_MAT : rim;
   for (const front of [true, false]) {
     for (const side of [-1, 1]) {
       const steer = new THREE.Group();
@@ -752,8 +805,8 @@ export function buildBusModel(def, cosmetic, opts) {
       const spin = new THREE.Group();
       steer.add(spin);
       if (!tireAssets) spin.add(new THREE.Mesh(tireGeo, tire));
-      const rimMesh = new THREE.Mesh(rimGeo, rim);
-      spin.add(rimMesh);
+      const rimMesh = fleet ? null : new THREE.Mesh(rimGeo, rimMat);
+      if (rimMesh) spin.add(rimMesh);
       model.add(steer);
       wheels.push({
         steer,
@@ -764,6 +817,7 @@ export function buildBusModel(def, cosmetic, opts) {
         x: front ? wb / 2 : -wb / 2,
         z: side * (W / 2 - 0.16),
         rim: rimMesh,
+        rimAssets: fleet ? { geo: rimGeo, mat: rimMat } : null,
         tire: tireAssets,
       });
     }
@@ -1031,12 +1085,17 @@ function buildMotoModel(def, cosmetic, opts) {
   const tireGeo = tireAssets
     ? tireAssets.geo
     : new THREE.TorusGeometry(wr - 0.06, 0.085, 8, 16);
-  const rimGeo = new THREE.CylinderGeometry(
-    wr * 0.45,
-    wr * 0.45,
-    0.1,
-    12,
-  ).rotateX(Math.PI / 2);
+  const rimGeo = fleet
+    ? fleetRimGeo(
+        `moto|${wr.toFixed(3)}`,
+        () =>
+          new THREE.CylinderGeometry(wr * 0.45, wr * 0.45, 0.1, 12).rotateX(
+            Math.PI / 2,
+          ),
+      )
+    : new THREE.CylinderGeometry(wr * 0.45, wr * 0.45, 0.1, 12).rotateX(
+        Math.PI / 2,
+      );
   const discGeo = new THREE.CylinderGeometry(
     wr * 0.52,
     wr * 0.52,
@@ -1049,8 +1108,10 @@ function buildMotoModel(def, cosmetic, opts) {
     const spin = new THREE.Group();
     steer.add(spin);
     if (!tireAssets) spin.add(new THREE.Mesh(tireGeo, tire));
-    const rimMesh = new THREE.Mesh(rimGeo, chrome);
-    spin.add(rimMesh);
+    const rimMesh = fleet ? null : new THREE.Mesh(rimGeo, chrome);
+    if (rimMesh) spin.add(rimMesh);
+    // The disc stays a real mesh on the moto, so it keeps its own material and
+    // the shared fleet rim material is never disposed with a retired bike.
     const disc = new THREE.Mesh(discGeo, rimMat);
     disc.position.z = 0.07;
     spin.add(disc);
@@ -1064,6 +1125,7 @@ function buildMotoModel(def, cosmetic, opts) {
       x: front ? wb / 2 : -wb / 2,
       z: 0,
       rim: rimMesh,
+      rimAssets: fleet ? { geo: rimGeo, mat: FLEET_RIM_MAT } : null,
       tire: tireAssets,
     });
   }
@@ -1289,12 +1351,18 @@ function buildVanModel(def, cosmetic, opts) {
   const tireGeo = tireAssets
     ? tireAssets.geo
     : new THREE.TorusGeometry(wr - 0.06, 0.105, 8, 18);
-  const rimGeo = new THREE.CylinderGeometry(
-    wr * 0.48,
-    wr * 0.48,
-    0.14,
-    12,
-  ).rotateX(Math.PI / 2);
+  const rimGeo = fleet
+    ? fleetRimGeo(
+        `van|${wr.toFixed(3)}`,
+        () =>
+          new THREE.CylinderGeometry(wr * 0.48, wr * 0.48, 0.14, 12).rotateX(
+            Math.PI / 2,
+          ),
+      )
+    : new THREE.CylinderGeometry(wr * 0.48, wr * 0.48, 0.14, 12).rotateX(
+        Math.PI / 2,
+      );
+  const rimMat = fleet ? FLEET_RIM_MAT : rim;
   for (const front of [true, false]) {
     for (const side of [-1, 1]) {
       const steer = new THREE.Group();
@@ -1302,8 +1370,8 @@ function buildVanModel(def, cosmetic, opts) {
       const spin = new THREE.Group();
       steer.add(spin);
       if (!tireAssets) spin.add(new THREE.Mesh(tireGeo, tire));
-      const rimMesh = new THREE.Mesh(rimGeo, rim);
-      spin.add(rimMesh);
+      const rimMesh = fleet ? null : new THREE.Mesh(rimGeo, rimMat);
+      if (rimMesh) spin.add(rimMesh);
       model.add(steer);
       wheels.push({
         steer,
@@ -1314,6 +1382,7 @@ function buildVanModel(def, cosmetic, opts) {
         x: front ? wb / 2 : -wb / 2,
         z: side * (W / 2 - 0.14),
         rim: rimMesh,
+        rimAssets: fleet ? { geo: rimGeo, mat: rimMat } : null,
         tire: tireAssets,
       });
     }
@@ -1362,6 +1431,16 @@ class TrafficCar {
       o.matrixAutoUpdate = false;
       o.updateMatrix();
     });
+    // Small body accents (lights, chrome, trim, stripes, signs) are what push a
+    // traffic car past a handful of draws. They stay on the mesh for close views
+    // and _cull hides them once the car is far enough for them to be sub-pixel.
+    this.bodyDetail = [];
+    this.visual.model.traverse((o) => {
+      if (!o.isMesh || !o.userData.bodyPart) return;
+      if (o.userData.bodyPart !== "paint" && o.userData.bodyPart !== "glass")
+        this.bodyDetail.push(o);
+    });
+    this.rimVisible = false;
     for (const w of this.visual.wheels) {
       w.steer.matrixAutoUpdate = true;
       w.spin.matrixAutoUpdate = true;
@@ -3079,8 +3158,14 @@ export class Traffic {
     const wheelsVisible = d2 < 150 * 150;
     // The rim is a small cylinder tucked inside the tyre; past ~60 m it is a few
     // occluded pixels, so dropping it there costs nothing visible and saves a
-    // draw per wheel on every car in the middle distance.
+    // draw per wheel on every car in the middle distance. Fleet rims are drawn
+    // instanced, so the flag is read by FleetInstances.add instead of a mesh.
     const rimVisible = d2 < 60 * 60;
+    car.rimVisible = rimVisible;
+    // Past 90 m the accents (lights, trim, chrome, signs) are sub-pixel but each
+    // is still a draw, so the body falls back to paint and glass only.
+    const detail = d2 < 90 * 90;
+    for (const m of car.bodyDetail) m.visible = detail;
     for (const w of car.visual.wheels) {
       w.steer.visible = wheelsVisible;
       if (w.rim) w.rim.visible = rimVisible;

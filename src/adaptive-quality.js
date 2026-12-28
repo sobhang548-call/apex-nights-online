@@ -56,10 +56,11 @@ const COOLDOWN = 2;
 const TRIM = 0.1;
 // A single slow frame is noise, but a window that keeps dropping frames (even
 // when the trimmed average still reads 60 fps) is lag the player sees. Count
-// any frame over HITCH_DT as a dropped frame; three or more in a window, or
-// 4% of its frames, mark the window as slow so the governor steps down until
-// frames stop dropping.
-const HITCH_DT = 1 / 45;
+// any frame over HITCH_DT (20 ms) as a dropped frame: on a 144 Hz screen a
+// frame that misses twice runs 20.8 ms, which is exactly the stutter a player
+// feels. Three or more in a window, or 4% of its frames, mark the window as
+// slow so the governor steps down until frames stop dropping.
+const HITCH_DT = 1 / 50;
 const HITCH_SHARE = 0.04;
 const HITCH_MIN = 3;
 // A level that was climbed back into and then failed again is not retried on
