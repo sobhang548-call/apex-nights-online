@@ -27,7 +27,7 @@ function normalizeCode(text) {
 test("main loop checks the tower crossing after every fixed simulation step", () => {
   assert.ok(simulationLoop, "fixed-step simulation loop must be present");
   assertOrdered(simulationLoop, [
-    "game.update(SIM_STEP, { presentation: present, presentationDt })",
+    "game.update(SIM_STEP, {",
     "crossedTowerEntry(towerPrevX, towerPrevZ, towerPos.x, towerPos.z)",
     "towerPrevX = towerPos.x",
     "towerPrevZ = towerPos.z",

@@ -84,7 +84,7 @@ test("catch-up presents only on the final planned fixed step", () => {
   assert.match(main, /const present = simSteps === plannedSteps - 1;/);
   assert.match(
     main,
-    /game\.update\(SIM_STEP, \{ presentation: present, presentationDt \}\);/,
+    /game\.update\(SIM_STEP, \{ presentation: present, presentationDt, camera: game\.state !== 'play' \}\);/,
   );
 });
 

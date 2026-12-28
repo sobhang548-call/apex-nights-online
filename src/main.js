@@ -1152,6 +1152,34 @@ async function boot() {
   const SIM_STEP = 1 / 60;
   const SIM_MAX = 12;
   let simAcc = 0;
+  // A display frame is not locked to the 60 Hz tick: on a high-refresh screen
+  // some frames run no tick and a few run two, and a slow frame runs several.
+  // Drawing the car at the last tick made it advance in bursts, and handing the
+  // chase rig the tick block as its time made the view surge and hold every
+  // frame — the shake the driver reported. Keep the tick before the last one
+  // and blend the drawn car and the camera target between the two ticks by the
+  // fraction of a tick the frame has reached.
+  let tickPrev = { x: 0, y: 0, z: 0, yaw: 0, ramp: 0 };
+  let tickCurr = { x: 0, y: 0, z: 0, yaw: 0, ramp: 0 };
+  let tickSeen = false;
+  // ChaseCamera reads the car through fields and two direction methods. This
+  // proxy reports the blended render pose while speed, drift, roll and boost
+  // stay the live simulation values, so nothing is mutated for the frame.
+  function viewCar(car, pose) {
+    return new Proxy(car, {
+      get(target, prop) {
+        if (prop === "pos") return pose;
+        if (prop === "y") return pose.y;
+        if (prop === "yaw") return pose.yaw;
+        if (prop === "forward")
+          return () => ({ x: Math.sin(pose.yaw), z: Math.cos(pose.yaw) });
+        if (prop === "left")
+          return () => ({ x: Math.cos(pose.yaw), z: -Math.sin(pose.yaw) });
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }
   let towerPrevX = game.player.pos.x;
   let towerPrevZ = game.player.pos.z;
   let towerPrevYaw = game.player.yaw;
@@ -1186,7 +1214,19 @@ async function boot() {
     // Cumulative rAF timestamps can land a few ulps short of an exact tick.
     while (simAcc + 1e-9 >= SIM_STEP && simSteps < SIM_MAX) {
       const present = simSteps === plannedSteps - 1;
-      game.update(SIM_STEP, { presentation: present, presentationDt });
+      const stepPlayer = game.player;
+      if (stepPlayer) {
+        tickPrev.x = stepPlayer.pos.x;
+        tickPrev.y = stepPlayer.y || 0;
+        tickPrev.z = stepPlayer.pos.z;
+        tickPrev.yaw = stepPlayer.yaw;
+        tickPrev.ramp = stepPlayer.rampPitch || 0;
+      }
+      game.update(SIM_STEP, {
+        presentation: present,
+        presentationDt,
+        camera: game.state !== "play",
+      });
 
       // APEX Tower is the only entry to online play. Check each fixed step so a
       // fast frame cannot carry the car through the doorway and back out before
@@ -1242,11 +1282,43 @@ async function boot() {
       simSteps++;
     }
 
-    // High-refresh displays can have a render frame between fixed simulation
-    // ticks. Let the chase rig follow the current car on that frame so camera
-    // damping and mouse look stay responsive instead of waiting for 60 Hz.
-    if (plannedSteps === 0 && game.state === "play" && game.player) {
-      game.camera.update(rawDt, game.player, input);
+    // The chase rig follows the blended render pose with the true frame time on
+    // every play frame, including a high-refresh frame that ran no fixed tick.
+    // Using the tick block as the camera's dt made its speed alternate from one
+    // frame to the next, which read as the camera shaking while driving.
+    if (game.state === "play" && game.player) {
+      const p = game.player;
+      tickCurr.x = p.pos.x;
+      tickCurr.y = p.y || 0;
+      tickCurr.z = p.pos.z;
+      tickCurr.yaw = p.yaw;
+      tickCurr.ramp = p.rampPitch || 0;
+      if (!tickSeen) {
+        tickSeen = true;
+        Object.assign(tickPrev, tickCurr);
+      }
+      const alpha = Math.min(1, Math.max(0, simAcc / SIM_STEP));
+      let dYaw = tickCurr.yaw - tickPrev.yaw;
+      dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
+      // A reset, tow or tower teleport must land on the new pose at once, not
+      // sweep across the city for a frame.
+      const jumped =
+        Math.hypot(tickCurr.x - tickPrev.x, tickCurr.z - tickPrev.z) > 6 ||
+        Math.abs(dYaw) > 1.2 ||
+        Math.abs(tickCurr.y - tickPrev.y) > 3;
+      const pose = {
+        x: jumped ? tickCurr.x : tickPrev.x + (tickCurr.x - tickPrev.x) * alpha,
+        y: jumped ? tickCurr.y : tickPrev.y + (tickCurr.y - tickPrev.y) * alpha,
+        z: jumped ? tickCurr.z : tickPrev.z + (tickCurr.z - tickPrev.z) * alpha,
+        yaw: jumped ? tickCurr.yaw : tickPrev.yaw + dYaw * alpha,
+      };
+      p.root.position.set(pose.x, pose.y, pose.z);
+      p.root.rotation.y = pose.yaw;
+      p.root.rotation.x = jumped
+        ? tickCurr.ramp
+        : tickPrev.ramp + (tickCurr.ramp - tickPrev.ramp) * alpha;
+      const racing = !!(game.raceManager && game.raceManager.active);
+      game.camera.update(rawDt, viewCar(p, pose), racing ? null : input);
     }
 
     // Change the pooled traffic count only when crossing a speed tier; avoiding

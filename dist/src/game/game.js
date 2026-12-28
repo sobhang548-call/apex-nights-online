@@ -542,7 +542,7 @@ export class Game {
   }
 
   // ── main simulation ────────────────────────────────────────
-  update(dt, { presentation = true, presentationDt = dt } = {}) {
+  update(dt, { presentation = true, presentationDt = dt, camera = true } = {}) {
     const present = presentation || this.state !== "play";
     const visualDt = Number.isFinite(presentationDt)
       ? Math.max(0, presentationDt)
@@ -822,7 +822,10 @@ export class Game {
         presentationDt: visualDt,
       });
       if (present) {
-        this.camera.update(visualDt, this.player, null);
+        // The browser loop drives the chase rig itself on a play frame: it
+        // blends the car between fixed ticks and passes the true frame time so
+        // the view does not speed up and slow down with the tick schedule.
+        if (camera) this.camera.update(visualDt, this.player, null);
         if (this.raceManager.phase === "racing") {
           this.hud.setRaceVisible(true);
           this.hud.setObjective(
@@ -836,7 +839,8 @@ export class Game {
         }
       }
     } else {
-      if (present) this.camera.update(visualDt, this.player, this.input);
+      if (present && camera)
+        this.camera.update(visualDt, this.player, this.input);
       if (present) this.hud.setRaceVisible(false);
       if (!onlineParkour) {
         this.handleInteractions(dt);
