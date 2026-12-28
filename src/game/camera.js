@@ -47,7 +47,13 @@ export class ChaseCamera {
   update(dt, car, input) {
     // Rendering may follow several fixed simulation steps. A large catch-up
     // delta would make the chase rig jump toward its target in one frame.
-    const viewDt = clamp(Number.isFinite(dt) ? dt : 1 / 60, 0, 1 / 30);
+    // A clamped 1/30 s cap left the rig under-smoothed on a slow frame: the
+    // car advanced several sim steps while the camera only moved one, so the
+    // view trailed and then snapped, which read as shaking. Exponential damp
+    // is stable for any dt, so let a slow frame catch up (capped at 0.25 s).
+    const viewDt = Number.isFinite(dt)
+      ? Math.max(0, Math.min(dt, 0.25))
+      : 1 / 60;
     this.t += viewDt;
 
     if (input && this.mode === "chase") {
@@ -82,7 +88,7 @@ export class ChaseCamera {
       // are the car's own travel, but `heave` is suspension noise at wheel frequency.
       // In split only player one can reach this mode (the camera keys are bound to
       // the keyboard), so raw heave put a vibration in his view that no guest had.
-      this.pos.y = damp(this.pos.y, 1.16 + cy + car.heave * 0.5, 16, viewDt);
+      this.pos.y = damp(this.pos.y, 1.16 + cy, 16, viewDt);
       this.pos.z = car.pos.z + f.z * nose;
       // Azimuth follows the car exactly; only the horizon line gets a little
       // smoothing so bumps do not make the view strobe.
@@ -111,11 +117,11 @@ export class ChaseCamera {
       const cy = car.y || 0;
       const eye = car.dims && car.dims.length ? car.dims.length * 0.02 : 0;
       this.pos.x = car.pos.x + f.x * eye + left.x * -0.14;
-      this.pos.y = damp(this.pos.y, 1.08 + cy + car.heave * 0.25, 15, viewDt);
+      this.pos.y = damp(this.pos.y, 1.08 + cy, 15, viewDt);
       this.pos.z = car.pos.z + f.z * eye + left.z * -0.14;
       const lookAhead = 18 + Math.min(8, car.speedKmh * 0.035);
       this.look.x = car.pos.x + f.x * lookAhead + left.x * -0.12;
-      this.look.y = damp(this.look.y, 1.13 + cy + car.bodyPitch * 0.5, 12, viewDt);
+      this.look.y = damp(this.look.y, 1.13 + cy, 12, viewDt);
       this.look.z = car.pos.z + f.z * lookAhead + left.z * -0.12;
       this.fov = damp(this.fov, 72 + Math.min(5, car.speedKmh * 0.02), 5, viewDt);
       this.roll = damp(
@@ -145,7 +151,7 @@ export class ChaseCamera {
     // Only swing the camera into an actual slide; following raw slip made the
     // view wobble on every small steering correction.
     const drift =
-      clamp(car.slipAngle * 0.8, -0.55, 0.55) * clamp(driftAmt * 1.3, 0, 1);
+      clamp(car.slipAngle * 0.4, -0.55, 0.55) * clamp(driftAmt * 1.3, 0, 1);
     const targetYaw = car.yaw + sideYaw + (sideYaw ? 0 : this.orbitYaw + drift);
     const yawFollow = sideYaw ? 7.5 : 5.4 + 2.6 * driftAmt;
     this.camYaw +=
@@ -202,7 +208,7 @@ export class ChaseCamera {
     // frames, making steering feel delayed even when physics was current.
     const follow = smoothstep(0, 60, speed) * 6 + 10;
     this.pos.x = damp(this.pos.x, desired.x, follow, viewDt);
-    this.pos.y = damp(this.pos.y, desired.y, car.airborne ? 9 : 4.5, viewDt);
+    this.pos.y = damp(this.pos.y, desired.y, car.airborne ? 9 : 3, viewDt);
     this.pos.z = damp(this.pos.z, desired.z, follow, viewDt);
 
     const lookAhead = clamp(3 + speed * 0.055, 3, 12);
@@ -212,14 +218,14 @@ export class ChaseCamera {
     lookTarget.set(
       car.pos.x +
         f.x * lookAhead * lookDir +
-        car.left().x * clamp(car.vLat * 0.25, -3, 3),
-      1.05 + carY + car.bodyPitch,
+        0,
+      1.05 + carY,
       car.pos.z +
-        f.z * lookAhead * lookDir +
-        car.left().z * clamp(car.vLat * 0.25, -3, 3),
+        f.z * lookAhead * lookDir,
+
     );
     this.look.x = damp(this.look.x, lookTarget.x, 14, viewDt);
-    this.look.y = damp(this.look.y, lookTarget.y, 10, viewDt);
+    this.look.y = damp(this.look.y, lookTarget.y, 8, viewDt);
     this.look.z = damp(this.look.z, lookTarget.z, 14, viewDt);
 
     const targetFov =
@@ -230,9 +236,9 @@ export class ChaseCamera {
     this.fov = damp(this.fov, targetFov, 3.2, viewDt);
 
     const targetRoll = clamp(
-      -car.bodyRoll * 0.35 - car.steerAngle * 0.03,
-      -0.06,
-      0.06,
+      -car.bodyRoll * 0.15,
+      -0.04,
+      0.04,
     );
     this.roll = damp(this.roll, targetRoll, 4, viewDt);
 
