@@ -315,7 +315,7 @@ test("visible frame measurements reapply render and traffic cost when the govern
   ));
   assert.match(
     main,
-    /const changed = adaptiveQuality\.observe\(measured, \{ active: !hidden3d \}\)/,
+    /const levelChanged = adaptiveQuality\.observe\(measured, \{ active: !hidden3d \}\);\s*if \(levelChanged\) qualityApplyPending = true;/,
   );
   assert.match(main, /const priorPixelRatio = pixelRatio\(\);/);
   assert.match(

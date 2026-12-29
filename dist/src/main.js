@@ -1186,6 +1186,7 @@ async function boot() {
   let towerEntryLatched = false;
   let towerOnlineOpened = false;
   let trafficSpeedTier = -1;
+  let qualityApplyPending = false;
 
   function animate(now) {
     requestAnimationFrame(animate);
@@ -1463,7 +1464,18 @@ async function boot() {
       game.state === "dealer";
     const measured = hidden3d ? 0 : rawDt;
     const priorPixelRatio = pixelRatio();
-    const changed = adaptiveQuality.observe(measured, { active: !hidden3d });
+    const levelChanged = adaptiveQuality.observe(measured, { active: !hidden3d });
+    if (levelChanged) qualityApplyPending = true;
+    // A level change resizes the post buffers and the shadow map, which is a
+    // stutter of its own. One stalled frame can trigger a step down, and doing
+    // it right away at speed made the next frames late as well. Apply the
+    // change at once only when the frame rate is very low; otherwise wait for
+    // the car to slow down, so the rebuild lands when the driver is not moving.
+    const verySlow = adaptiveQuality.lastAvg > 1 / 40;
+    const changed =
+      qualityApplyPending &&
+      (verySlow || hidden3d || game.state !== "play" || speedKmh < 8);
+    if (changed) qualityApplyPending = false;
     if (changed) {
       sky.setShadowRelief(adaptiveQuality.profile.shadowRelief);
       world.performanceRelief = adaptiveQuality.profile.shadowRelief;
