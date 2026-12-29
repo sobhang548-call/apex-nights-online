@@ -64,8 +64,12 @@ const HITCH_SHARE = 0.04;
 const HITCH_MIN = 3;
 // A level that was climbed back into and then failed again is not retried on
 // the same short timer: each failed climb doubles the clean proof needed, up
-// to four times. A level that holds clean for a while clears its penalty.
-const RETRY_CAP = 4;
+// to eight times. At the highest render scale a level that cannot hold 60 fps
+// kept being retried every few seconds, and each retry resized the post buffers
+// - a hitch the driver felt but no frame-rate gain. Eight times the proof means
+// a failed level is revisited about once a minute, and the ladder keeps its
+// relief. A level that holds clean for a while clears its penalty.
+const RETRY_CAP = 8;
 const HOLD_WINDOWS = 30;
 
 export class AdaptivePerformance {

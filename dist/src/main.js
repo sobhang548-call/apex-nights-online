@@ -1474,10 +1474,14 @@ async function boot() {
     if (levelChanged) qualityApplyPending = true;
     // A level change resizes the post buffers and the shadow map, which is a
     // stutter of its own. One stalled frame can trigger a step down, and doing
-    // it right away at speed made the next frames late as well. Apply the
-    // change at once only when the frame rate is very low; otherwise wait for
-    // the car to slow down, so the rebuild lands when the driver is not moving.
-    const verySlow = adaptiveQuality.lastAvg > 1 / 40;
+    // it right away at speed made the next frames late as well, so a mild dip
+    // waits for the car to slow down and the rebuild lands when the driver is
+    // not moving. A frame that already takes longer than a 60 Hz budget plus a
+    // dropped frame's worth of slack (19.2 ms) is not a mild dip: at that point
+    // waiting for a stop means the driver keeps the lag through the whole
+    // drive, which is exactly what the highest render scale felt like. Apply
+    // the relief at once in that case.
+    const verySlow = adaptiveQuality.lastAvg > 1 / 52;
     const changed =
       qualityApplyPending &&
       (verySlow || hidden3d || game.state !== "play" || speedKmh < 8);
