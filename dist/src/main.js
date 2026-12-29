@@ -209,7 +209,13 @@ async function boot() {
   // the only playable preset then.
   const gl = renderer.getContext();
   const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-  const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "";
+  // Chrome reports names like "AMD Radeon(TM) RX 7600", with the trademark mark
+  // between the vendor and the model. The plain /radeon rx/ test never matched
+  // that, so every AMD card fell through to the integrated branch. Strip the
+  // marks first so the card is classified by its model name.
+  const gpu = (dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "")
+    .replace(/\((tm|r)\)|[\u00ae\u2122]/gi, "")
+    .trim();
   const softwareGL =
     /swiftshader|llvmpipe|software (rasterizer|adapter)|microsoft basic/i.test(
       gpu,

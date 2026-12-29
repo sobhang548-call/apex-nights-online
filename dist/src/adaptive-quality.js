@@ -1,4 +1,9 @@
 // Module responsibility: adaptive quality governor and bounded render/traffic profiles.
+// The bottom level trims the cheap-to-see cost — fewer cars, longer shadow
+// refresh, dimmer bloom — but keeps the render buffer near native. Dropping the
+// buffer to 0.72 and bloom and traffic to a third turned the city soft, empty
+// and dark while the frame time barely moved (the frame is bound by draw calls,
+// not by pixels), so the quality floor stays readable.
 const LEVELS = Object.freeze([
   Object.freeze({
     renderScale: 1,
@@ -13,22 +18,16 @@ const LEVELS = Object.freeze([
     bloomScale: 0.82,
   }),
   Object.freeze({
-    renderScale: 0.84,
-    trafficScale: 0.64,
+    renderScale: 0.88,
+    trafficScale: 0.72,
     shadowRelief: 3,
-    bloomScale: 0.64,
+    bloomScale: 0.72,
   }),
   Object.freeze({
-    renderScale: 0.72,
-    trafficScale: 0.46,
+    renderScale: 0.84,
+    trafficScale: 0.58,
     shadowRelief: 4,
-    bloomScale: 0.46,
-  }),
-  Object.freeze({
-    renderScale: 0.72,
-    trafficScale: 0.3,
-    shadowRelief: 4,
-    bloomScale: 0.3,
+    bloomScale: 0.58,
   }),
 ]);
 
@@ -37,16 +36,16 @@ const WARMUP = 3;
 // A 60 Hz display delivers ~16.7 ms frames. Anything slower than ~57 fps is
 // already missing frames, so it must count as slow: the old 1/48 cutoff left
 // 48-57 fps in a dead band that reset both counters and never got relief.
-// Only a full 60 Hz cadence (or a VRR panel that is faster) counts as fast
-// enough to climb back up, and a change is not reversed until it has held.
+// Every window that is neither slow nor dropping frames earns recovery credit,
+// so a panel that sits just above the slow line can still climb back up. The
+// old requirement of a perfect sub-16.95 ms average left a machine on the 60 Hz
+// edge at the lowest level for the whole session.
 const SLOW_DT = 1 / 57;
-const FAST_DT = 1 / 59;
 // Recovery takes longer than reduction: a device that just needed relief must
-// prove it can hold a perfect cadence for several seconds before the quality
-// climbs back. Five windows flipped levels every few seconds on a machine that
-// sat right on the 60 Hz edge, and each flip resized the post buffers and the
-// shadow map — a visible stutter in the middle of a drive.
-const RECOVER_WINDOWS = 7;
+// prove it can hold a steady cadence for several seconds before the quality
+// climbs back. Each flip resized the post buffers and the shadow map — a
+// visible stutter in the middle of a drive.
+const RECOVER_WINDOWS = 5;
 const COOLDOWN = 2;
 // A single slow frame (a texture upload, a garbage collection, a shadow map
 // rebuild) says nothing about the device's steady frame budget. Average the
@@ -159,12 +158,9 @@ export class AdaptivePerformance {
       // and do not reset the clean-window proof (a single hitchy window should
       // not restart a climb that is making progress).
       this.slowWindows++;
-    } else if (avg < FAST_DT) {
+    } else {
       this.fastWindows++;
       this.slowWindows = 0;
-    } else {
-      this.slowWindows = 0;
-      this.fastWindows = 0;
     }
 
     // Fast windows accumulated during the cooldown would immediately undo the

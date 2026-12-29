@@ -139,25 +139,25 @@ test("adaptive reductions are bounded and respect the adjustment cooldown", () =
   const perf = new AdaptivePerformance();
   observeFor(perf, 9.6, 1 / 60);
   observeFor(perf, 40, 1 / 20);
-  assert.equal(perf.level, 4);
+  assert.equal(perf.level, 3);
   assert.deepEqual(perf.profile, {
-    renderScale: 0.72,
-    trafficScale: 0.3,
+    renderScale: 0.84,
+    trafficScale: 0.58,
     shadowRelief: 4,
-    bloomScale: 0.3,
+    bloomScale: 0.58,
   });
   assert.equal(observeFor(perf, 10, 1 / 20), false);
-  assert.equal(perf.level, 4);
+  assert.equal(perf.level, 3);
 });
 
 test("sustained fast frames recover one quality level at a time", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 9.6, 1 / 60);
   observeFor(perf, 40, 1 / 20);
-  assert.equal(perf.level, 4);
-  assert.equal(observeFor(perf, 10, 1 / 60), true);
   assert.equal(perf.level, 3);
-  assert.equal(perf.profile.renderScale, 0.72);
+  assert.equal(observeFor(perf, 10, 1 / 60), true);
+  assert.equal(perf.level, 2);
+  assert.equal(perf.profile.renderScale, 0.88);
 });
 
 test("a sustained metronomic 30 FPS still receives adaptive relief", () => {
@@ -197,8 +197,8 @@ test("recovered quality needs a long clean run before it drops again", () => {
   observeFor(perf, 6.2, 1 / 60);
   assert.equal(observeFor(perf, 2.5, 1 / 40), true);
   assert.equal(perf.level, 1);
-  // Eight seconds of clean frames is not yet enough to climb back up.
-  observeFor(perf, 8, 1 / 60);
+  // Five clean windows (after the cooldown) are needed to climb back up.
+  observeFor(perf, 5, 1 / 60);
   assert.equal(perf.level, 1);
   assert.equal(observeFor(perf, 2.5, 1 / 60), true);
   assert.equal(perf.level, 0);
@@ -405,6 +405,17 @@ test("a short tab switch keeps achieved relief instead of restarting the ramp", 
   perf.resetWindow();
   assert.equal(perf.level, 1);
   assert.equal(perf.profile.renderScale, 0.94);
+});
+
+test("GPU name marks are stripped before the hardware is classified", async () => {
+  const main = normalizeCode(await readFile(
+    new URL("../src/main.js", import.meta.url),
+    "utf8",
+  ));
+  assert.ok(
+    main.includes(".replace(/\\((tm|r)\\)|[\\u00ae\\u2122]/gi, '')"),
+    "trademark marks must be removed before the GPU regexes run",
+  );
 });
 
 test("quality settings show the live adaptive factor without replacing the saved render scale", async () => {

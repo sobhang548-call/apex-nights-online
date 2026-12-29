@@ -208,15 +208,17 @@ kbd {
 }
 
 .hud-card {
+  /* Opaque enough to read without a backdrop blur. A blur over the live WebGL
+     canvas forces the compositor to re-read and blur its backdrop every frame,
+     which on an integrated GPU costs more than the card itself. */
   background: linear-gradient(
     135deg,
-    rgba(14, 18, 25, 0.9),
-    rgba(10, 13, 18, 0.72)
+    rgba(14, 18, 25, 0.96),
+    rgba(10, 13, 18, 0.86)
   );
   border: 1px solid var(--line);
   border-radius: 4px;
   padding: 10px 14px;
-  backdrop-filter: blur(8px);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   clip-path: polygon(
     0 0,
@@ -3548,15 +3550,13 @@ body.in-split #gaugeWrap {
   padding: 9px 16px;
   border-radius: 3px;
   border: 1px solid rgba(255, 176, 32, 0.5);
-  background: rgba(8, 11, 16, 0.85);
+  background: rgba(8, 11, 16, 0.93);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.2em;
   color: var(--text);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
   pointer-events: none;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 .split-prompt.hidden {
   display: none;
@@ -3591,9 +3591,7 @@ body.in-split #gaugeWrap {
   gap: 10px;
   border: 1px solid var(--line-strong);
   border-radius: 4px;
-  background: rgba(6, 10, 15, 0.78);
-  backdrop-filter: blur(9px) saturate(1.1);
-  -webkit-backdrop-filter: blur(9px) saturate(1.1);
+  background: rgba(6, 10, 15, 0.91);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 .lobby-panel .modal-head {
@@ -4071,7 +4069,6 @@ body.in-split #gaugeWrap {
     rgba(7, 11, 17, 0.88)
   );
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.34);
-  backdrop-filter: blur(10px);
 }
 .voice-dock-head {
   display: flex;
