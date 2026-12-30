@@ -315,12 +315,20 @@ test("visible frame measurements reapply render and traffic cost when the govern
   ));
   assert.match(
     main,
-    /const levelChanged = adaptiveQuality\.observe\(measured, \{ active: !hidden3d \}\);\s*if \(levelChanged\) qualityApplyPending = true;/,
+    /const levelChanged = adaptiveQuality\.observe\(measured, \{ active: !hidden3d \}\); if \(levelChanged\) \{ reliefApplyPending = true; postApplyPending = true; \}/,
   );
-  assert.match(main, /const priorPixelRatio = pixelRatio\(\);/);
+  // Cheap relief lands at once at any speed; the buffer resize waits for a stop.
   assert.match(
     main,
-    /if \(pixelRatio\(\) !== priorPixelRatio\) applyQualityPost\(\);\s*else applyPostLook\(\);\s*traffic\.setCount\(drivingTrafficTarget\(effQuality\(\), speedKmh\)\);/,
+    /if \(reliefApplyPending\) \{ reliefApplyPending = false; sky\.setShadowRelief\(adaptiveQuality\.profile\.shadowRelief\); world\.performanceRelief = adaptiveQuality\.profile\.shadowRelief; traffic\.setCount\(drivingTrafficTarget\(effQuality\(\), speedKmh\)\); renderer\.shadowMap\.needsUpdate = true; \}/,
+  );
+  assert.match(
+    main,
+    /const driving = \(game\.state === 'play' \|\| game\.state === 'split'\) && !hidden3d && speedKmh >= 8;/,
+  );
+  assert.match(
+    main,
+    /if \(postApplyPending && !driving\) \{ postApplyPending = false; if \(adaptiveQuality\.level !== postLevel\) \{ if \(pixelRatio\(\) !== postPixelRatio\) applyQualityPost\(\); else applyPostLook\(\); postLevel = adaptiveQuality\.level; \} \}/,
   );
   assert.match(main, /adaptiveQuality\.reset\(\)/);
 });

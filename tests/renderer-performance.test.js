@@ -103,10 +103,13 @@ test("quality reset applies defaults through the effective-quality callback", as
 
 test("adaptive relief avoids render-target resizes until resolution actually changes", async () => {
   const main = await readCode("src/main.js");
-  assert.match(main, /const priorPixelRatio = pixelRatio\(\);/);
   assert.match(
     main,
-    /if \(pixelRatio\(\) !== priorPixelRatio\) applyQualityPost\(\);\s*else applyPostLook\(\);/,
+    /if \(postApplyPending && !driving\) \{\s*postApplyPending = false;/,
+  );
+  assert.match(
+    main,
+    /if \(pixelRatio\(\) !== postPixelRatio\) applyQualityPost\(\);\s*else applyPostLook\(\);/,
   );
 });
 
@@ -305,7 +308,7 @@ test("saved shadow detail is applied at boot and before quality or adaptive reso
   );
   assert.match(
     main,
-    /if \(changed\) \{\s*sky\.setShadowRelief\(adaptiveQuality\.profile\.shadowRelief\);\s*world\.performanceRelief = adaptiveQuality\.profile\.shadowRelief;\s*if \(pixelRatio\(\) !== priorPixelRatio\)/,
+    /if \(reliefApplyPending\) \{\s*reliefApplyPending = false;\s*sky\.setShadowRelief\(adaptiveQuality\.profile\.shadowRelief\);\s*world\.performanceRelief = adaptiveQuality\.profile\.shadowRelief;\s*traffic\.setCount\(drivingTrafficTarget\(effQuality\(\), speedKmh\)\);\s*renderer\.shadowMap\.needsUpdate = true;\s*\}/,
   );
   assert.match(
     main,

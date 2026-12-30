@@ -657,6 +657,10 @@ async function boot() {
     );
   }
 
+  // What the post chain was last built for. A governor level can change while
+  // the car is driving, but the buffer resize waits until the car is stopped.
+  let postPixelRatio = 0;
+  let postLevel = 0;
   function applyRes() {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -665,6 +669,8 @@ async function boot() {
     renderer.setSize(w, h);
     composer.setPixelRatio(ratio);
     composer.setSize(w, h);
+    postPixelRatio = ratio;
+    postLevel = adaptiveQuality.level;
     applyPostLook();
   }
   let sharpenBase = 0.85;
@@ -1192,7 +1198,8 @@ async function boot() {
   let towerEntryLatched = false;
   let towerOnlineOpened = false;
   let trafficSpeedTier = -1;
-  let qualityApplyPending = false;
+  let reliefApplyPending = false;
+  let postApplyPending = false;
 
   function animate(now) {
     requestAnimationFrame(animate);
@@ -1469,30 +1476,38 @@ async function boot() {
       game.state === "garage" ||
       game.state === "dealer";
     const measured = hidden3d ? 0 : rawDt;
-    const priorPixelRatio = pixelRatio();
     const levelChanged = adaptiveQuality.observe(measured, { active: !hidden3d });
-    if (levelChanged) qualityApplyPending = true;
-    // A level change resizes the post buffers and the shadow map, which is a
-    // stutter of its own. One stalled frame can trigger a step down, and doing
-    // it right away at speed made the next frames late as well, so a mild dip
-    // waits for the car to slow down and the rebuild lands when the driver is
-    // not moving. A frame that already takes longer than a 60 Hz budget plus a
-    // dropped frame's worth of slack (19.2 ms) is not a mild dip: at that point
-    // waiting for a stop means the driver keeps the lag through the whole
-    // drive, which is exactly what the highest render scale felt like. Apply
-    // the relief at once in that case.
-    const verySlow = adaptiveQuality.lastAvg > 1 / 52;
-    const changed =
-      qualityApplyPending &&
-      (verySlow || hidden3d || game.state !== "play" || speedKmh < 8);
-    if (changed) qualityApplyPending = false;
-    if (changed) {
+    if (levelChanged) {
+      reliefApplyPending = true;
+      postApplyPending = true;
+    }
+    // A quality step has two halves with very different costs. The cheap half
+    // changes no GPU buffer that is already drawing: shadow map size and
+    // cadence, glow cadence, bloom strength, traffic target. The costly half
+    // reallocates the canvas drawing buffer, the half-float scene target, the
+    // composer targets and the bloom mips. Measured on the laptop GPU, one
+    // renderer.setSize call alone took 119-134 ms, and the whole step froze a
+    // driving frame for 200-570 ms - the freeze a driver feels mid-drive. So
+    // the cheap half lands at once at any speed, and the buffer resize is kept
+    // until the car is stopped or the city is hidden behind a screen.
+    if (reliefApplyPending) {
+      reliefApplyPending = false;
       sky.setShadowRelief(adaptiveQuality.profile.shadowRelief);
       world.performanceRelief = adaptiveQuality.profile.shadowRelief;
-      if (pixelRatio() !== priorPixelRatio) applyQualityPost();
-      else applyPostLook();
       traffic.setCount(drivingTrafficTarget(effQuality(), speedKmh));
       renderer.shadowMap.needsUpdate = true;
+    }
+    const driving =
+      (game.state === "play" || game.state === "split") &&
+      !hidden3d &&
+      speedKmh >= 8;
+    if (postApplyPending && !driving) {
+      postApplyPending = false;
+      if (adaptiveQuality.level !== postLevel) {
+        if (pixelRatio() !== postPixelRatio) applyQualityPost();
+        else applyPostLook();
+        postLevel = adaptiveQuality.level;
+      }
     }
 
     // Split races and the 3D lobby render one viewport per driver (the lobby
