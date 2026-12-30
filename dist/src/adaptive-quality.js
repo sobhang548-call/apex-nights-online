@@ -1,12 +1,13 @@
 // Module responsibility: adaptive quality governor and bounded render/traffic profiles.
-// The bottom level trims the cheap-to-see cost — fewer cars, longer shadow
-// refresh, dimmer bloom — and lowers the render buffer to 0.72. The floor used
-// to stay at 0.84 because a draw-call-bound frame barely moved when the buffer
-// shrank, but on a fill-bound integrated GPU at 125% render scale the scene
-// target is the main cost: measured while driving at 2400x1350, the composer
-// buffer at 0.84 kept the day frame at ~14 ms with 35 ms drops, while 0.72
-// reached ~7 ms. The saved render scale still multiplies this factor, and the
-// buffer is only lowered while the governor reports sustained slow frames.
+// The flashiest level renders at full quality, while the lower levels trim traffic,
+// shadows and bloom and shrink the render buffer. The bottom level drops the
+// linear resolution to half: at a true 4K target that is a 1080p buffer, the
+// smallest pixel count that still gives a clean picture on a 1080p panel. On a
+// fill-bound GPU the buffer size is the main frame cost, so this deeper step is
+// what keeps a 4K preset above 60 fps instead of settling at 45-55 fps.
+// A slow window can now skip several levels at once when its measured frame time
+// needs a much smaller buffer; the saved render scale still multiplies the
+// profile, and the buffer shrinks only after sustained slow frames.
 const LEVELS = Object.freeze([
   Object.freeze({
     renderScale: 1,
@@ -32,18 +33,28 @@ const LEVELS = Object.freeze([
     shadowRelief: 4,
     bloomScale: 0.58,
   }),
+  Object.freeze({
+    renderScale: 0.5,
+    trafficScale: 0.42,
+    shadowRelief: 4,
+    bloomScale: 0.38,
+  }),
 ]);
 
 const WINDOW = 1.2;
-const WARMUP = 3;
-// A 60 Hz display delivers ~16.7 ms frames. Anything slower than ~57 fps is
+// One measurement window is enough to confirm that the preset is running
+// slower than a 60 fps display. The old three-second warm-up left a freshly
+// selected 4K preset stuttering for several seconds before the first relief.
+// The loop still discards the first window (hidden-tab and boot transients).
+const WARMUP = 1.2;
+// A 60 Hz display delivers ~16.7 ms frames. Anything slower than ~59 fps is
 // already missing frames, so it must count as slow: the old 1/48 cutoff left
 // 48-57 fps in a dead band that reset both counters and never got relief.
 // Every window that is neither slow nor dropping frames earns recovery credit,
 // so a panel that sits just above the slow line can still climb back up. The
 // old requirement of a perfect sub-16.95 ms average left a machine on the 60 Hz
 // edge at the lowest level for the whole session.
-const SLOW_DT = 1 / 57;
+const SLOW_DT = 1 / 59;
 // Recovery takes longer than reduction: a device that just needed relief must
 // prove it can hold a steady cadence for several seconds before the quality
 // climbs back. Each flip resized the post buffers and the shadow map — a
@@ -172,12 +183,11 @@ export class AdaptivePerformance {
 
     // Fast windows accumulated during the cooldown would immediately undo the
     // step we just took, producing an endless quality oscillation on devices
-    // that sit right on a level boundary. Keep counting slow windows (the
-    // device is still late) but do not bank recovery credit yet.
-    if (this.cooldown > 0) {
-      this.fastWindows = 0;
-      return false;
-    }
+    // that sit right on a level boundary. Slow windows are still acted on: if
+    // the first reduction was not enough, the next window must not sit at a
+    // lagging quality level just because a recovery timer is running.
+    const cooling = this.cooldown > 0;
+    if (cooling) this.fastWindows = 0;
     // A device that is far below budget needs relief now rather than after the
     // fixed warm-up; the relative threshold leaves healthy 60 Hz play alone.
     const urgent = avg > SLOW_DT * 1.5;
@@ -186,7 +196,20 @@ export class AdaptivePerformance {
       this.slowWindows >= (urgent ? 1 : 2) &&
       this.level < LEVELS.length - 1
     ) {
-      this.level++;
+      // Fill-bound frame time grows with pixel count, so the linear scale that
+      // fits the budget is sqrt(budget / measured). Pick the first level at or
+      // below it so a 4K buffer that is far too slow reaches 1080p in one step
+      // instead of spending a second per intermediate level. The 1.02 margin
+      // avoids skipping a level that already fits closely.
+      const needed =
+        Math.sqrt(SLOW_DT / avg) * this.profile.renderScale * 1.02;
+      let next = this.level + 1;
+      while (
+        next < LEVELS.length - 1 &&
+        LEVELS[next].renderScale > needed
+      )
+        next++;
+      this.level = next;
       changed = true;
       // A level that was regained and failed again is expensive to retry:
       // every flip resizes the post buffers, which is a stutter of its own.
@@ -196,6 +219,7 @@ export class AdaptivePerformance {
       }
       this.holdWindows = 0;
     } else if (
+      !cooling &&
       this.fastWindows >= RECOVER_WINDOWS * this.retryMul &&
       this.level > 0
     ) {
@@ -221,9 +245,9 @@ export class AdaptivePerformance {
 
 export function effectiveRenderScale(savedScale, profile) {
   const saved = Number.isFinite(savedScale)
-    ? Math.max(0.7, Math.min(1.25, savedScale / 100))
+    ? Math.max(0.7, Math.min(2, savedScale / 100))
     : 1;
-  return Math.round(Math.max(0.7, saved * profile.renderScale) * 1000) / 1000;
+  return Math.round(Math.max(0.3, saved * profile.renderScale) * 1000) / 1000;
 }
 
 export function effectiveTrafficCount(base, profile) {

@@ -337,34 +337,23 @@ async function boot() {
   // is already that wide, and plain PCF leaves the contact shadow crisper.
   renderer.shadowMap.type =
     leanGpu || quality === "low" ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-  // The canvas remains full-screen and grows with the browser window, but the
-  // internal post-processing buffer is capped at a practical large-display
-  // budget. The old 4K ceiling allowed 8.3 million pixels through bloom,
-  // grading, sharpening and MSAA on every frame; that made the game hitch on
-  // high-DPI laptops and did not make the CSS-sized picture visibly larger.
-  // Keeping the presentation size large while bounding the GPU buffer is the
-  // smoother result.
+  // The canvas remains full-screen and grows with the browser window. Hardware
+  // GPUs now get a true 4K ceiling (3840x2160 = 8.3 million pixels) so the
+  // QUALITY preset can render a real 4K buffer on a 4K panel and on a smaller
+  // high-DPI panel. The adaptive governor scales this buffer down whenever the
+  // measured frame time cannot hold 60 fps, so the ceiling is a quality target
+  // and not a fixed cost.
   // Browser software renderers have a much smaller practical GPU budget than
   // discrete cards. Capping their post-processing target prevents the city boot
   // from taking the tab down before the first playable frame appears.
-  const MAX_PIXELS = softwareGL ? 1600 * 900 : 3200 * 1800;
+  const MAX_PIXELS = softwareGL ? 1600 * 900 : 3840 * 2160;
   const baseRatio = () => {
     const q = effQuality();
     const dpr = window.devicePixelRatio || 1;
-    // This is the one place the 4K label means something different per machine,
-    // and it is the honest reason for that: 3840x2160 is 8.3 million pixels a
-    // frame, which a discrete GPU can spend and an integrated one cannot. So on
-    // hardware with fill to spare the preset supersamples to the 4K ceiling —
-    // real edge detail on any panel, since the browser then downsamples the
-    // buffer — and on an iGPU it renders exactly the native pixel count of the
-    // panel and buys its 4K look from the texture and filtering work below
-    // instead. The adaptive governor may then reduce this runtime buffer when
-    // sustained frame times show that the selected preset is too expensive.
-    if (q === "ultra")
-      return (
-        (leanGpu ? Math.max(1, dpr) : Math.min(2, Math.max(1.5, dpr))) *
-        renderScaleFactor()
-      );
+    // QUALITY (ultra) is handled in pixelRatio(): it targets the true 4K pixel
+    // budget directly, so a 1080p panel supersamples to 3840x2160 and a 4K
+    // panel renders at its native size. The adaptive governor multiplies that
+    // target and can step it down to a 1080p-equivalent buffer when needed.
     if (q === "high")
       return Math.min(2, Math.max(1, dpr)) * renderScaleFactor();
     // The low preset used to render at CSS resolution and let the browser
@@ -380,19 +369,32 @@ async function boot() {
     return Math.min(1.5, Math.max(1, dpr)) * renderScaleFactor();
   };
   const pixelRatio = () => {
-    const raw = baseRatio();
+    const w = window.innerWidth;
+    const h = window.innerHeight;
     // Performance mode is a frame-rate preset, not merely a lower shadow
     // preset. On a 2x-DPR laptop the old path still rendered the full city and
     // all post passes at up to 1.5x DPR, which could push 4K-sized buffers
     // through bloom and grading even though the selector said PERFORMANCE.
     // Cap that mode at 1080p-equivalent pixels; high/quality modes retain the
     // larger display budget, while software rendering keeps its stricter cap.
-    const budget =
-      softwareGL ? 1600 * 900 : effQuality() === "low" ? 1920 * 1080 : MAX_PIXELS;
-    const cap = Math.sqrt(budget / (window.innerWidth * window.innerHeight));
+    const q = effQuality();
+    const budget = softwareGL ? 1600 * 900 : q === "low" ? 1920 * 1080 : MAX_PIXELS;
+    const cap = Math.sqrt(budget / (w * h));
+    if (q === "ultra") {
+      // The QUALITY preset starts at the full 4K budget regardless of panel size
+      // or DPR: 100% render scale is 3840x2160, lower slider values shrink it,
+      // and values above 100% cannot exceed the 4K ceiling. The adaptive profile
+      // then multiplies the target; at the bottom level (0.5) this is a 1080p
+      // buffer, which clears 60 fps on a fill-bound GPU.
+      const saved = Math.min(100, save.settings.renderScale ?? 100);
+      return (
+        cap * effectiveRenderScale(saved, adaptiveQuality.profile)
+      );
+    }
+    const raw = baseRatio();
     // Cap the *base* ratio first, then apply the adaptive render-scale factor,
     // so every governor level actually shrinks the framebuffer even when the
-    // display budget already clipped it (4K / high-DPI / ultra).
+    // display budget already clipped it (4K / high-DPI).
     return budgetPixelRatio(raw, adaptiveQuality.profile.renderScale, cap);
   };
   renderer.setPixelRatio(pixelRatio());

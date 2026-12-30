@@ -32,15 +32,21 @@ test("adaptive performance keeps full quality through warmup", () => {
     shadowRelief: 0,
     bloomScale: 1,
   });
-  observeFor(perf, 2.8, 1 / 30);
+  observeFor(perf, 1.1, 1 / 30);
   assert.equal(perf.level, 0);
+  // One full slow window after the shorter warm-up is enough to confirm that
+  // the selected preset cannot hold 60 fps.
+  assert.equal(observeFor(perf, 2.5, 1 / 30), true);
+  assert.ok(perf.level > 0);
 });
 
 test("sustained slow driving receives relief without waiting through the old long warmup", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 3.6, 1 / 60);
   assert.equal(observeFor(perf, 2.5, 1 / 40), true);
-  assert.equal(perf.level, 1);
+  // 40 fps needs about a 0.82 linear scale to fit 60 fps, so the governor
+  // skips the small steps and lands on the 0.72 level.
+  assert.equal(perf.level, 3);
 });
 
 test("integrated GPUs skip MSAA from the first frame while discrete GPUs keep it", async () => {
@@ -92,17 +98,17 @@ test("one or two dropped frames in a window do not pull quality down", () => {
 test("a recovered level that fails again waits longer before the next climb", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 6.2, 1 / 60);
-  observeFor(perf, 2.5, 1 / 40);
+  observeFor(perf, 2.5, 1 / 56);
   assert.equal(perf.level, 1);
   observeFor(perf, 10, 1 / 60);
   assert.equal(perf.level, 0);
-  observeFor(perf, 2.5, 1 / 40);
+  observeFor(perf, 2.5, 1 / 56);
   assert.equal(perf.level, 1);
   assert.equal(perf.retryMul, 2);
   // Ten clean seconds used to be enough to climb; now it is not.
   observeFor(perf, 10, 1 / 60);
   assert.equal(perf.level, 1);
-  observeFor(perf, 12, 1 / 60);
+  observeFor(perf, 14, 1 / 60);
   assert.equal(perf.level, 0);
 });
 
@@ -113,51 +119,55 @@ test("anti-aliasing can be disabled or raised independently of the quality prese
   assert.equal(msaaSamples("medium", { antiAliasing: "high" }), 4);
 });
 
-test("two sustained slow windows reduce traffic, shadows and effects before resolution", () => {
+test("sustained slow windows lower resolution, traffic, shadows and bloom together", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 6.2, 1 / 60);
   assert.equal(observeFor(perf, 2.5, 1 / 40), true);
-  assert.equal(perf.level, 1);
-  // The first relief step must cut real pixel cost: drop MSAA (relief 2) and
-  // lower the render scale, not just trim traffic.
-  assert.deepEqual(perf.profile, {
-    renderScale: 0.94,
-    trafficScale: 0.82,
-    shadowRelief: 2,
-    bloomScale: 0.82,
-  });
-});
-
-test("severe sustained slowdown escalates after one window", () => {
-  const perf = new AdaptivePerformance();
-  observeFor(perf, 9.6, 1 / 60);
-  assert.equal(observeFor(perf, 1.25, 1 / 20), true);
-  assert.equal(perf.level, 1);
-});
-
-test("adaptive reductions are bounded and respect the adjustment cooldown", () => {
-  const perf = new AdaptivePerformance();
-  observeFor(perf, 9.6, 1 / 60);
-  observeFor(perf, 40, 1 / 20);
   assert.equal(perf.level, 3);
+  // Relief must cut real pixel cost: drop MSAA (relief 2+) and reach the
+  // render scale that fits the measured 40 fps frame into the 60 fps budget.
   assert.deepEqual(perf.profile, {
     renderScale: 0.72,
     trafficScale: 0.58,
     shadowRelief: 4,
     bloomScale: 0.58,
   });
+});
+
+test("severe sustained slowdown reaches the 1080p-equivalent floor after one window", () => {
+  const perf = new AdaptivePerformance();
+  observeFor(perf, 9.6, 1 / 60);
+  assert.equal(observeFor(perf, 1.25, 1 / 20), true);
+  assert.equal(perf.level, 4);
+  assert.equal(perf.profile.renderScale, 0.5);
+});
+
+test("adaptive reductions are bounded at the 1080p-equivalent floor", () => {
+  const perf = new AdaptivePerformance();
+  observeFor(perf, 9.6, 1 / 60);
+  observeFor(perf, 40, 1 / 20);
+  assert.equal(perf.level, 4);
+  assert.deepEqual(perf.profile, {
+    renderScale: 0.5,
+    trafficScale: 0.42,
+    shadowRelief: 4,
+    bloomScale: 0.38,
+  });
   assert.equal(observeFor(perf, 10, 1 / 20), false);
-  assert.equal(perf.level, 3);
+  assert.equal(perf.level, 4);
 });
 
 test("sustained fast frames recover one quality level at a time", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 9.6, 1 / 60);
   observeFor(perf, 40, 1 / 20);
+  assert.equal(perf.level, 4);
+  let climbed = false;
+  for (let i = 0; i < 20 && !climbed; i++)
+    climbed = observeFor(perf, 1.2, 1 / 60);
+  assert.equal(climbed, true);
   assert.equal(perf.level, 3);
-  assert.equal(observeFor(perf, 10, 1 / 60), true);
-  assert.equal(perf.level, 2);
-  assert.equal(perf.profile.renderScale, 0.88);
+  assert.equal(perf.profile.renderScale, 0.72);
 });
 
 test("a sustained metronomic 30 FPS still receives adaptive relief", () => {
@@ -189,18 +199,21 @@ test("an isolated long frame inside a window does not drop quality", () => {
   assert.equal(perf.level, 0);
   // The same device with every frame at 25 FPS is still recognised as slow.
   assert.equal(observeFor(perf, 2.5, 1 / 40), true);
-  assert.equal(perf.level, 1);
+  assert.equal(perf.level, 3);
 });
 
 test("recovered quality needs a long clean run before it drops again", () => {
   const perf = new AdaptivePerformance();
   observeFor(perf, 6.2, 1 / 60);
-  assert.equal(observeFor(perf, 2.5, 1 / 40), true);
+  assert.equal(observeFor(perf, 2.5, 1 / 56), true);
   assert.equal(perf.level, 1);
   // Five clean windows (after the cooldown) are needed to climb back up.
   observeFor(perf, 5, 1 / 60);
   assert.equal(perf.level, 1);
-  assert.equal(observeFor(perf, 2.5, 1 / 60), true);
+  let climbed = false;
+  for (let i = 0; i < 6 && !climbed; i++)
+    climbed = observeFor(perf, 1.2, 1 / 60);
+  assert.equal(climbed, true);
   assert.equal(perf.level, 0);
 });
 
@@ -215,9 +228,9 @@ test("hidden scenes pause measurement and visibility reset restores full quality
   const perf = new AdaptivePerformance();
   observeFor(perf, 9.6, 1 / 60);
   observeFor(perf, 1.3, 1 / 20);
-  assert.equal(perf.level, 1);
+  assert.equal(perf.level, 4);
   observeFor(perf, 5, 1 / 60, { active: false });
-  assert.equal(perf.level, 1);
+  assert.equal(perf.level, 4);
   perf.reset();
   assert.equal(perf.level, 0);
   assert.equal(perf.profile.renderScale, 1);
@@ -225,21 +238,14 @@ test("hidden scenes pause measurement and visibility reset restores full quality
 
 test("saved render scale multiplies the adaptive factor instead of being overwritten", () => {
   const perf = new AdaptivePerformance();
-  observeFor(perf, 9.6, 1 / 60);
-  observeFor(perf, 1.3, 1 / 20);
-  assert.equal(perf.level, 1);
-  const full = { ...perf.profile, renderScale: 1 };
+  const full = { renderScale: 1 };
   assert.equal(effectiveRenderScale(100, full), 1);
   assert.equal(effectiveRenderScale(70, full), 0.7);
   assert.equal(effectiveRenderScale(125, full), 1.25);
-  assert.equal(
-    effectiveRenderScale(70, { ...perf.profile, renderScale: 0.72 }),
-    0.7,
-  );
-  assert.equal(
-    effectiveRenderScale(70, { ...perf.profile, renderScale: 0.84 }),
-    0.7,
-  );
+  assert.equal(effectiveRenderScale(200, full), 2);
+  assert.equal(effectiveRenderScale(70, { renderScale: 0.72 }), 0.504);
+  assert.equal(effectiveRenderScale(70, { renderScale: 0.5 }), 0.35);
+  assert.equal(effectiveRenderScale(100, { renderScale: 0.5 }), 0.5);
 });
 
 test("traffic count follows the same bounded adaptive profile", () => {
@@ -385,10 +391,11 @@ test("single-digit frame times are measured in real elapsed time, not a 0.1 s cl
 });
 
 test("pixel budget is capped before the adaptive render-scale factor", () => {
-  const cap = Math.sqrt((3200 * 1800) / (3840 * 2160));
-  assert.equal(budgetPixelRatio(1, 0.72, cap), cap * 0.72);
-  assert.equal(budgetPixelRatio(0.7, 0.72, cap), 0.7);
-  assert.equal(budgetPixelRatio(0, 0.72, cap), 0);
+  const cap = Math.sqrt((3840 * 2160) / (3840 * 2160));
+  assert.equal(cap, 1);
+  assert.equal(budgetPixelRatio(1.5, 0.5, cap), cap * 0.5);
+  assert.equal(budgetPixelRatio(0.7, 0.5, cap), 0.7);
+  assert.equal(budgetPixelRatio(0, 0.5, cap), 0);
 });
 
 test("aloft shadow cadence no longer overrides night, standstill or low quality", () => {
@@ -410,10 +417,10 @@ test("a short tab switch keeps achieved relief instead of restarting the ramp", 
   const perf = new AdaptivePerformance();
   observeFor(perf, 9.6, 1 / 60);
   observeFor(perf, 1.3, 1 / 20);
-  assert.equal(perf.level, 1);
+  assert.equal(perf.level, 4);
   perf.resetWindow();
-  assert.equal(perf.level, 1);
-  assert.equal(perf.profile.renderScale, 0.94);
+  assert.equal(perf.level, 4);
+  assert.equal(perf.profile.renderScale, 0.5);
 });
 
 test("GPU name marks are stripped before the hardware is classified", async () => {

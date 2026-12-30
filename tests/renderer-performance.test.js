@@ -42,7 +42,7 @@ test("integrated ultra keeps a larger traffic budget than high", async () => {
 
 test("software renderers use a bounded boot target and recover from context loss", async () => {
   const main = await readCode("src/main.js");
-  assert.match(main, /const MAX_PIXELS = softwareGL \? 1600 \* 900 : 3200 \* 1800/);
+  assert.match(main, /const MAX_PIXELS = softwareGL \? 1600 \* 900 : 3840 \* 2160/);
   assert.match(main, /webglcontextlost/);
   assert.match(main, /GRAPHICS CONTEXT LOST — reload to retry/);
 });
