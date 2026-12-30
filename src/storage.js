@@ -150,7 +150,7 @@ export function loadSave() {
       save.settings.renderScale,
       base.settings.renderScale,
       70,
-      200,
+      150,
     );
     save.settings.trafficDensity = normalizePercentage(
       save.settings.trafficDensity,

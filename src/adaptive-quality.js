@@ -46,7 +46,7 @@ const WINDOW = 1.2;
 // slower than a 60 fps display. The old three-second warm-up left a freshly
 // selected 4K preset stuttering for several seconds before the first relief.
 // The loop still discards the first window (hidden-tab and boot transients).
-const WARMUP = 1.2;
+const WARMUP = 0.6;
 // A 60 Hz display delivers ~16.7 ms frames. Anything slower than ~59 fps is
 // already missing frames, so it must count as slow: the old 1/48 cutoff left
 // 48-57 fps in a dead band that reset both counters and never got relief.
@@ -245,7 +245,7 @@ export class AdaptivePerformance {
 
 export function effectiveRenderScale(savedScale, profile) {
   const saved = Number.isFinite(savedScale)
-    ? Math.max(0.7, Math.min(2, savedScale / 100))
+    ? Math.max(0.7, Math.min(1.5, savedScale / 100))
     : 1;
   return Math.round(Math.max(0.3, saved * profile.renderScale) * 1000) / 1000;
 }

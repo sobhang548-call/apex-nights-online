@@ -32,7 +32,7 @@ test("adaptive performance keeps full quality through warmup", () => {
     shadowRelief: 0,
     bloomScale: 1,
   });
-  observeFor(perf, 1.1, 1 / 30);
+  observeFor(perf, 0.5, 1 / 30);
   assert.equal(perf.level, 0);
   // One full slow window after the shorter warm-up is enough to confirm that
   // the selected preset cannot hold 60 fps.
@@ -242,7 +242,7 @@ test("saved render scale multiplies the adaptive factor instead of being overwri
   assert.equal(effectiveRenderScale(100, full), 1);
   assert.equal(effectiveRenderScale(70, full), 0.7);
   assert.equal(effectiveRenderScale(125, full), 1.25);
-  assert.equal(effectiveRenderScale(200, full), 2);
+  assert.equal(effectiveRenderScale(200, full), 1.5);
   assert.equal(effectiveRenderScale(70, { renderScale: 0.72 }), 0.504);
   assert.equal(effectiveRenderScale(70, { renderScale: 0.5 }), 0.35);
   assert.equal(effectiveRenderScale(100, { renderScale: 0.5 }), 0.5);
