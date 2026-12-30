@@ -101,16 +101,17 @@ test("quality reset applies defaults through the effective-quality callback", as
   assert.doesNotMatch(reset, /this\.applyAdvanced\(/);
 });
 
-test("adaptive relief avoids render-target resizes until resolution actually changes", async () => {
+test("adaptive relief shrinks the post buffer at any speed and resizes the canvas only when stopped", async () => {
   const main = await readCode("src/main.js");
   assert.match(
     main,
-    /if \(postApplyPending && !driving\) \{\s*postApplyPending = false;/,
+    /if \(bufferTarget !== bufferPixelRatio \|\| adaptiveQuality\.level !== postLevel\) \{\s*if \(!driving && bufferTarget !== canvasPixelRatio\) \{\s*applyRes\(\);\s*\} else \{\s*applyBuffer\(bufferTarget\);\s*postLevel = adaptiveQuality\.level;\s*\}\s*\}/,
   );
   assert.match(
     main,
-    /if \(pixelRatio\(\) !== postPixelRatio\) applyQualityPost\(\);\s*else applyPostLook\(\);/,
+    /function applyBuffer\(ratio = pixelRatio\(\)\) \{\s*if \(ratio !== bufferPixelRatio\) \{\s*const w = window\.innerWidth;\s*const h = window\.innerHeight;\s*composer\.setPixelRatio\(ratio\);\s*composer\.setSize\(w, h\);\s*bufferPixelRatio = ratio;\s*\}\s*applyPostLook\(\);\s*\}/,
   );
+  assert.doesNotMatch(main, /postApplyPending/);
 });
 
 test("moving street props force a fresh shadow even when the shadow focus is stationary", async () => {

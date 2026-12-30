@@ -141,7 +141,7 @@ test("adaptive reductions are bounded and respect the adjustment cooldown", () =
   observeFor(perf, 40, 1 / 20);
   assert.equal(perf.level, 3);
   assert.deepEqual(perf.profile, {
-    renderScale: 0.84,
+    renderScale: 0.72,
     trafficScale: 0.58,
     shadowRelief: 4,
     bloomScale: 0.58,
@@ -315,7 +315,7 @@ test("visible frame measurements reapply render and traffic cost when the govern
   ));
   assert.match(
     main,
-    /const levelChanged = adaptiveQuality\.observe\(measured, \{ active: !hidden3d \}\); if \(levelChanged\) \{ reliefApplyPending = true; postApplyPending = true; \}/,
+    /const levelChanged = adaptiveQuality\.observe\(measured, \{ active: !hidden3d \}\); if \(levelChanged\) reliefApplyPending = true;/,
   );
   // Cheap relief lands at once at any speed; the buffer resize waits for a stop.
   assert.match(
@@ -326,9 +326,10 @@ test("visible frame measurements reapply render and traffic cost when the govern
     main,
     /const driving = \(game\.state === 'play' \|\| game\.state === 'split'\) && !hidden3d && speedKmh >= 8;/,
   );
+  // The post buffer follows the governor at any speed; the canvas follows at a stop.
   assert.match(
     main,
-    /if \(postApplyPending && !driving\) \{ postApplyPending = false; if \(adaptiveQuality\.level !== postLevel\) \{ if \(pixelRatio\(\) !== postPixelRatio\) applyQualityPost\(\); else applyPostLook\(\); postLevel = adaptiveQuality\.level; \} \}/,
+    /const bufferTarget = pixelRatio\(\); if \(bufferTarget !== bufferPixelRatio \|\| adaptiveQuality\.level !== postLevel\) \{ if \(!driving && bufferTarget !== canvasPixelRatio\) \{ applyRes\(\); \} else \{ applyBuffer\(bufferTarget\); postLevel = adaptiveQuality\.level; \} \}/,
   );
   assert.match(main, /adaptiveQuality\.reset\(\)/);
 });

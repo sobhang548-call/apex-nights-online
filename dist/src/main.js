@@ -629,13 +629,15 @@ async function boot() {
   function applyPostLook() {
     syncMsaa();
     const dpr = window.devicePixelRatio || 1;
-    const upscaled = effQuality() === "low" && pixelRatio() < dpr - 0.01;
+    // The post chain works at the composer buffer size, which can be lower
+    // than the canvas while adaptive resolution relief is active during a drive.
+    const ratio = bufferPixelRatio || pixelRatio();
+    const upscaled = effQuality() === "low" && ratio < dpr - 0.01;
     sharpenBase = upscaled
       ? 0
       : (effQuality() === "ultra" ? 1.02 : 0.85) * effectsFactor();
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const ratio = pixelRatio();
     const q = effQuality();
     const bloomScale =
       (q === "low"
@@ -657,23 +659,36 @@ async function boot() {
     );
   }
 
-  // What the post chain was last built for. A governor level can change while
-  // the car is driving, but the buffer resize waits until the car is stopped.
-  let postPixelRatio = 0;
+  // What the post chain and the canvas were last built for. The scene is drawn
+  // into the composer's buffer, and rebuilding that buffer is one cheap call
+  // (measured 0.1-0.2 ms, plus one frame of allocation), so a governor step can
+  // shrink it at any speed and the driver gets the relief while moving. The
+  // canvas backing store is the costly one (34-150 ms per resize), so its size
+  // only follows at a stop or behind a full-screen panel.
+  let bufferPixelRatio = 0;
+  let canvasPixelRatio = 0;
   let postLevel = 0;
+  let sharpenBase = 0.85;
+  function applyBuffer(ratio = pixelRatio()) {
+    if (ratio !== bufferPixelRatio) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      composer.setPixelRatio(ratio);
+      composer.setSize(w, h);
+      bufferPixelRatio = ratio;
+    }
+    applyPostLook();
+  }
   function applyRes() {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const ratio = pixelRatio();
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h);
-    composer.setPixelRatio(ratio);
-    composer.setSize(w, h);
-    postPixelRatio = ratio;
+    canvasPixelRatio = ratio;
+    applyBuffer(ratio);
     postLevel = adaptiveQuality.level;
-    applyPostLook();
   }
-  let sharpenBase = 0.85;
   function applyQualityPost() {
     // Multisampling lives in the framebuffer's layout, so a preset change has to
     // throw the scene target away for it to take effect on the next frame.
@@ -1199,7 +1214,6 @@ async function boot() {
   let towerOnlineOpened = false;
   let trafficSpeedTier = -1;
   let reliefApplyPending = false;
-  let postApplyPending = false;
 
   function animate(now) {
     requestAnimationFrame(animate);
@@ -1477,19 +1491,15 @@ async function boot() {
       game.state === "dealer";
     const measured = hidden3d ? 0 : rawDt;
     const levelChanged = adaptiveQuality.observe(measured, { active: !hidden3d });
-    if (levelChanged) {
-      reliefApplyPending = true;
-      postApplyPending = true;
-    }
+    if (levelChanged) reliefApplyPending = true;
     // A quality step has two halves with very different costs. The cheap half
     // changes no GPU buffer that is already drawing: shadow map size and
-    // cadence, glow cadence, bloom strength, traffic target. The costly half
-    // reallocates the canvas drawing buffer, the half-float scene target, the
-    // composer targets and the bloom mips. Measured on the laptop GPU, one
-    // renderer.setSize call alone took 119-134 ms, and the whole step froze a
-    // driving frame for 200-570 ms - the freeze a driver feels mid-drive. So
-    // the cheap half lands at once at any speed, and the buffer resize is kept
-    // until the car is stopped or the city is hidden behind a screen.
+    // cadence, glow cadence, bloom strength, traffic target. Measured on the
+    // laptop GPU, one renderer.setSize call alone took 119-134 ms, and the whole
+    // step froze a driving frame for 200-570 ms - the freeze a driver feels
+    // mid-drive. The composer targets are the cheap part of the resolution step
+    // (see below); only the canvas resize waits for a stop. So the relief that
+    // needs no resize lands at once at any speed.
     if (reliefApplyPending) {
       reliefApplyPending = false;
       sky.setShadowRelief(adaptiveQuality.profile.shadowRelief);
@@ -1497,15 +1507,22 @@ async function boot() {
       traffic.setCount(drivingTrafficTarget(effQuality(), speedKmh));
       renderer.shadowMap.needsUpdate = true;
     }
+    // Resolution relief reaches the post buffer at any speed: that is where the
+    // scene is rendered, and the composer resize is cheap. The canvas resize is
+    // the costly one, so it waits until the car is stopped or the city is hidden.
     const driving =
       (game.state === "play" || game.state === "split") &&
       !hidden3d &&
       speedKmh >= 8;
-    if (postApplyPending && !driving) {
-      postApplyPending = false;
-      if (adaptiveQuality.level !== postLevel) {
-        if (pixelRatio() !== postPixelRatio) applyQualityPost();
-        else applyPostLook();
+    const bufferTarget = pixelRatio();
+    if (
+      bufferTarget !== bufferPixelRatio ||
+      adaptiveQuality.level !== postLevel
+    ) {
+      if (!driving && bufferTarget !== canvasPixelRatio) {
+        applyRes();
+      } else {
+        applyBuffer(bufferTarget);
         postLevel = adaptiveQuality.level;
       }
     }

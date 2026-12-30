@@ -1,9 +1,12 @@
 // Module responsibility: adaptive quality governor and bounded render/traffic profiles.
 // The bottom level trims the cheap-to-see cost — fewer cars, longer shadow
-// refresh, dimmer bloom — but keeps the render buffer near native. Dropping the
-// buffer to 0.72 and bloom and traffic to a third turned the city soft, empty
-// and dark while the frame time barely moved (the frame is bound by draw calls,
-// not by pixels), so the quality floor stays readable.
+// refresh, dimmer bloom — and lowers the render buffer to 0.72. The floor used
+// to stay at 0.84 because a draw-call-bound frame barely moved when the buffer
+// shrank, but on a fill-bound integrated GPU at 125% render scale the scene
+// target is the main cost: measured while driving at 2400x1350, the composer
+// buffer at 0.84 kept the day frame at ~14 ms with 35 ms drops, while 0.72
+// reached ~7 ms. The saved render scale still multiplies this factor, and the
+// buffer is only lowered while the governor reports sustained slow frames.
 const LEVELS = Object.freeze([
   Object.freeze({
     renderScale: 1,
@@ -24,7 +27,7 @@ const LEVELS = Object.freeze([
     bloomScale: 0.72,
   }),
   Object.freeze({
-    renderScale: 0.84,
+    renderScale: 0.72,
     trafficScale: 0.58,
     shadowRelief: 4,
     bloomScale: 0.58,
