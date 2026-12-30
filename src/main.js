@@ -1190,24 +1190,41 @@ async function boot() {
   // fraction of a tick the frame has reached.
   let tickPrev = { x: 0, y: 0, z: 0, yaw: 0, ramp: 0 };
   let tickCurr = { x: 0, y: 0, z: 0, yaw: 0, ramp: 0 };
+  const viewPose = { x: 0, y: 0, z: 0, yaw: 0 };
   let tickSeen = false;
   // ChaseCamera reads the car through fields and two direction methods. This
   // proxy reports the blended render pose while speed, drift, roll and boost
   // stay the live simulation values, so nothing is mutated for the frame.
+  let viewCarProxy = null;
+  let viewCarTarget = null;
   function viewCar(car, pose) {
-    return new Proxy(car, {
-      get(target, prop) {
-        if (prop === "pos") return pose;
-        if (prop === "y") return pose.y;
-        if (prop === "yaw") return pose.yaw;
-        if (prop === "forward")
-          return () => ({ x: Math.sin(pose.yaw), z: Math.cos(pose.yaw) });
-        if (prop === "left")
-          return () => ({ x: Math.cos(pose.yaw), z: -Math.sin(pose.yaw) });
-        const value = Reflect.get(target, prop, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
+    viewPose.x = pose.x;
+    viewPose.y = pose.y;
+    viewPose.z = pose.z;
+    viewPose.yaw = pose.yaw;
+    if (viewCarProxy === null || viewCarTarget !== car) {
+      viewCarTarget = car;
+      viewCarProxy = new Proxy(car, {
+        get(target, prop) {
+          if (prop === "pos") return viewPose;
+          if (prop === "y") return viewPose.y;
+          if (prop === "yaw") return viewPose.yaw;
+          if (prop === "forward")
+            return () => ({
+              x: Math.sin(viewPose.yaw),
+              z: Math.cos(viewPose.yaw),
+            });
+          if (prop === "left")
+            return () => ({
+              x: Math.cos(viewPose.yaw),
+              z: -Math.sin(viewPose.yaw),
+            });
+          const value = Reflect.get(target, prop, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    }
+    return viewCarProxy;
   }
   let towerPrevX = game.player.pos.x;
   let towerPrevZ = game.player.pos.z;
@@ -1336,12 +1353,11 @@ async function boot() {
         Math.hypot(tickCurr.x - tickPrev.x, tickCurr.z - tickPrev.z) > 6 ||
         Math.abs(dYaw) > 1.2 ||
         Math.abs(tickCurr.y - tickPrev.y) > 3;
-      const pose = {
-        x: jumped ? tickCurr.x : tickPrev.x + (tickCurr.x - tickPrev.x) * alpha,
-        y: jumped ? tickCurr.y : tickPrev.y + (tickCurr.y - tickPrev.y) * alpha,
-        z: jumped ? tickCurr.z : tickPrev.z + (tickCurr.z - tickPrev.z) * alpha,
-        yaw: jumped ? tickCurr.yaw : tickPrev.yaw + dYaw * alpha,
-      };
+      const pose = viewPose;
+      pose.x = jumped ? tickCurr.x : tickPrev.x + (tickCurr.x - tickPrev.x) * alpha;
+      pose.y = jumped ? tickCurr.y : tickPrev.y + (tickCurr.y - tickPrev.y) * alpha;
+      pose.z = jumped ? tickCurr.z : tickPrev.z + (tickCurr.z - tickPrev.z) * alpha;
+      pose.yaw = jumped ? tickCurr.yaw : tickPrev.yaw + dYaw * alpha;
       p.root.position.set(pose.x, pose.y, pose.z);
       p.root.rotation.y = pose.yaw;
       p.root.rotation.x = jumped

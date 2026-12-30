@@ -34,7 +34,8 @@ let BEAM_TEX = null;
 // 0.95 reads as a searchlight — and the bloom pass throws that straight back at
 // the chase camera, which is the flash the reports describe.
 function beamTexture() {
-  const { canvas, ctx } = createCanvas(128, 256);
+  const { canvas, ctx } = createCanvas(256, 512);
+  ctx.scale(2, 2);
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
   grad.addColorStop(0, "rgba(255,246,224,0.30)");
   grad.addColorStop(0.3, "rgba(255,244,218,0.60)");
@@ -289,9 +290,9 @@ export class Vehicle {
       // skin). At 0.48 L it was inside the bodywork, so every low beam lit the
       // grille and plate from two centimetres — the flare the reports called a
       // flash-back, since bloom then doubled it and the chase camera caught it.
-      const light = new THREE.SpotLight(0xfff0d8, 0, 92, 0.62, 1.0, 1.35);
+      const light = new THREE.SpotLight(0xfff0d8, 0, 110, 0.58, 0.95, 1.2);
       light.position.set(side * this.halfWidth * 0.62, 0.66, L * 0.545);
-      light.target.position.set(this.halfWidth * 0.35, -2.35, L * 0.545 + 26);
+      light.target.position.set(this.halfWidth * 0.35, -2.35, L * 0.545 + 28);
       this.root.add(light);
       this.root.add(light.target);
       this._headlights.push(light);
@@ -343,10 +344,10 @@ export class Vehicle {
     // Kept under the bloom threshold (0.86 at night) so the lamp faces read as
     // glass and reflector rather than two starbursts when a front camera looks
     // back at them.
-    if (v.head) v.head.emissiveIntensity = 0.5 + night * 0.3;
+    if (v.head) v.head.emissiveIntensity = 0.6 + night * 0.45;
     // Ramped to a modest intensity and damped in update, so dawn and dusk
     // cross the lamp's on/off point over seconds rather than in one frame.
-    this._lampTarget = night * 30;
+    this._lampTarget = night * 38;
     // The lamps are never hidden, only run at zero intensity between damped
     // updates: turning a light off changes the scene's spot count, which
     // re-compiles every material in the city and stalls the frame for seconds.

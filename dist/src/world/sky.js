@@ -771,6 +771,12 @@ export class SkySystem {
         : this.lightingDetail === "high"
           ? 1.08
           : 1;
+    const keyScale =
+      this.lightingDetail === "low"
+        ? 0.9
+        : this.lightingDetail === "high"
+          ? 1.1
+          : 1;
     this.hemi.intensity = k.hi * (1 + 0.3 * k.night) * fillScale;
 
     // Warm bounce light so shadows stay soft and coloured, not dead grey.
@@ -784,10 +790,10 @@ export class SkySystem {
 
     if (sunAbove) {
       this.key.color.copy(k.sun).lerp(GOLD_WARM, 0.35 * gold);
-      this.key.intensity = k.sunI * (1 + 0.08 * gold);
+      this.key.intensity = k.sunI * (1 + 0.08 * gold) * keyScale;
     } else {
-      this.key.color.set("#a8bcff");
-      this.key.intensity = 0.38 + (1 - k.night) * 0.4;
+      this.key.color.set("#b8ccff");
+      this.key.intensity = (0.5 + (1 - k.night) * 0.35) * keyScale;
     }
 
     // A standing warm lean on top of whatever the hour key asked for, scaled to
@@ -942,7 +948,7 @@ export class SkySystem {
     // so a coarse source reads as a smeared highlight. A 512×256 canvas costs a
     // fraction more at boot (warmed with the shaders) and nothing per frame,
     // while the sun disc and city glow land as clean glints instead of blocks.
-    const S = 2;
+    const S = 4;
     const { canvas, ctx } = createCanvas(256 * S, 128 * S);
     const grad = ctx.createLinearGradient(0, 0, 0, 128 * S);
     grad.addColorStop(0, "#" + k.top.getHexString());

@@ -3,7 +3,7 @@ const TIERS = ["low", "medium", "high", "ultra"];
 const AUTO_SIZES = { low: 768, medium: 1280, high: 2048, ultra: 4096 };
 const LOW_SIZES = { low: 512, medium: 768, high: 1280, ultra: 1280 };
 const SPANS = { low: 46, medium: 62, high: 96, ultra: 112 };
-const LEAN_ULTRA_SIZES = { low: 1024, auto: 1792, high: 2048 };
+const LEAN_ULTRA_SIZES = { low: 1024, auto: 2048, high: 2560 };
 const RELIEF_SCALE = [1, 0.875, 0.75, 0.625, 0.5];
 
 // Size in metres of one shadow-focus anchor step, rounded to a whole number of

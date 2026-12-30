@@ -5,6 +5,61 @@ import { RIMS, SPOILERS, NEONS } from "../data.js";
 import { createCanvas } from "../util.js";
 
 let _blobTex = null;
+let _carbonTex = null;
+let _plateTex = null;
+
+function carbonTexture() {
+  if (_carbonTex) return _carbonTex;
+  const { canvas, ctx } = createCanvas(128, 128);
+  ctx.fillStyle = "#151515";
+  ctx.fillRect(0, 0, 128, 128);
+  // Procedural carbon-fibre weave: a dark base with a repeating diagonal
+  // twill pattern so the material reads as woven rather than flat black.
+  ctx.strokeStyle = "rgba(255,255,255,0.09)";
+  ctx.lineWidth = 1;
+  for (let i = -128; i < 256; i += 6) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 128, 128);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(i + 3, 0);
+    ctx.lineTo(i + 131, 128);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(0,0,0,0.55)";
+  for (let i = -128; i < 256; i += 12) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 128, 128);
+    ctx.stroke();
+  }
+  _carbonTex = new THREE.CanvasTexture(canvas);
+  _carbonTex.wrapS = THREE.RepeatWrapping;
+  _carbonTex.wrapT = THREE.RepeatWrapping;
+  _carbonTex.repeat.set(6, 6);
+  return _carbonTex;
+}
+
+function plateTexture(label = "APEX") {
+  if (_plateTex && _plateTex.userData && _plateTex.userData.label === label)
+    return _plateTex;
+  const { canvas, ctx } = createCanvas(128, 64);
+  ctx.fillStyle = "#d8dde4";
+  ctx.fillRect(0, 0, 128, 64);
+  ctx.strokeStyle = "#1a1d22";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 124, 60);
+  ctx.fillStyle = "#1a1d22";
+  ctx.font = "bold 26px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(label).slice(0, 6), 64, 32);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.userData = { label };
+  _plateTex = tex;
+  return tex;
+}
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -22,13 +77,14 @@ function roundRect(ctx, x, y, w, h, r) {
 // Shared with traffic bodies (see contactShadow in game/traffic.js).
 export function contactShadowTexture() {
   if (_blobTex) return _blobTex;
-  const { canvas, ctx } = createCanvas(128, 128);
+  const { canvas, ctx } = createCanvas(256, 256);
+  ctx.scale(2, 2);
   const passes = [
-    [13, 0.05],
-    [9, 0.07],
-    [5, 0.09],
-    [2, 0.13],
-    [0, 0.2],
+    [13, 0.04],
+    [9, 0.055],
+    [5, 0.07],
+    [2, 0.1],
+    [0, 0.16],
   ];
   for (const [grow, ink] of passes) {
     ctx.fillStyle = `rgba(0,0,0,${ink})`;
@@ -38,7 +94,7 @@ export function contactShadowTexture() {
     ctx.ellipse(64, 64, 20 + grow, 30 + grow, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.fillStyle = "rgba(0,0,0,.22)";
+  ctx.fillStyle = "rgba(0,0,0,.18)";
   for (const [wx, wz] of [
     [42, 30],
     [86, 30],
@@ -113,7 +169,7 @@ function paintMaterial(color, finish) {
     roughness: finish === "matte" ? 0.6 : finish === "gloss" ? 0.12 : 0.22,
     clearcoat: finish === "matte" ? 0.15 : 1.0,
     clearcoatRoughness: finish === "matte" ? 0.55 : 0.035,
-    envMapIntensity: 1.3,
+    envMapIntensity: 1.45,
   });
   return m;
 }
@@ -127,14 +183,14 @@ function wheelRimGeometry(style, rimR) {
     rimR * 0.96,
     rimR * 0.96,
     depth,
-    24,
+    32,
     1,
     true,
   );
   barrel.rotateX(Math.PI / 2);
   spokes.push(barrel);
 
-  const lip = new THREE.TorusGeometry(rimR * 0.98, 0.028, 6, 24);
+  const lip = new THREE.TorusGeometry(rimR * 0.98, 0.028, 8, 32);
   lip.translate(0, 0, depth * 0.4);
   spokes.push(lip);
 
@@ -148,7 +204,7 @@ function wheelRimGeometry(style, rimR) {
     g.rotateZ((i / count) * Math.PI);
     spokes.push(g);
   }
-  const hub = new THREE.CylinderGeometry(rimR * 0.24, rimR * 0.26, 0.09, 14);
+  const hub = new THREE.CylinderGeometry(rimR * 0.24, rimR * 0.26, 0.09, 18);
   hub.rotateX(Math.PI / 2);
   hub.translate(0, 0, depth * 0.45);
   spokes.push(hub);
@@ -259,9 +315,10 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
     roughness: 0.5,
   });
   const carbon = new THREE.MeshStandardMaterial({
-    color: 0x14161a,
-    metalness: 0.55,
-    roughness: 0.35,
+    color: 0xffffff,
+    map: carbonTexture(),
+    metalness: 0.6,
+    roughness: 0.38,
   });
   const chrome = new THREE.MeshStandardMaterial({
     color: 0xc7ced6,
@@ -279,7 +336,7 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
     opacity: simple ? 0.34 : 0.26,
     emissive: 0x18222a,
     emissiveIntensity: 0.35,
-    envMapIntensity: 1.6,
+    envMapIntensity: 1.85,
     clearcoat: 1,
     clearcoatRoughness: 0.02,
     depthWrite: false,
@@ -366,6 +423,7 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
   });
   const plate = new THREE.MeshStandardMaterial({
     color: 0xb7bcc2,
+    map: simple ? null : plateTexture(),
     roughness: 0.5,
     metalness: 0.2,
   });
@@ -1005,6 +1063,90 @@ export function buildCarModel(def, cosmetic = {}, opts = {}) {
       const doorLight = new THREE.BoxGeometry(0.62, 0.012, 0.014);
       doorLight.translate(-0.2, s.belt - 0.2, side * (halfCab - 0.055));
       add("ambient", doorLight);
+    }
+
+    // Interior details for close cameras.
+    // Steering wheel badge and grips.
+    const badge = new THREE.CylinderGeometry(0.03, 0.03, 0.02, 12);
+    badge.rotateZ(Math.PI / 2);
+    badge.translate(fb - 0.43, s.belt + 0.02, driverZ);
+    add("chrome", badge);
+    for (const zOff of [-0.1, 0.1]) {
+      const grip = new THREE.BoxGeometry(0.02, 0.08, 0.025);
+      grip.translate(fb - 0.42, s.belt + 0.055, driverZ + zOff);
+      add("leather", grip);
+    }
+    // Handbrake lever.
+    const hb = new THREE.CylinderGeometry(0.012, 0.014, 0.18, 8);
+    hb.rotateZ(0.3);
+    hb.translate((fb + rb) / 2 - 0.18, s.belt - 0.05, driverZ - 0.05);
+    add("trim", hb);
+    const hbKnob = new THREE.SphereGeometry(0.024, 8, 6);
+    hbKnob.translate((fb + rb) / 2 - 0.25, s.belt + 0.03, driverZ - 0.05);
+    add("leather", hbKnob);
+    // Sill plates.
+    for (const side of [-1, 1]) {
+      const sill = new THREE.BoxGeometry(1.1, 0.012, 0.08);
+      sill.translate(-0.2, floorY + 0.01, side * (halfCab - 0.02));
+      add("brushedMetal", sill);
+    }
+    // Dome light.
+    const dome = new THREE.BoxGeometry(0.12, 0.015, 0.22);
+    dome.translate((fr + rr) / 2, s.roof - 0.085, 0);
+    add("ambient", dome);
+    // Defrost lines and tweeter.
+    const defrost = new THREE.BoxGeometry(0.01, 0.01, cabinW * 0.7);
+    defrost.translate(fb - 0.12, s.belt + 0.18, 0);
+    add("trim", defrost);
+    const tweeter = new THREE.CylinderGeometry(0.025, 0.025, 0.015, 10);
+    tweeter.rotateX(Math.PI / 2);
+    tweeter.translate(fb - 0.3, s.belt + 0.12, -0.38);
+    add("trim", tweeter);
+    // Glovebox seam.
+    const glove = new THREE.BoxGeometry(0.012, 0.16, 0.34);
+    glove.translate(fb - 0.22, s.belt - 0.18, 0.34);
+    add("trim", glove);
+    // Seat piping.
+    for (const z of [driverZ, 0.33]) {
+      const pipe = new THREE.BoxGeometry(0.46, 0.015, 0.015);
+      pipe.rotateZ(-0.06);
+      pipe.translate(-0.1, floorY + 0.21, z);
+      add("stitching", pipe);
+    }
+    // Door trim and switch pads.
+    for (const side of [-1, 1]) {
+      const zCard = side * (halfCab - 0.03);
+      const pad = new THREE.BoxGeometry(0.24, 0.04, 0.02);
+      pad.translate(0.12, s.belt - 0.02, zCard - side * 0.02);
+      add("trim", pad);
+      const sw = new THREE.BoxGeometry(0.02, 0.025, 0.06);
+      sw.translate(0.22, s.belt - 0.05, zCard - side * 0.02);
+      add("brushedMetal", sw);
+    }
+  }
+
+  if (!simple) {
+    // Exterior details: door shut lines, fender vents, signal repeaters.
+    for (const side of [-1, 1]) {
+      const flank = side * (W / 2 - 0.004);
+      const shutA = new THREE.BoxGeometry(wb * 0.34, 0.012, 0.012);
+      shutA.translate(-wb * 0.05, s.belt - 0.12, flank);
+      add("trim", shutA);
+      const shutB = new THREE.BoxGeometry(wb * 0.3, 0.012, 0.012);
+      shutB.translate(wb * 0.22, s.belt - 0.12, flank);
+      add("trim", shutB);
+    }
+    for (const side of [-1, 1]) {
+      for (const x of [-wb / 2 + 0.12, wb / 2 - 0.12]) {
+        const vent = new THREE.BoxGeometry(0.12, 0.06, 0.018);
+        vent.translate(x, s.belt - 0.28, side * (W / 2 + 0.012));
+        add("trim", vent);
+      }
+    }
+    for (const side of [-1, 1]) {
+      const rep = new THREE.BoxGeometry(0.06, 0.025, 0.018);
+      rep.translate(half * 0.55, s.belt - 0.08, side * (W / 2 + 0.018));
+      add("signal", rep);
     }
   }
 

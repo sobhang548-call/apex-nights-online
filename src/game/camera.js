@@ -21,6 +21,7 @@ export class ChaseCamera {
     this.distanceScale = 1;
     this.orbitAngle = 0;
     this.snapDone = false;
+    this._camProbe = { x: 0, z: 0 };
   }
 
   setMode(mode) {
@@ -185,7 +186,9 @@ export class ChaseCamera {
     );
 
     if (this.world && this.world.collideCircle) {
-      const p = { x: desired.x, z: desired.z };
+      const p = this._camProbe;
+      p.x = desired.x;
+      p.z = desired.z;
       const hit = this.world.collideCircle(p, 0.85, null, carY + height);
       if (hit) {
         // Only push the rig sideways out of a wall. Lifting it on every clip
