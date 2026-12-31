@@ -22,6 +22,8 @@ export class ChaseCamera {
     this.orbitAngle = 0;
     this.snapDone = false;
     this._camProbe = { x: 0, z: 0 };
+    this._pushX = 0;
+    this._pushZ = 0;
   }
 
   setMode(mode) {
@@ -41,6 +43,8 @@ export class ChaseCamera {
     this.orbitYaw = 0;
     this.orbitPitch = 0;
     this.t = 0;
+    this._pushX = 0;
+    this._pushZ = 0;
     this.camera.position.copy(this.pos);
     this.snapDone = true;
   }
@@ -151,10 +155,13 @@ export class ChaseCamera {
     const driftAmt = clamp(car.driftBlend || 0, 0, 1);
     // Only swing the camera into an actual slide; following raw slip made the
     // view wobble on every small steering correction.
-    const drift =
-      clamp(car.slipAngle * 0.4, -0.55, 0.55) * clamp(driftAmt * 1.3, 0, 1);
+    // Keep the slide swing small and let the yaw settle faster. A braking
+    // corner already reaches full drift intent, and the old 0.4 factor pulled
+    // the rig more than two metres sideways and held it there, which the
+    // driver reads as the view shaking loose behind the car.
+    const drift = clamp(car.slipAngle * 0.22, -0.3, 0.3) * clamp(driftAmt, 0, 1);
     const targetYaw = car.yaw + sideYaw + (sideYaw ? 0 : this.orbitYaw + drift);
-    const yawFollow = sideYaw ? 7.5 : 5.4 + 2.6 * driftAmt;
+    const yawFollow = sideYaw ? 7.5 : 6.2 + 1.8 * driftAmt;
     this.camYaw +=
       wrapAngle(targetYaw - this.camYaw) * (1 - Math.exp(-yawFollow * viewDt));
 
@@ -193,11 +200,25 @@ export class ChaseCamera {
       if (hit) {
         // Only push the rig sideways out of a wall. Lifting it on every clip
         // made the view jump up and down in a dense city, which read as shake.
-        desired.x = p.x;
-        desired.z = p.z;
+        // The push is eased in so a probe that clips a corner for one frame
+        // cannot knock the whole view sideways and then release it. An overlap
+        // wider than the 0.85 m probe radius snaps out at once, because the
+        // eased part could otherwise leave the eye past the wall face.
+        const pushX = p.x - desired.x;
+        const pushZ = p.z - desired.z;
+        if (Math.hypot(pushX, pushZ) > 0.85) {
+          this._pushX = pushX;
+          this._pushZ = pushZ;
+        } else {
+          this._pushX = damp(this._pushX, pushX, 24, viewDt);
+          this._pushZ = damp(this._pushZ, pushZ, 24, viewDt);
+        }
+      } else {
+        this._pushX = damp(this._pushX, 0, 8, viewDt);
+        this._pushZ = damp(this._pushZ, 0, 8, viewDt);
       }
-      desired.x = clamp(desired.x, -1260, 1100);
-      desired.z = clamp(desired.z, -1260, 1260);
+      desired.x = clamp(desired.x + this._pushX, -1260, 1100);
+      desired.z = clamp(desired.z + this._pushZ, -1260, 1260);
     }
     if (elev > 0) desired.y = Math.max(desired.y, carY + 1.15);
     desired.y = Math.max(1.1, desired.y);
@@ -209,7 +230,7 @@ export class ChaseCamera {
     // Keep the chase rig close during hard acceleration. The old 6..10/s
     // damping visibly trailed a fast launch by several metres on low-FPS
     // frames, making steering feel delayed even when physics was current.
-    const follow = smoothstep(0, 60, speed) * 6 + 10;
+    const follow = smoothstep(0, 60, speed) * 6 + 12;
     this.pos.x = damp(this.pos.x, desired.x, follow, viewDt);
     this.pos.y = damp(this.pos.y, desired.y, car.airborne ? 9 : 3, viewDt);
     this.pos.z = damp(this.pos.z, desired.z, follow, viewDt);

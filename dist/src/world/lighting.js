@@ -3,7 +3,10 @@ const TIERS = ["low", "medium", "high", "ultra"];
 const AUTO_SIZES = { low: 768, medium: 1280, high: 2048, ultra: 4096 };
 const LOW_SIZES = { low: 512, medium: 768, high: 1280, ultra: 1280 };
 const SPANS = { low: 46, medium: 62, high: 96, ultra: 112 };
-const LEAN_ULTRA_SIZES = { low: 1024, auto: 2048, high: 2560 };
+// An integrated GPU pays for the whole city depth pass on every refresh; a
+// 1280 px map already lands about nine texels per metre over the 58 m lean
+// span, so the 2048 px default bought no visible penumbra and stole frame time.
+const LEAN_ULTRA_SIZES = { low: 768, auto: 1280, high: 1536 };
 const RELIEF_SCALE = [1, 0.875, 0.75, 0.625, 0.5];
 
 // Size in metres of one shadow-focus anchor step, rounded to a whole number of

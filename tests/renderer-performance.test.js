@@ -284,7 +284,7 @@ test("adaptive relief lowers shadow cost and restores detail without reducing th
   assert.equal(lean.lean, true);
   assert.equal(lean.quality, "ultra");
   lean.setQuality("ultra", "auto");
-  assert.equal(lean.key.shadow.mapSize.x, 2048);
+  assert.equal(lean.key.shadow.mapSize.x, 1280);
 });
 
 test("sky dome draws after the opaque city so hidden cloud fragments are rejected", async () => {

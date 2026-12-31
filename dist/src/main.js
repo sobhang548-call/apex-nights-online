@@ -337,15 +337,16 @@ async function boot() {
   // is already that wide, and plain PCF leaves the contact shadow crisper.
   renderer.shadowMap.type =
     leanGpu || quality === "low" ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-  // The canvas remains full-screen and grows with the browser window. Hardware
-  // GPUs now get a true 4K ceiling (3840x2160 = 8.3 million pixels) so the
-  // QUALITY preset can render a real 4K buffer on a 4K panel and on a smaller
-  // high-DPI panel. The adaptive governor scales this buffer down whenever the
-  // measured frame time cannot hold 60 fps, so the ceiling is a quality target
-  // and not a fixed cost.
-  // Browser software renderers have a much smaller practical GPU budget than
-  // discrete cards. Capping their post-processing target prevents the city boot
-  // from taking the tab down before the first playable frame appears.
+  // The canvas remains full-screen and grows with the browser window. Discrete
+  // GPUs get a true 4K ceiling (3840x2160 = 8.3 million pixels) so the QUALITY
+  // preset can render a real 4K buffer on a 4K panel and on a smaller high-DPI
+  // panel. The adaptive governor scales this buffer down whenever the measured
+  // frame time cannot hold 60 fps, so the ceiling is a quality target and not a
+  // fixed cost. Integrated GPUs (see the budget in pixelRatio()) top out at
+  // 1080p-class pixels instead. Browser software renderers have a much smaller
+  // practical GPU budget than discrete cards. Capping their post-processing
+  // target prevents the city boot from taking the tab down before the first
+  // playable frame appears.
   const MAX_PIXELS = softwareGL ? 1600 * 900 : 3840 * 2160;
   const baseRatio = () => {
     const q = effQuality();
@@ -378,14 +379,24 @@ async function boot() {
     // Cap that mode at 1080p-equivalent pixels; high/quality modes retain the
     // larger display budget, while software rendering keeps its stricter cap.
     const q = effQuality();
-    const budget = softwareGL ? 1600 * 900 : q === "low" ? 1920 * 1080 : MAX_PIXELS;
+    // An integrated GPU shares system memory and has no fill-rate headroom to
+    // supersample a small window up to 4K. It tops out at 1080p-class pixels in
+    // every preset (including QUALITY), and the adaptive governor scales that
+    // buffer down further when a frame runs late. Discrete GPUs keep the full
+    // 4K ceiling in QUALITY.
+    const budget = softwareGL
+      ? 1600 * 900
+      : q === "low" || leanGpu
+        ? 1920 * 1080
+        : MAX_PIXELS;
     const cap = Math.sqrt(budget / (w * h));
     if (q === "ultra") {
-      // The QUALITY preset starts at the full 4K budget regardless of panel size
-      // or DPR: 100% render scale is 3840x2160, lower slider values shrink it,
-      // and values above 100% cannot exceed the 4K ceiling. The adaptive profile
-      // then multiplies the target; at the bottom level (0.5) this is a 1080p
-      // buffer, which clears 60 fps on a fill-bound GPU.
+      // The QUALITY preset starts at the full budget regardless of panel size or
+      // DPR: 100% render scale is 3840x2160 on discrete hardware and 1080p-class
+      // pixels on an integrated GPU, lower slider values shrink it, and values
+      // above 100% cannot exceed the ceiling. The adaptive profile then
+      // multiplies the target; at the bottom level (0.5) this is a 1080p buffer
+      // on discrete hardware, which clears 60 fps on a fill-bound GPU.
       const saved = Math.min(100, save.settings.renderScale ?? 100);
       return (
         cap * effectiveRenderScale(saved, adaptiveQuality.profile)

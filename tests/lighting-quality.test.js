@@ -40,15 +40,15 @@ test("shadow detail moves resolution and frustum through adjacent quality tiers"
 
 test("lean ultra keeps its cheaper auto and high maps while low reduces frustum cost", () => {
   assert.deepEqual(shadowMapConfig("ultra", "auto", true), {
-    size: 2048,
+    size: 1280,
     span: 58,
   });
   assert.deepEqual(shadowMapConfig("ultra", "high", true), {
-    size: 2560,
+    size: 1536,
     span: 58,
   });
   assert.deepEqual(shadowMapConfig("ultra", "low", true), {
-    size: 1024,
+    size: 768,
     span: 46,
   });
 });
