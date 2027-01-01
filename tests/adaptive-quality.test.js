@@ -332,10 +332,10 @@ test("visible frame measurements reapply render and traffic cost when the govern
     main,
     /const driving = \(game\.state === 'play' \|\| game\.state === 'split'\) && !hidden3d && speedKmh >= 8;/,
   );
-  // The post buffer follows the governor at any speed; the canvas follows at a stop.
+  // Both canvas and post-buffer allocations wait until the car is stopped.
   assert.match(
     main,
-    /const bufferTarget = pixelRatio\(\); if \(bufferTarget !== bufferPixelRatio \|\| adaptiveQuality\.level !== postLevel\) \{ if \(!driving && bufferTarget !== canvasPixelRatio\) \{ applyRes\(\); \} else \{ applyBuffer\(bufferTarget\); postLevel = adaptiveQuality\.level; \} \}/,
+    /const bufferTarget = pixelRatio\(\); if \(bufferTarget !== bufferPixelRatio \|\| adaptiveQuality\.level !== postLevel\) \{ if \(!driving\) \{ if \(bufferTarget !== canvasPixelRatio\) \{ applyRes\(\); \} else \{ applyBuffer\(bufferTarget\); postLevel = adaptiveQuality\.level; \} \} \}/,
   );
   assert.match(main, /adaptiveQuality\.reset\(\)/);
 });

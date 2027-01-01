@@ -36,6 +36,11 @@ test("driving keeps real time and sheds only background work at crawl speed", as
     /game\.camera\.update\(rawDt, viewCar\(p, pose\), racing \? null : input\);/,
   );
   assert.match(main, /camera: game\.state !== "play",/);
+  assert.match(main, /if \(!driving\) \{\s*if \(bufferTarget !== canvasPixelRatio\)/s);
+  assert.doesNotMatch(
+    main,
+    /if \(!driving && bufferTarget !== canvasPixelRatio\) \{\s*applyRes\(\);\s*\} else \{\s*applyBuffer\(bufferTarget\);\s*postLevel = adaptiveQuality\.level;/s,
+  );
   assert.match(vehicle, /this\._collisionVel = \{ x: 0, z: 0 \};/);
   assert.match(vehicle, /for \(const off of this\._collisionOffsets\)/);
   assert.doesNotMatch(

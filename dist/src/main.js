@@ -646,10 +646,10 @@ async function boot() {
     // The post chain works at the composer buffer size, which can be lower
     // than the canvas while adaptive resolution relief is active during a drive.
     const ratio = bufferPixelRatio || pixelRatio();
-    const upscaled = effQuality() === "low" && ratio < dpr - 0.01;
-    sharpenBase = upscaled
-      ? 0
-      : (effQuality() === "ultra" ? 1.02 : 0.85) * effectsFactor();
+    // Keep a restrained sharpen pass even when performance mode renders below
+    // display DPR. Disabling it made adaptive/performance frames visibly blurry
+    // after the browser upscaled the smaller composer buffer.
+    sharpenBase = (effQuality() === "ultra" ? 1.02 : 0.9) * effectsFactor();
     const w = window.innerWidth;
     const h = window.innerHeight;
     const q = effQuality();
@@ -1545,9 +1545,10 @@ async function boot() {
       traffic.setCount(drivingTrafficTarget(effQuality(), speedKmh));
       renderer.shadowMap.needsUpdate = true;
     }
-    // Resolution relief reaches the post buffer at any speed: that is where the
-    // scene is rendered, and the composer resize is cheap. The canvas resize is
-    // the costly one, so it waits until the car is stopped or the city is hidden.
+    // Resolution relief is applied only while stationary. Rebuilding composer
+    // targets during active driving can allocate GPU textures and caused the
+    // recurring one-second freeze reported by drivers. The governor still
+    // records the new level; this block applies it on the first stopped frame.
     const driving =
       (game.state === "play" || game.state === "split") &&
       !hidden3d &&
@@ -1557,11 +1558,13 @@ async function boot() {
       bufferTarget !== bufferPixelRatio ||
       adaptiveQuality.level !== postLevel
     ) {
-      if (!driving && bufferTarget !== canvasPixelRatio) {
-        applyRes();
-      } else {
-        applyBuffer(bufferTarget);
-        postLevel = adaptiveQuality.level;
+      if (!driving) {
+        if (bufferTarget !== canvasPixelRatio) {
+          applyRes();
+        } else {
+          applyBuffer(bufferTarget);
+          postLevel = adaptiveQuality.level;
+        }
       }
     }
 

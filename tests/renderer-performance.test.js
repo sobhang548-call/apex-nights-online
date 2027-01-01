@@ -47,13 +47,13 @@ test("software renderers use a bounded boot target and recover from context loss
   assert.match(main, /GRAPHICS CONTEXT LOST — reload to retry/);
 });
 
-test("disabled sharpening skips its four neighboring full-screen texture reads", async () => {
+test("performance mode keeps controlled sharpening on upscaled frames", async () => {
   const main = await read("src/main.js");
   assert.match(
     main,
     /if \(amount > 0\.0\) \{\s*vec2 r = 1\.5 \/ resolution;\s*vec3 blur = \([\s\S]*?texture2D\(tDiffuse, vUv \+ vec2\(r\.x, 0\.0\)\)\.rgb[\s\S]*?texture2D\(tDiffuse, vUv - vec2\(r\.x, 0\.0\)\)\.rgb[\s\S]*?\) \* 0\.25;/,
   );
-  assert.match(main, /sharpenBase\s*=\s*upscaled\s*\?\s*0\s*:/);
+  assert.match(main, /sharpenBase\s*=\s*\(effQuality\(\) === "ultra" \? 1\.02 : 0\.9\) \* effectsFactor\(\)/);
 });
 
 test("graphics controls reapply only the setting that changed", async () => {
@@ -105,7 +105,7 @@ test("adaptive relief shrinks the post buffer at any speed and resizes the canva
   const main = await readCode("src/main.js");
   assert.match(
     main,
-    /if \(bufferTarget !== bufferPixelRatio \|\| adaptiveQuality\.level !== postLevel\) \{\s*if \(!driving && bufferTarget !== canvasPixelRatio\) \{\s*applyRes\(\);\s*\} else \{\s*applyBuffer\(bufferTarget\);\s*postLevel = adaptiveQuality\.level;\s*\}\s*\}/,
+    /if \(bufferTarget !== bufferPixelRatio \|\| adaptiveQuality\.level !== postLevel\) \{\s*if \(!driving\) \{\s*if \(bufferTarget !== canvasPixelRatio\) \{\s*applyRes\(\);\s*\} else \{\s*applyBuffer\(bufferTarget\);\s*postLevel = adaptiveQuality\.level;\s*\}\s*\}\s*\}/,
   );
   assert.match(
     main,

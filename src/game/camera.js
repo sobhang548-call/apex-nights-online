@@ -259,12 +259,10 @@ export class ChaseCamera {
       3.5 * clamp(car.driftBlend || 0, 0, 1);
     this.fov = damp(this.fov, targetFov, 3.2, viewDt);
 
-    const targetRoll = clamp(
-      -car.bodyRoll * 0.15,
-      -0.04,
-      0.04,
-    );
-    this.roll = damp(this.roll, targetRoll, 4, viewDt);
+    // Keep the chase horizon level. Body roll is rendered on the car itself;
+    // feeding suspension noise into the camera made the horizon wobble during
+    // acceleration, kerbs, and small steering corrections.
+    this.roll = damp(this.roll, 0, 6, viewDt);
 
     this._apply();
   }
