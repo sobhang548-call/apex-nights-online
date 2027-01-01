@@ -14,8 +14,10 @@ test("driving keeps real time and sheds only background work at crawl speed", as
   assert.match(main, /const SIM_MAX = 12;/);
   assert.match(
     main,
-    /nearSkylineTower\s*\?\s*Math\.max\(\s*4\s*,\s*shadowInterval\(/s,
+    /nearParkourTower\s*\?\s*Math\.max\(\s*4\s*,\s*shadowInterval\(/s,
   );
+  assert.match(main, /game\.player\.pos\.x - APEX_TOWER\.x/);
+  assert.match(main, /!\(nearParkourTower && moving\)/);
   assert.match(
     game,
     /const cadence = 1 \/ 30;/,

@@ -43,6 +43,7 @@ import { SplitGarage } from "./ui/splitGarage.js";
 import { SplitVote } from "./ui/splitVote.js";
 import { OnlineLobby } from "./online-lobby.js";
 import {
+  APEX_TOWER,
   crossedTowerEntry,
   getTowerEntryPose,
   shouldRearmTowerEntry,
@@ -1467,17 +1468,24 @@ async function boot() {
     const splitDriving = !!game.multi && game.multi.active;
     // The parkour towers are dense landmarks. Their shadow casters enter the
     // moving frustum as the driver approaches, so refreshing the full city depth
-    // map at the normal cadence can monopolize the same frame the car is trying
-    // to stop on the inspection line. The car's own footprint shadow remains
-    // live; the landmark map can safely refresh once a second in this zone.
-    const nearSkylineTower =
+    // map can monopolize the same frame the car is trying to stop on the
+    // inspection line. The car's own footprint shadow remains live; while the
+    // car is moving in either approach zone, keep the last stable landmark map
+    // instead of starting a multi-frame full-city depth render. Stopped cars can
+    // still refresh the map for a clean inspection view.
+    const nearParkourTower =
+      Math.hypot(
+        game.player.pos.x - APEX_TOWER.x,
+        game.player.pos.z - APEX_TOWER.z,
+      ) <
+        APEX_TOWER.width / 2 + 96 ||
       world.jumpTower &&
       Math.hypot(
         game.player.pos.x - world.jumpTower.x,
         game.player.pos.z - world.jumpTower.z,
       ) <
         world.jumpTower.half + 96;
-    const shadowStep = nearSkylineTower
+    const shadowStep = nearParkourTower
       ? Math.max(
           4,
           shadowInterval({
@@ -1503,6 +1511,7 @@ async function boot() {
     const onTimeFrame = rawDt <= 1 / 55;
     const shadowOverdue = shadowT >= shadowPaced * 2;
     if (
+      !(nearParkourTower && moving) &&
       shadowT >= shadowPaced &&
       (shadowOverdue || onTimeFrame) &&
       (splitDriving || sky.shadowFocusMoved !== false || physics.hasMovingProps)
