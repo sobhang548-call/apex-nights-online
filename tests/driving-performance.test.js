@@ -18,8 +18,9 @@ test("driving keeps real time and sheds only background work at crawl speed", as
   );
   assert.match(
     game,
-    /const cadence = fastest < 8 \? 1 \/ 30 : dt;/,
+    /const cadence = 1 \/ 30;/,
   );
+  assert.doesNotMatch(game, /const cadence = fastest < 8 \? 1 \/ 30 : dt;/);
   assert.match(
     game,
     /if \(!presentation\) return;/,

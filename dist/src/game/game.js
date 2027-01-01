@@ -525,13 +525,12 @@ export class Game {
   ) {
     if (!this.traffic || !driver) return;
     this._trafficStep = (this._trafficStep || 0) + dt;
-    let fastest = driver.speedKmh || 0;
-    if (extra) {
-      for (const view of extra) {
-        if (view && view.speedKmh > fastest) fastest = view.speedKmh;
-      }
-    }
-    const cadence = fastest < 8 ? 1 / 30 : dt;
+    // Traffic is background work, not player physics. Running the fleet once per
+    // fixed step after the player reaches 8 km/h doubled its AI, collision, and
+    // separation cost at exactly the moment acceleration began. Keep the fleet
+    // at a steady 30 Hz; the accumulated step preserves real time and the player
+    // car still runs on every fixed step.
+    const cadence = 1 / 30;
     // Intermediate fixed steps are simulation-only. Holding traffic until the
     // presentation step collapses catch-up work into one bounded fleet update.
     if (!presentation) return;
